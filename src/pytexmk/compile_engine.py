@@ -36,7 +36,9 @@ Description  :
 import contextlib
 import hashlib
 import json
+import os
 import re
+import stat
 from pathlib import Path
 
 from pytexmk.build_state import BuildState
@@ -51,6 +53,7 @@ from pytexmk.detection import BIBTEX_STYLE_PATTERN
 from pytexmk.fls import iter_fls_records
 from pytexmk.language import set_language
 from pytexmk.layout import DEPENDENCY_SUFFIXES, GENERATED_DIRS
+from pytexmk.pathid import PathContext, file_key, stat_or_none
 from pytexmk.tex_project import MainFileOperation, standardize_name
 from pytexmk.timing import ordinal, time_count
 from pytexmk.ui_messages import print_message
@@ -81,6 +84,7 @@ def _accumulate_tool_time(
     total_key = f"{prefix}_{tool}"
     runtime_dict[total_key] = round(runtime_dict.get(total_key, 0.0) + seconds, 4)
     runtime_dict[f"{total_key}_{round_no}"] = seconds
+
 
 # 额外编译次数的安全上限（总编译次数 = 1 + 该值）。
 # 正常情况下不动点检测会在 3~4 轮内收敛，上限仅用于防御"每轮都产生新指纹"的
@@ -196,9 +200,7 @@ def RUN(
 ):
     # 草稿模式函数启用
     """主编译流程：草稿模式、多轮 LaTeX/Bib/Index 编译、统计时长。"""
-    max_extra_value = (
-        DEFAULT_MAX_EXTRA_COMPILATIONS if max_extra is None else int(max_extra)
-    )
+    max_extra_value = DEFAULT_MAX_EXTRA_COMPILATIONS if max_extra is None else int(max_extra)
 
     if str(shell_escape).lower() == "auto":
         shell_escape = detect_shell_escape(_iter_tex_sources(project_name))
@@ -211,18 +213,35 @@ def RUN(
 
     # 编译前的准备工作
     compile_model = CompileLaTeX(
-        project_name, compiled_program, out_files, aux_files, outdir, auxdir,
+        project_name,
+        compiled_program,
+        out_files,
+        aux_files,
+        outdir,
+        auxdir,
         non_quiet=non_quiet,
-        shell_escape=shell_escape, synctex=synctex, native=native, extra_args=extra_args,
-        interaction=interaction, jobname=jobname,
+        shell_escape=shell_escape,
+        synctex=synctex,
+        native=native,
+        extra_args=extra_args,
+        interaction=interaction,
+        jobname=jobname,
     )
     detector = compile_model.detector
 
     try:
         return _run_impl(
-            runtime_dict, project_name, compiled_program, compile_model, detector,
-            outdir, auxdir,
-            draft=draft, shell_escape=shell_escape, native=native, interaction=interaction,
+            runtime_dict,
+            project_name,
+            compiled_program,
+            compile_model,
+            detector,
+            outdir,
+            auxdir,
+            draft=draft,
+            shell_escape=shell_escape,
+            native=native,
+            interaction=interaction,
             max_extra=max_extra_value,
         )
     finally:
@@ -243,9 +262,7 @@ def _run_pythontex_if_present(compile_model, runtime_dict, compiled_program) -> 
     print_message(_("pythontex 处理代码块"), "running")
     runtime_dict["pythontex"] = time_count(compile_model.compile_pythontex).seconds
     print_message(_("pythontex 后重新编译 LaTeX"), "running")
-    runtime_dict["latex_after_pythontex"] = time_count(
-        compile_model.compile_tex
-    ).seconds
+    runtime_dict["latex_after_pythontex"] = time_count(compile_model.compile_tex).seconds
     return True
 
 
@@ -296,10 +313,13 @@ def _run_impl(
         compile_model.compile_tex,
     ).seconds
     runtime_dict["latex_1"] = runtime_Latex
+    # 子进程刚重写了 .aux/.log/.toc…：本轮开始前缓存的派生结果全部作废
+    detector.invalidate_cache()
 
     # PythonTeX 的中间代码只会在首轮 LaTeX 后出现；先处理并补一轮 LaTeX，
     # 再进入常规六维检测，避免用户拿到代码块未展开的 PDF。
     _run_pythontex_if_present(compile_model, runtime_dict, compiled_program)
+    detector.invalidate_cache()
 
     # 首次编译后：run_full_detection 聚合 6 维检测 + 返回子步骤 schedule 所需值
     runtime_detect, return_detect, _err = time_count(
@@ -362,6 +382,8 @@ def _run_impl(
             bib2gls_done = True
             tools_pending = True
         bib_signature_done = signature
+        # biber/bibtex/bib2gls 刚写出 .bbl/.glstex：缓存里任何“日志/产物”结论都过期了
+        detector.invalidate_cache()
 
     def _run_index_if_needed(det) -> None:
         """按需执行 makeindex/xindy；同一索引输入状态只跑一次。"""
@@ -377,6 +399,8 @@ def _run_impl(
             _record_tool_time("index", cmd[0], runtime_index)
             tools_pending = True
         index_signature_done = signature
+        # makeindex/xindy/makeglossaries 刚写出 .ind/.gls/.nls
+        detector.invalidate_cache()
 
     # 编译参考文献 / 索引（首轮）
     _run_bib_if_needed(detection)
@@ -426,6 +450,7 @@ def _run_impl(
             compile_model.compile_tex,
         ).seconds
         runtime_dict[f"latex_{current_times}"] = runtime_Latex
+        detector.invalidate_cache()
 
         runtime_detect, return_detect, _err = time_count(
             detector.run_full_detection,
@@ -436,9 +461,7 @@ def _run_impl(
             out_content_old=out_content_old,
         )
         detection = return_detect
-        runtime_dict["detect_state"] = round(
-            runtime_dict.get("detect_state", 0.0) + runtime_detect, 4
-        )
+        runtime_dict["detect_state"] = round(runtime_dict.get("detect_state", 0.0) + runtime_detect, 4)
         dims = detection.dims
         latex_compilation_times = detection.latex_compilation_times
 
@@ -476,6 +499,7 @@ def _run_impl(
 
     # 编译完成, 开始判断编译 XDV 文件
     _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict)
+    detector.invalidate_cache()
 
     # 停止原因的最终归一化：空串绝不能落到“stable”。
     # - `tool-pending`：外部工具产物尚未被 TeX 消费（预算耗尽时）；
@@ -604,9 +628,7 @@ _SOURCE_SUFFIXES = DEPENDENCY_SUFFIXES
 _TOOL_INPUT_SUFFIXES = frozenset({".bib", ".bst", ".ist", ".xdy"})
 
 _BIBDATA_RE = re.compile(r"\\bibdata\{([^}]*)\}")
-_BCF_DATASOURCE_RE = re.compile(
-    r"<bcf:datasource[^>]*>([^<]+)</bcf:datasource>", re.IGNORECASE
-)
+_BCF_DATASOURCE_RE = re.compile(r"<bcf:datasource[^>]*>([^<]+)</bcf:datasource>", re.IGNORECASE)
 
 
 def _read_text(path: Path) -> str:
@@ -618,16 +640,20 @@ def _read_text(path: Path) -> str:
 
 
 def _aux_chain(main_aux: Path) -> list[Path]:
-    """主 .aux 及其 ``\\@input{...}`` 引用到的章节 .aux（去重、保序）。"""
+    """主 .aux 及其 ``\\@input{...}`` 引用到的章节 .aux（去重、保序）。
+
+    去重键用文件身份而不是 ``Path.resolve()``：后者每个路径都要逐段
+    ``lstat``，而这里每次编译会话要跑多遍（见 ``pathid`` 模块头注释）。
+    """
     result: list[Path] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, ...]] = set()
 
     def add(path: Path) -> None:
-        try:
-            key = str(path.resolve())
-        except OSError:
-            key = path.as_posix()
-        if key not in seen and path.is_file():
+        st = stat_or_none(path)
+        if st is None or not stat.S_ISREG(st.st_mode):
+            return
+        key = file_key(path, st)
+        if key not in seen:
             seen.add(key)
             result.append(path)
 
@@ -684,12 +710,12 @@ def _tool_input_files(project_name: str, auxdir: str, jobname: str) -> list[Path
             break
 
     paths: list[Path] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, ...]] = set()
     for raw in names:
         resolved = _resolve_tool_input(raw, root)
         if resolved is None:
             continue
-        key = str(resolved.resolve())
+        key = file_key(resolved)
         if key not in seen:
             seen.add(key)
             paths.append(resolved)
@@ -697,39 +723,56 @@ def _tool_input_files(project_name: str, auxdir: str, jobname: str) -> list[Path
 
 
 def _scan_tool_inputs() -> list[Path]:
-    """没有可信解析结果时的兜底：扫描项目内常见的工具输入文件。"""
+    """没有可信解析结果时的兜底：扫描项目内常见的工具输入文件。
+
+    用 ``os.walk`` 而不是 ``rglob("*")``：目录项在下降前就被剪掉
+    （隐藏目录/输出目录），不必先枚举整棵树再按 ``parts`` 过滤。
+    """
     root = Path.cwd()
     found: list[Path] = []
-    for path in root.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in _TOOL_INPUT_SUFFIXES:
-            continue
-        parts = path.relative_to(root).parts[:-1]
-        if any(part.startswith(".") or part in _EXCLUDED_SOURCE_DIRS for part in parts):
-            continue
-        found.append(path)
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in _EXCLUDED_SOURCE_DIRS]
+        base = Path(dirpath)
+        for name in filenames:
+            path = base / name
+            if path.suffix.lower() in _TOOL_INPUT_SUFFIXES:
+                found.append(path)
     return found
 
 
 def _fls_inputs(project_name: str, auxdir: str) -> list[Path]:
-    """解析 ``-recorder`` 生成的 .fls 中的 INPUT 行（真实参与编译的文件）。"""
+    """解析 ``-recorder`` 生成的 .fls 中的 INPUT 行（真实参与编译的文件）。
+
+    ``.fls`` 里的路径本来就是引擎给出的绝对路径，这里只做**词法**规范化
+    （``normpath``）与一次 ``stat``：
+
+    * 不再对每条记录 ``resolve()``（1000 条 INPUT 在 Windows 上 ≈0.26 s）；
+    * 同一次 ``stat`` 同时给出“是否普通文件”与去重身份（见 ``pathid``）；
+    * INPUT/OUTPUT 用身份比较，符号链接或大小写变体不会让产物混进依赖清单。
+    """
     for candidate in (Path(auxdir) / f"{project_name}.fls", Path(f"{project_name}.fls")):
         if not candidate.exists():
             continue
         workdir = Path.cwd()
-        inputs: dict[Path, None] = {}
-        outputs: set[Path] = set()
+        inputs: dict[tuple[str, ...], Path] = {}
+        outputs: set[tuple[str, ...]] = set()
         for kind, raw in iter_fls_records(candidate):
             try:
-                path = (workdir / raw).resolve()
-                if kind == "PWD":
-                    workdir = path
-                elif kind == "OUTPUT":
-                    outputs.add(path)
-                elif path.is_file():
-                    inputs[path] = None
-            except (OSError, ValueError):
+                path = Path(raw) if Path(raw).is_absolute() else workdir / raw
+                path = Path(os.path.normpath(path))
+            except OSError, ValueError:
                 continue
-        return [path for path in inputs if path not in outputs]
+            if kind == "PWD":
+                workdir = path
+                continue
+            if kind == "OUTPUT":
+                outputs.add(file_key(path))
+                continue
+            st = stat_or_none(path)
+            if st is None or not stat.S_ISREG(st.st_mode):
+                continue
+            inputs.setdefault(file_key(path, st), path)
+        return [path for key, path in inputs.items() if key not in outputs]
     return []
 
 
@@ -743,14 +786,15 @@ def _iter_source_files(project_name: str, auxdir: str | None = None, fls_name: s
 
     ``fls_name`` 是 TeX jobname（``--jobname`` 时 ``<jobname>.fls``），
     源文件枚举仍以 ``project_name`` 为准。
-    """
-    seen: set[str] = set()
 
-    def _key(path: Path) -> str:
-        try:
-            return str(path.resolve())
-        except OSError:
-            return path.as_posix()
+    去重键是 ``file_key``（优先 dev+inode），不再是 ``resolve()`` 后的字符串：
+    后者让每个文件都要走一遍逐段 ``lstat``，而这正是“跳过编译”路径上
+    Python 侧最大的单项开销。
+    """
+    seen: set[tuple[str, ...]] = set()
+
+    def _key(path: Path) -> tuple[str, ...]:
+        return file_key(path)
 
     for path in _iter_tex_sources(project_name):
         key = _key(path)
@@ -788,19 +832,20 @@ def _iter_source_files(project_name: str, auxdir: str | None = None, fls_name: s
     # 主输出 PDF 也是 .pdf，但它不是“输入依赖”；只按路径身份排除根目录的
     # <jobname>.pdf，不能按后缀把 \includegraphics 引用的 PDF 图片一并跳过。
     output_pdf_names = {f"{project_name}.pdf", f"{stem}.pdf"}
-    for path in cwd.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in _SOURCE_SUFFIXES:
-            continue
-        if path.parent == cwd and path.name in output_pdf_names:
-            continue
-        parts = path.relative_to(cwd).parts[:-1]
-        if any(part.startswith(".") or part in _EXCLUDED_SOURCE_DIRS for part in parts):
-            continue
-        key = _key(path)
-        if key in seen:
-            continue
-        seen.add(key)
-        yield path
+    for dirpath, dirnames, filenames in os.walk(cwd, topdown=True, followlinks=False):
+        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in _EXCLUDED_SOURCE_DIRS]
+        base = Path(dirpath)
+        for name in filenames:
+            path = base / name
+            if path.suffix.lower() not in _SOURCE_SUFFIXES:
+                continue
+            if base == cwd and name in output_pdf_names:
+                continue
+            key = _key(path)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield path
 
 
 def _iter_tex_sources(project_name: str):
@@ -815,41 +860,60 @@ def _iter_tex_sources(project_name: str):
     各自带主文件和配置的独立项目，它们编译出的是另一个 PDF，改动它们不该
     触发本项目重编译。判定依据是"该目录有自己的 ``.pytexmkrc``"——这比硬编码
     目录名可靠，用户自定义的子项目也能被正确识别。
+
+    实现上用一次 ``os.walk`` 完成“剪枝 + 收集”：子项目目录在**下降前**就从
+    ``dirnames`` 里摘掉，不必为每个 ``.tex`` 反复向上查 ``.pytexmkrc``，
+    也不用先枚举整棵树再过滤。产出路径保持相对形式（与旧 ``rglob`` 一致）。
+
+    扩展名匹配跟随**平台大小写规则**（``os.path.normcase``）：Windows 上
+    ``MAIN.TEX`` 与旧 ``rglob("*.tex")`` 一样算源；POSIX 上 ``.TEX`` 不算源
+    —— TeX 在大小写敏感文件系统上也不会去读它，把它列进源清单会让
+    ``shell_escape="auto"`` 的探测和“源是否变过”的快照看到无关文件。
     """
     main_tex = Path(f"{project_name}.tex")
-    seen: set[str] = set()
+    seen: set[tuple[str, ...]] = set()
 
     if main_tex.exists():
-        seen.add(main_tex.as_posix())
+        seen.add(file_key(main_tex))
         yield main_tex
 
-    cwd = Path.cwd()
-    for path in Path().rglob("*.tex"):
-        posix = path.as_posix()
-        if posix in seen:
-            continue
-        parts = path.parts[:-1]
-        if any(part.startswith(".") for part in parts):
-            continue
-        # 输出/辅助目录里的 .tex 是产物副本，不是源
-        if any(part in _EXCLUDED_SOURCE_DIRS for part in parts):
-            continue
-        # 子项目（自带 .pytexmkrc）及其内部文件不属于本项目
-        if _belongs_to_subproject(path.parent, cwd):
-            continue
-        seen.add(posix)
-        yield path
+    for dirpath, dirnames, filenames in os.walk(".", topdown=True, followlinks=False):
+        base = Path(dirpath)
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if not name.startswith(".")
+            and name not in _EXCLUDED_SOURCE_DIRS
+            and not (base / name / ".pytexmkrc").exists()
+        ]
+        for name in filenames:
+            # ``normcase`` 在 Windows 折叠大小写、在 POSIX 原样返回：正好等于
+            # 旧 ``rglob("*.tex")`` 的平台语义（Windows 大小写不敏感、POSIX 敏感）
+            if not os.path.normcase(name).endswith(".tex"):
+                continue
+            path = base / name
+            key = file_key(path)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield path
 
 
-def _belongs_to_subproject(directory: Path, stop: Path) -> bool:
+def _belongs_to_subproject(directory: Path, stop: Path, ctx: PathContext | None = None) -> bool:
     """判断 directory 是否位于某个子项目目录之内（含其本身）。
 
     从该目录逐级向上查找，直到当前工作目录为止；一旦遇到 ``.pytexmkrc``
     就说明它属于另一个独立项目。脚本工作目录本身的 ``.pytexmkrc`` 不算
     （那是本项目自己的配置）。
+
+    ``ctx`` 让同一轮里的多次判定共享“目录 → 真实路径”缓存：macOS 的
+    ``/private/var``、Linux 的符号链接工作目录都只需解析一次。
     """
-    current = directory.resolve()
-    while current != stop and stop in current.parents:
+    if ctx is None:
+        ctx = PathContext(stop)
+    current = ctx.real_dir(directory)
+    stop_real = ctx.root_real
+    while current != stop_real and stop_real in current.parents:
         if (current / ".pytexmkrc").exists():
             return True
         current = current.parent

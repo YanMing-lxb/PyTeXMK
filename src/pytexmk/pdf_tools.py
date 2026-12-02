@@ -25,10 +25,12 @@ import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 
-from rich import print
+from rich.text import Text
 
 from pytexmk.fls import iter_fls_inputs
 from pytexmk.language import set_language
+from pytexmk.ui_messages import panel_kv, print_message
+from pytexmk.ui_theme import console
 
 _ = set_language("pdf_tools")
 
@@ -56,12 +58,52 @@ def inspect_pdf(path: str | Path) -> PdfStatus:
 
     旧实现只查“文件存在”，旧 PDF、被覆盖成文本的文件、零页文档都能冒充本轮
     成功产物。这里用内容 + 页数做硬校验；pypdf 不可用时退化为头部检查。
+
+    结果按 ``(路径, dev, inode, size, mtime_ns)`` 缓存：一次编译里同一份 PDF
+    会被跳过判定、归档校验、打包检查反复问，而 pypdf 解析 0.86 MB 的论文
+    要 100 ms 以上。身份里带纳秒 mtime 与大小，重写过的文件必然换键；
+    缓存只在本进程内有效，进程退出即失效（不做跨进程的“信任猜测”）。
     """
     pdf = Path(path)
     try:
-        size = pdf.stat().st_size
+        raw = pdf.stat()
+        key = (
+            os.path.normcase(os.path.abspath(pdf)),
+            raw.st_dev,
+            raw.st_ino,
+            raw.st_size,
+            raw.st_mtime_ns,
+        )
     except OSError:
         return PdfStatus(False, "missing")
+    cached = _INSPECT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    status = _inspect_pdf_uncached(pdf, raw.st_size)
+    _remember(key, status)
+    return status
+
+
+#: 进程内 PDF 检查结果缓存（键含纳秒 mtime，文件一改就换键）。
+_INSPECT_CACHE: dict[tuple, PdfStatus] = {}
+#: 缓存条数上限：一次编译最多涉及“PDF + 若干图片 PDF”，16 条够用且不占内存。
+_INSPECT_CACHE_LIMIT = 16
+
+
+def _remember(key: tuple, status: PdfStatus) -> None:
+    """写入缓存并按插入顺序淘汰最旧的条目（FIFO，不需要 LRU 精度）。"""
+    if len(_INSPECT_CACHE) >= _INSPECT_CACHE_LIMIT:
+        _INSPECT_CACHE.pop(next(iter(_INSPECT_CACHE)), None)
+    _INSPECT_CACHE[key] = status
+
+
+def clear_inspect_cache() -> None:
+    """清空 PDF 检查缓存（测试与“强制重查”场景用）。"""
+    _INSPECT_CACHE.clear()
+
+
+def _inspect_pdf_uncached(pdf: Path, size: int) -> PdfStatus:
+    """真正的检查逻辑：读头部 + 算摘要 + 必要时解析页数。"""
     if size <= 0:
         return PdfStatus(False, "empty", size=0)
     try:
@@ -215,6 +257,13 @@ class PdfFileOperation:
           * ``targets`` 允许显式指定文件（``pytexmk -rp a.pdf``）。
         """
         root = Path(root_dir).resolve()
+
+        def _rel(path: Path) -> str:
+            try:
+                return path.resolve().relative_to(root).as_posix()
+            except (OSError, ValueError):
+                return str(path)
+
         out_tree = self._under_root(root, excluded_folder)
         main_pdf_name = f"{project_name}.pdf"
 
@@ -237,11 +286,23 @@ class PdfFileOperation:
             referenced = self._referenced_pdfs(root, fls_path)
             if referenced is None:
                 listing = self._fallback_candidates(root, out_tree, main_pdf_name)
-                print(_("未找到可信的 .fls recorder，未执行任何修复。"))
+                console.print(
+                    Text(_("未找到可信的 .fls recorder，未执行任何修复。"), style="yellow")
+                )
                 if listing:
-                    print(_("以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:"))
+                    console.print(
+                        _("以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:")
+                    )
                     for path in listing[:20]:
-                        print("  [dim]" + str(path) + "[/dim]")
+                        console.print(Text("  " + _rel(path)), style="dim")
+                    if len(listing) > 20:
+                        console.print(
+                            Text(
+                                _("其余 %(n)s 个候选未列出")
+                                % {"n": len(listing) - 20}
+                            ),
+                            style="dim",
+                        )
                 return False
             candidates = [
                 p for p in referenced
@@ -251,13 +312,16 @@ class PdfFileOperation:
             ]
 
         if not candidates:
-            print(_("当前路径下没有被引用的 PDF 文件"))
+            console.print(Text(_("当前路径下没有被引用的 PDF 文件"), style="yellow"))
             return False
 
-        print(_("找到 PDF 文件数目: ") + f"[bold cyan]{len(candidates)}[/bold cyan]")
+        found_line = Text(_("找到 PDF 文件数目: "))
+        found_line.append(str(len(candidates)), style="bold cyan")
+        console.print(found_line)
         results = [self._repair_one(pdf_file) for pdf_file in sorted(set(candidates))]
         if all(results) and (not targets or len(candidates) == len(targets)):
-            print(_("[bold green]修复 PDF 结束[/bold green]"))
+            print_message(_("PDF 修复完成"), "success")
+            panel_kv(_("修复文件"), f"{len(candidates)} 个")
             return True
         return False
 

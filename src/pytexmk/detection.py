@@ -35,6 +35,7 @@ Description  :
 import hashlib
 import locale
 import logging
+import os
 import re
 from collections import defaultdict
 from collections.abc import Callable
@@ -311,8 +312,7 @@ def _resolve_glossaries_backend(
       2. \\@newglossary 方括号参数含 "xindy"
       3. .aux 中有 xindy 专属宏
     """
-    is_xindy = (Path(f"{proj}.xdy").exists()
-                or (Path(auxdir) / f"{proj}.xdy").exists())
+    is_xindy = Path(f"{proj}.xdy").exists() or (Path(auxdir) / f"{proj}.xdy").exists()
     if not is_xindy and bracket_arg and _XINDY_IN_BRACKET.search(bracket_arg):
         is_xindy = True
     if not is_xindy and _XINDY_AUX_MACRO.search(aux_content):
@@ -331,9 +331,7 @@ def _glossaries_trigger(proj: str, aux_content: str, _auxdir: Path) -> bool:
     return bool(_NGLOSSARY_PATTERN.search(aux_content))
 
 
-def _glossaries_discover(
-    proj: str, aux_content: str, log_content: str, auxdir: Path
-) -> list[IndexSpec]:
+def _glossaries_discover(proj: str, aux_content: str, log_content: str, auxdir: Path) -> list[IndexSpec]:
     """发现 .aux 中所有 glossary 类型（可能多套：main / acronym / 自定义 ...）。
 
     glossaries v4+ 的 \\@newglossary 行格式：
@@ -349,9 +347,7 @@ def _glossaries_discover(
         bracket_arg = match.group("opts")
         name = match.group("name")
         glg = match.group("glg")
-        backend = _resolve_glossaries_backend(
-            proj, bracket_arg, aux_content, log_content, auxdir
-        )
+        backend = _resolve_glossaries_backend(proj, bracket_arg, aux_content, log_content, auxdir)
         results.append(
             IndexSpec(
                 ext_in=match.group("glo"),
@@ -420,9 +416,7 @@ def _make_extension_trigger(extensions: list[str]):
 def _make_fixed_discover(ext_i: str, ext_o: str):
     """工厂：固定 ext_i / ext_o 的 discover。nomencl 只有一套。"""
 
-    def discover(
-        _proj: str, _aux_content: str, _log_content: str, _auxdir: Path
-    ) -> list[IndexSpec]:
+    def discover(_proj: str, _aux_content: str, _log_content: str, _auxdir: Path) -> list[IndexSpec]:
         return [IndexSpec(ext_in=ext_i, ext_out=ext_o)]
 
     return discover
@@ -436,18 +430,11 @@ def _discover_index_stems(auxdir: Path | str) -> list[str]:
     拼文件名时被整个漏掉的一类。glossaries 用 ``.glo/.acn``、nomencl 用
     ``.nlo``，都不会落进这里，因此不需要额外的排除规则。
     """
-    stems = {
-        path.stem
-        for base in (Path(), Path(auxdir))
-        for path in base.glob("*.idx")
-        if path.is_file()
-    }
+    stems = {path.stem for base in (Path(), Path(auxdir)) for path in base.glob("*.idx") if path.is_file()}
     return sorted(stems)
 
 
-def _makeidx_discover(
-    proj: str, _aux_content: str, _log_content: str, auxdir: Path
-) -> list[IndexSpec]:
+def _makeidx_discover(proj: str, _aux_content: str, _log_content: str, auxdir: Path) -> list[IndexSpec]:
     """makeidx / imakeidx：每个 ``*.idx`` 一套 spec（命名索引各自一个主干）。"""
     stems = _discover_index_stems(auxdir)
     if not stems:
@@ -463,6 +450,7 @@ def _makeidx_cmd_builder(proj: str, spec: IndexSpec) -> list[str]:
     # 命名索引在时长统计表里带上主干名，否则多个索引会显示成同一条 "makeidx"
     display = "makeidx" if stem == proj else f"makeidx ({stem})"
     return [display, f"makeindex {stem}.{spec.ext_in}"]
+
 
 #: `[index]` 的可运行时覆盖（nomencl 样式文件 / glossaries 后端工具）
 _INDEX_OPTIONS: dict[str, str] = {
@@ -554,14 +542,18 @@ def _stable_digest(content: str) -> bytes:
     return hashlib.sha256(content.encode("utf-8", errors="replace")).digest()
 
 
-def _count_citations(file_name):
-    counter = defaultdict(int)
-
-    aux_content = _read_file_content(file_name)
+def _count_citations_content(aux_content: str) -> dict[str, int]:
+    """统计一段 ``.aux`` 文本里各引用键的出现次数（纯函数，便于缓存复用）。"""
+    counter: dict[str, int] = defaultdict(int)
     for pattern in _CITE_PATTERNS:
         for match in pattern.finditer(aux_content):
             counter[match.group(1)] += 1
     return counter
+
+
+def _count_citations(file_name):
+    """读取 ``.aux`` 文件并统计引用（保留旧接口：读文件 + 计数）。"""
+    return _count_citations_content(_read_file_content(file_name))
 
 
 _PACKAGE_MATCHER = re.compile(r"Package ([a-zA-Z][a-zA-Z0-9-]*)", re.IGNORECASE)
@@ -576,6 +568,21 @@ def _extract_loaded_packages(log_content: str) -> set[str]:
     这里用宽松正则扫描所有出现过的包名片段，然后小写归一化做集合判断。
     """
     return {m.group(1).lower() for m in _PACKAGE_MATCHER.finditer(log_content)}
+
+
+@dataclass(frozen=True, slots=True)
+class LogFacts:
+    """一次日志分析的全部结论（签名 / 分类 / 残留提示）。
+
+    历史上 ``log_rerun_signature``、``classify_signals``、``state_fingerprint``、
+    ``residual_warnings`` 各自把同一份 ``.log`` 重新读一遍并重扫 21 条正则；
+    现在同一轮次内只算一次，四个调用方共享。字段顺序即对外语义顺序。
+    """
+
+    signature: tuple[str, ...]
+    permanent: tuple[str, ...]
+    transient: tuple[str, ...]
+    residual: tuple[str, ...]
 
 
 class CompilationDetector:
@@ -612,6 +619,41 @@ class CompilationDetector:
         self.bib_file = ""
         self.bib_files: list[Path] = []
         self.bib2gls_mode = False  # bib2gls (glossaries-extra) 标记，由 bib_judgment 刷新
+
+        # ── 轮次缓存 ────────────────────────────────────────────────────
+        # 作用域由编译引擎显式管理：文件只会在子进程（xelatex / biber /
+        # makeindex …）或就地搬移时改变，引擎在那些边界调用 invalidate_cache()。
+        # 不在缓存键里猜 mtime：HFS+ 的 mtime 只有秒级精度，网络盘还会漂移。
+        self._cache: dict[tuple[object, ...], object] = {}
+        self._log_facts: LogFacts | None = None
+
+    # ------------------------------------------------------------ 轮次缓存
+
+    def invalidate_cache(self) -> None:
+        """丢弃本轮一切派生结果；每次子进程返回 / 就地文件操作后必须调用。"""
+        self._cache.clear()
+        self._log_facts = None
+
+    def _cached(self, kind: str, key: object, factory: Callable[[], object]):
+        """按 ``(kind, key)`` 记住一次计算结果，供同一轮次的多个调用方复用。"""
+        cache_key = (kind, key)
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+        value = factory()
+        self._cache[cache_key] = value
+        return value
+
+    def _cached_text(self, path: str | Path) -> str:
+        """同一轮次内同一路径只读一次（.aux/.log/.toc/.out 会被多处取用）。"""
+        return self._cached("text", os.fspath(path), lambda: _read_file_content(path))
+
+    def _citations(self, path: str | Path) -> dict[str, int]:
+        """某个 ``.aux`` 的引用计数；复用已缓存的文本，不再二次读盘。"""
+        return self._cached(
+            "citations",
+            os.fspath(path),
+            lambda: _count_citations_content(self._cached_text(path)),
+        )
 
     def _locate(self, suffix: str) -> Path:
         """定位 ``<project><suffix>``：按 ``_candidate_paths`` 的顺序取第一个存在的。
@@ -654,7 +696,7 @@ class CompilationDetector:
             cite_counter = {f"{self.jobname}.aux": defaultdict(int)}
             index_aux_content_dict_old = {}
         toc_file_path = self._locate(".toc")
-        toc_file = _read_file_content(toc_file_path) if toc_file_path.exists() else ""
+        toc_file = self._cached_text(toc_file_path) if toc_file_path.exists() else ""
 
         return cite_counter, toc_file, index_aux_content_dict_old
 
@@ -667,16 +709,25 @@ class CompilationDetector:
         return alt if alt.exists() else candidate
 
     def _generate_citation_counter(self):
+        """统计主 ``.aux`` 与全部 ``\\@input`` 子 ``.aux`` 的引用计数。
+
+        一轮里会被 ``prepare_LaTeX_output_files``、``bib_judgment``、
+        ``_bibcite_compilations``、``_bib_engine_compilations`` 反复取用，
+        因此整份结果按轮次缓存；子文件文本也走 ``_cached_text``。
+        """
+        return self._cached("cite_counter", "", self._collect_citation_counter)
+
+    def _collect_citation_counter(self):
         cite_counter = {}
         file_name = f"{self.jobname}.aux"
         main_aux_path = self._locate(".aux")
-        main_aux_content = _read_file_content(main_aux_path)
-        cite_counter[file_name] = _count_citations(main_aux_path)
+        main_aux_content = self._cached_text(main_aux_path)
+        cite_counter[file_name] = self._citations(main_aux_path)
 
         for match in re.finditer(r"\\@input\{(.*.aux)\}", main_aux_content):
             file_name = match.groups()[0]
             try:
-                counter = _count_citations(self._resolve_aux_include(file_name))
+                counter = self._citations(self._resolve_aux_include(file_name))
             except OSError:
                 self.logger.info(_("文件不存在或无法读取,跳过文件: %(args)s") % {"args": file_name})
             else:
@@ -691,14 +742,20 @@ class CompilationDetector:
         原先 glossaries 分支误读 ext_o（输出文件）已在此修正。
         nomencl/makeidx 原先要求 ext_i 和 ext_o 两文件都存在才快照，
         现在统一改为任一触发扩展名存在即快照（与检测阶段对齐）。
+
+        结果按轮次缓存，缓存键带上 ``bib2gls_mode``：bib2gls 下 glossaries 分支
+        会被跳过，而该标记由 ``bib_judgment`` 在快照之后才刷新，两者不是同一份结果。
         """
+        return self._cached("index_snapshot", self.bib2gls_mode, self._collect_index_aux_content)
+
+    def _collect_index_aux_content(self):
         index_aux_content_dict_old: dict[str, str] = {}
 
         aux_path = self._locate(".aux")
         if not aux_path.exists():
             self.logger.warning(_("未找到辅助文件: ") + f"{self.jobname}.aux")
             return index_aux_content_dict_old
-        main_aux = _read_file_content(aux_path)
+        main_aux = self._cached_text(aux_path)
         # glossaries 可能需要 .log（xindy language 推断）
         log_content = self._read_aux_like(".log")
 
@@ -714,13 +771,13 @@ class CompilationDetector:
                 # 命名索引（author.idx）也会被漏掉。
                 infile_path = self._locate_named(spec.in_name(self.jobname))
                 if infile_path.exists():
-                    index_aux_content_dict_old[infile_path.name] = _read_file_content(infile_path)
+                    index_aux_content_dict_old[infile_path.name] = self._cached_text(infile_path)
 
         return index_aux_content_dict_old
 
     def toc_changed_judgment(self, toc_file):
         file_path = self._locate(".toc")
-        return file_path.exists() and _read_file_content(file_path) != toc_file
+        return file_path.exists() and self._cached_text(file_path) != toc_file
 
     def _resolve_bib_files(self, raw: str, suffix: str = ".bib") -> list[Path]:
         """把 .aux/.bcf 里声明的文献数据名解析成真实存在的 .bib 文件。
@@ -806,9 +863,9 @@ class CompilationDetector:
         if not aux_file_path.exists():
             self.logger.warning(_("未找到辅助文件: ") + f"{self.jobname}.aux")
             return None, ""
-        aux_content = _read_file_content(aux_file_path)
+        aux_content = self._cached_text(aux_file_path)
         bcf_file_path = self._locate(".bcf")
-        bcf_content = _read_file_content(bcf_file_path) if bcf_file_path.exists() else ""
+        bcf_content = self._cached_text(bcf_file_path) if bcf_file_path.exists() else ""
         return aux_content, bcf_content
 
     def _detect_bib_engine(self, aux_content: str, bcf_content: str):
@@ -821,18 +878,14 @@ class CompilationDetector:
         # （那是 biblatex/biber 的标记），因此"只做术语表、不做文献"的项目
         # 以前既匹配不到 biber 分支、也永远不会被识别成 bib2gls 项目，
         # 术语表既不交给 makeindex/xindy、也不交给 bib2gls，静默为空。
-        if BIB2GLS_AUX_PATTERN.search(aux_content) or (
-            bcf_content and BIB2GLS_BCF_PATTERN.search(bcf_content)
-        ):
+        if BIB2GLS_AUX_PATTERN.search(aux_content) or (bcf_content and BIB2GLS_BCF_PATTERN.search(bcf_content)):
             self.bib2gls_mode = True
 
         match_biber = BIBER_PATTERN.search(aux_content)
         match_bibtex = BIBTEX_PATTERN.search(aux_content)
         if match_biber:
             if bcf_content:
-                datasources = [
-                    item.strip() for item in BIBER_BIB_PATTERN.findall(bcf_content) if item.strip()
-                ]
+                datasources = [item.strip() for item in BIBER_BIB_PATTERN.findall(bcf_content) if item.strip()]
                 if datasources:
                     self.bib_file = ",".join(datasources)
                     bib_engine = BibEngine.BIBER
@@ -891,7 +944,7 @@ class CompilationDetector:
             return False
         if not outfile_path.exists():
             return True
-        file_content = _read_file_content(infile_path)
+        file_content = self._cached_text(infile_path)
         # 用 .get() 而非 dict[key]，避免快照/检测触发条件不一致导致 KeyError
         return index_aux_content_dict_old.get(index_aux_infile, "") != file_content
 
@@ -903,7 +956,7 @@ class CompilationDetector:
         main_aux = ""
         aux_path = self._locate(".aux")
         if aux_path.exists():
-            main_aux = _read_file_content(aux_path)
+            main_aux = self._cached_text(aux_path)
         log_content = self._read_aux_like(".log")
 
         for rule in _INDEX_REGISTRY:
@@ -912,9 +965,7 @@ class CompilationDetector:
                 continue
             if not rule.trigger(self.jobname, main_aux, Path(self.auxdir)):
                 continue
-            for spec in rule.discover(
-                self.jobname, main_aux, log_content, Path(self.auxdir)
-            ):
+            for spec in rule.discover(self.jobname, main_aux, log_content, Path(self.auxdir)):
                 make_index = self._index_changed_judgment(
                     index_aux_content_dict_old,
                     spec.in_name(self.jobname),
@@ -933,11 +984,15 @@ class CompilationDetector:
         return self._ordered_candidates(f"{self.jobname}{suffix}")
 
     def _read_aux_like(self, suffix: str) -> str:
-        """读取 .aux / .out / .log 等辅助文件；全部候选缺失或不可读时返回空串。"""
+        """读取 .aux / .out / .log 等辅助文件；全部候选缺失或不可读时返回空串。
+
+        同一轮次内按候选路径缓存：``.aux`` 一轮会被六个调用方取用，
+        ``.log`` 会被七个调用方取用（历史上就是 29 次读盘 / 1.6 MB 的来源）。
+        """
         for candidate in self._candidate_paths(suffix):
             try:
                 if candidate.exists():
-                    return _read_file_content(candidate)
+                    return self._cached_text(candidate)
             except OSError, UnicodeDecodeError:
                 # 第一个候选被占用/编码异常时不要直接放弃：下一个候选（auxdir 或
                 # 根目录）可能仍是可读的有效副本，继续尝试。
@@ -965,22 +1020,98 @@ class CompilationDetector:
             stripped_lines.append(line)
         return "\n".join(stripped_lines)
 
+    def _normalized(self, suffix: str) -> str:
+        """当前 ``<jobname><suffix>`` 的归一化快照（同一轮次只算一次）。
+
+        ``aux_changed_judgment``、``out_changed_judgment``、``state_fingerprint``
+        原先各算一遍；归一化对每一行要做 4 次 ``fullmatch``，是纯 CPU 的重复劳动。
+        """
+        return self._cached(
+            "normalized",
+            suffix,
+            lambda: self._normalize_aux_like(self._read_aux_like(suffix)),
+        )
+
     def aux_changed_judgment(self, aux_content_old):
-        current = self._read_aux_like(".aux")
-        return self._normalize_aux_like(current) != self._normalize_aux_like(aux_content_old)
+        current = self._normalized(".aux")
+        return current != self._normalize_aux_like(aux_content_old)
 
     def out_changed_judgment(self, out_content_old):
-        current = self._read_aux_like(".out")
-        return self._normalize_aux_like(current) != self._normalize_aux_like(out_content_old)
+        current = self._normalized(".out")
+        return current != self._normalize_aux_like(out_content_old)
 
     def _read_log_content(self, log_path=None) -> str:
         """读取 .log 内容；文件缺失或读取异常时返回空串。"""
         if log_path is None:
             return self._read_aux_like(".log")
         try:
-            return _read_file_content(Path(log_path))
+            return self._cached_text(Path(log_path))
         except OSError, UnicodeDecodeError:
             return ""
+
+    # ------------------------------------------------------------ 日志事实
+
+    def log_facts(self, log_path=None) -> LogFacts:
+        """一次算出日志的签名、permanent/transient 分类与残留提示。
+
+        缺省路径（当前 ``<jobname>.log``）按轮次缓存；显式传入 ``log_path`` 时
+        直接即时计算，不污染当前轮次的缓存（供测试/诊断单次分析使用）。
+        """
+        if log_path is not None:
+            return self._analyze_log(self._read_log_content(log_path))
+        if self._log_facts is None:
+            self._log_facts = self._analyze_log(self._read_log_content())
+        return self._log_facts
+
+    def _analyze_log(self, log_content: str) -> LogFacts:
+        """对一份日志文本做唯一一次扫描，返回全部事实（顺序与旧实现一致）。"""
+        if not log_content:
+            return LogFacts((), (), (), ())
+
+        loaded_pkgs = _extract_loaded_packages(log_content)
+
+        matched: set[str] = set()
+        for idx, (pkg_name, pattern) in enumerate(RERUN_LOG_PATTERNS):
+            if pkg_name is not None and pkg_name not in loaded_pkgs:
+                continue
+            if pattern.search(log_content):
+                matched.add(f"pat{idx}")
+        for match in _UNDEFINED_REF_PATTERN.finditer(log_content):
+            matched.add(f"undef:{match.group(1)}")
+        signature = tuple(sorted(matched))
+
+        permanent: list[str] = []
+        transient: list[str] = []
+        for token in signature:
+            if token.startswith("undef:") or token in _PERMANENT_PATTERN_TOKENS:
+                permanent.append(token)
+            else:
+                transient.append(token)
+
+        return LogFacts(
+            signature=signature,
+            permanent=tuple(sorted(permanent)),
+            transient=tuple(sorted(transient)),
+            residual=tuple(self._residual_messages(log_content)),
+        )
+
+    @staticmethod
+    def _residual_messages(log_content: str) -> list[str]:
+        """“再编译也消不掉”的提示文案；只读同一份日志文本。"""
+        messages: list[str] = []
+        undefined_refs = sorted({m.group(1) for m in _UNDEFINED_REF_PATTERN.finditer(log_content)})
+        if undefined_refs:
+            preview = ", ".join(undefined_refs[:5])
+            if len(undefined_refs) > 5:
+                preview += ", ..."
+            messages.append(
+                _("未定义的交叉引用 %(count)s 个: %(keys)s") % {"count": str(len(undefined_refs)), "keys": preview}
+            )
+        if _RERUN_UNDEFINED_CITATION.search(log_content):
+            messages.append(_("存在未定义的文献引用（.bib 中缺少对应条目）"))
+        if _RERUN_MULTIPLY_DEFINED_LABELS.search(log_content):
+            messages.append(_("存在重复定义的标签"))
+        return messages
 
     def log_rerun_signature(self, log_path=None) -> tuple[str, ...]:
         """返回本轮 .log 命中的重编译警告签名（去重排序的元组）。
@@ -995,22 +1126,7 @@ class CompilationDetector:
              避免对未加载包做无用扫描
         .log 文件不存在时返回空元组（视作 log 维度未启用，调用方应标 -1）。
         """
-        log_content = self._read_log_content(log_path)
-        if not log_content:
-            return ()
-
-        loaded_pkgs = _extract_loaded_packages(log_content)
-
-        matched: set[str] = set()
-        for idx, (pkg_name, pattern) in enumerate(RERUN_LOG_PATTERNS):
-            if pkg_name is not None and pkg_name not in loaded_pkgs:
-                continue
-            if pattern.search(log_content):
-                matched.add(f"pat{idx}")
-        for match in _UNDEFINED_REF_PATTERN.finditer(log_content):
-            matched.add(f"undef:{match.group(1)}")
-
-        return tuple(sorted(matched))
+        return self.log_facts(log_path).signature
 
     def classify_signals(self, log_path=None) -> dict[str, list[str]]:
         """把日志信号分成 ``permanent``（再编译也消不掉）与 ``transient``（有望消除）。
@@ -1027,21 +1143,10 @@ class CompilationDetector:
         这个分类是省掉"确认轮"的关键：只有当所有变更维度归零、且剩下的是
         permanent 信号时，才能断定"再编译无意义"，而不必真编一轮去看。
         """
-        signature = self.log_rerun_signature(log_path)
-        if not signature:
+        facts = self.log_facts(log_path)
+        if not facts.signature:
             return {"permanent": [], "transient": []}
-
-        permanent: list[str] = []
-        transient: list[str] = []
-        for token in signature:
-            if token.startswith("undef:"):
-                permanent.append(token)
-                continue
-            if token in _PERMANENT_PATTERN_TOKENS:
-                permanent.append(token)
-            else:
-                transient.append(token)
-        return {"permanent": sorted(permanent), "transient": sorted(transient)}
+        return {"permanent": list(facts.permanent), "transient": list(facts.transient)}
 
     def residual_warnings(self) -> list[str]:
         """返回当前 .log 中"再编译也无法消除"的警告摘要，供最终报告展示。
@@ -1049,25 +1154,7 @@ class CompilationDetector:
         未定义引用 / 未定义文献这类警告只要源文件不改就永远存在，
         它们不是编译流程的问题，但用户需要知道成品 PDF 里可能有 [?]。
         """
-        log_content = self._read_log_content()
-        if not log_content:
-            return []
-
-        messages: list[str] = []
-        undefined_refs = sorted({m.group(1) for m in _UNDEFINED_REF_PATTERN.finditer(log_content)})
-        if undefined_refs:
-            preview = ", ".join(undefined_refs[:5])
-            if len(undefined_refs) > 5:
-                preview += ", ..."
-            messages.append(
-                _("未定义的交叉引用 %(count)s 个: %(keys)s")
-                % {"count": str(len(undefined_refs)), "keys": preview}
-            )
-        if _RERUN_UNDEFINED_CITATION.search(log_content):
-            messages.append(_("存在未定义的文献引用（.bib 中缺少对应条目）"))
-        if _RERUN_MULTIPLY_DEFINED_LABELS.search(log_content):
-            messages.append(_("存在重复定义的标签"))
-        return messages
+        return list(self.log_facts().residual)
 
     def aux_signature(self) -> str:
         """当前 .aux 内容摘要，用于避免同一状态下重复调用 bibtex/biber。
@@ -1080,7 +1167,7 @@ class CompilationDetector:
             for candidate in self._candidate_paths(suffix):
                 if candidate.is_file():
                     digest.update(suffix.encode("utf-8"))
-                    digest.update(_stable_digest(_read_file_content(candidate)))
+                    digest.update(_stable_digest(self._cached_text(candidate)))
                     break
         return digest.hexdigest()
 
@@ -1110,7 +1197,7 @@ class CompilationDetector:
         digest = hashlib.sha256()
         for suffix in (".aux", ".out", ".toc"):
             digest.update(suffix.encode("utf-8"))
-            digest.update(_stable_digest(self._normalize_aux_like(self._read_aux_like(suffix))))
+            digest.update(_stable_digest(self._normalized(suffix)))
         self._update_index_digest(digest)
         for item in self.log_rerun_signature():
             digest.update(item.encode("utf-8"))
@@ -1121,7 +1208,6 @@ class CompilationDetector:
             except OSError:
                 digest.update(b"bbl:?")
         return digest.hexdigest()
-
 
     def run_full_detection(
         self, *, cite_counter_old, toc_file_old, index_aux_content_old, aux_content_old, out_content_old
@@ -1170,14 +1256,12 @@ class CompilationDetector:
         main_aux = ""
         bib_enabled = False
         if aux_exists:
-            main_aux = _read_file_content(aux_path)
+            main_aux = self._cached_text(aux_path)
             bib_enabled = bool(
                 BIBER_PATTERN.search(main_aux) or BIBTEX_PATTERN.search(main_aux) or re.search(r"\\bibcite", main_aux)
             )
 
-        idx_enabled = any(
-            rule.trigger(self.jobname, main_aux, Path(self.auxdir)) for rule in _INDEX_REGISTRY
-        )
+        idx_enabled = any(rule.trigger(self.jobname, main_aux, Path(self.auxdir)) for rule in _INDEX_REGISTRY)
 
         toc_enabled = self._locate(".toc").exists()
 

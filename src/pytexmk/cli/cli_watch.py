@@ -12,6 +12,7 @@
 """
 
 import contextlib
+import os
 import time
 from pathlib import Path
 
@@ -37,24 +38,45 @@ _SKIP_DIRS = WATCH_SKIP_DIRS
 def _snapshot(
     root: Path, excluded: frozenset[Path] = frozenset()
 ) -> dict[str, tuple[int, int]]:
-    """记录源/依赖文件的 (mtime_ns, size)。"""
+    """记录源/依赖文件的 (mtime_ns, size)。
+
+    轮询一秒一次，所以这份快照必须是“便宜且稳定”的：用 ``os.scandir`` 递归，
+    目录项在**下降前**就被剪掉（``Build/``、``Auxiliary/``、点目录），不再像
+    ``rglob("*")`` 那样先把整棵树枚举完再按路径分量过滤——那正是一次轮询
+    几十毫秒的来源。``DirEntry.stat()`` 在 Windows 上直接取缓存的目录项信息，
+    比 ``Path.stat()`` 少一次系统调用。
+    """
+    root_real = Path(os.path.realpath(root))
+    excluded_keys = (
+        {os.path.normcase(os.path.normpath(str(path))) for path in excluded}
+        if excluded
+        else set()
+    )
     result: dict[str, tuple[int, int]] = {}
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        name = path.name
-        if name != ".pytexmkrc" and path.suffix.lower() not in _MONITOR_SUFFIXES:
-            continue
-        parts = set(path.relative_to(root).parts[:-1])
-        if parts & _SKIP_DIRS or any(p.startswith(".") for p in parts):
-            continue
+    pending: list[tuple[Path, str]] = [(root_real, "")]
+    while pending:
+        base, prefix = pending.pop()
         try:
-            if excluded and path.resolve() in excluded:
-                continue
-            stat = path.stat()
+            entries = list(os.scandir(base))
         except OSError:
             continue
-        result[path.relative_to(root).as_posix()] = (stat.st_mtime_ns, stat.st_size)
+        for entry in entries:
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name.startswith(".") or entry.name in _SKIP_DIRS:
+                        continue
+                    pending.append((Path(entry.path), f"{prefix}{entry.name}/"))
+                    continue
+                if not entry.is_file(follow_symlinks=True):
+                    continue
+                if entry.name != ".pytexmkrc" and os.path.splitext(entry.name)[1].lower() not in _MONITOR_SUFFIXES:
+                    continue
+                if excluded_keys and os.path.normcase(os.path.normpath(entry.path)) in excluded_keys:
+                    continue
+                info = entry.stat()
+            except OSError:
+                continue
+            result[f"{prefix}{entry.name}"] = (info.st_mtime_ns, info.st_size)
     return result
 
 

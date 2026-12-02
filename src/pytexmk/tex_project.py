@@ -60,11 +60,16 @@ class MainFileOperation:
             exit_pytexmk(EXIT_ERROR)
 
         if base_name in main_files:
-            return str(path_obj.with_suffix(""))
+            return base_name
 
-        # 带子目录的相对路径：允许直接命中文件本身
+        # 带子目录的相对路径：允许直接命中文件本身；目录不得被当成主文件
         if path_obj.exists():
-            return str(path_obj.with_suffix(""))
+            if not path_obj.is_file():
+                self.logger.error(
+                    _("路径是目录，不是主文件: ") + f"[bold cyan]{check_project_name}"
+                )
+                exit_pytexmk(EXIT_ERROR)
+            return path_obj.stem
 
         self.logger.error(_("未找到主文件 %(args)s") % {"args": f"[bold cyan]{check_project_name}{suffix}[/bold cyan]"})
         exit_pytexmk(EXIT_ERROR)

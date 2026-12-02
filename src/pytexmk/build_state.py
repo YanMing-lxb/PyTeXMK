@@ -59,6 +59,21 @@ def _digest_file(path: Path) -> str | None:
     return "sha256:" + digest.hexdigest()
 
 
+def _stat_record(path: Path | None) -> dict[str, int] | None:
+    """记录文件的 ``(size, mtime_ns)``；不存在返回 ``None``。
+
+    只做一次 ``stat``，不读内容：它是“这份产物还是上次那一份”的廉价证据，
+    用来在**不看内容**的前提下跳过摘要与 pypdf 解析。
+    """
+    if path is None:
+        return None
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return {"size": info.st_size, "mtime_ns": info.st_mtime_ns}
+
+
 class BuildState:
     """构建状态的读写门面（薄封装，落盘交给 ``ProjectStateStore``）。"""
 
@@ -214,12 +229,32 @@ class BuildState:
         只记录 PDF 是否存在不够：外部工具替换 PDF、但留下上一轮的 synctex，
         缓存命中后编辑器会按旧坐标跳到错误位置。这里把两份文件的摘要**一起**
         落盘，复用时必须同时匹配。
+
+        同时记 ``(size, mtime_ns)``：下次只 stat 一次就能证明“还是同一份文件”，
+        不必再读一遍 1 MB 的 PDF 算摘要、更不必让 pypdf 解析页数。
         """
         payload = {
             "pdf": _digest_file(pdf) if pdf is not None else None,
             "synctex": _digest_file(synctex) if synctex is not None else None,
+            "pdf_stat": _stat_record(pdf),
+            "synctex_stat": _stat_record(synctex),
         }
         return self._store.update_build(output_artifacts=payload)
+
+    def output_stat_matches(self, which: str, path: Path) -> bool:
+        """记录里的 ``<which>_stat`` 是否与磁盘现状一致。
+
+        ``which`` 取 ``pdf`` / ``synctex``。一致即“文件没被替换过”：内容摘要与
+        页数校验都可安全跳过（大小与纳秒 mtime 同时命中，重写不可能不留痕迹）。
+        """
+        record = self.output_record()
+        saved = record.get(f"{which}_stat")
+        if not isinstance(saved, dict):
+            return False
+        current = _stat_record(path)
+        if current is None:
+            return False
+        return saved.get("size") == current["size"] and saved.get("mtime_ns") == current["mtime_ns"]
 
     def output_record(self) -> dict[str, Any]:
         """上次记录的 outdir 产物摘要。"""

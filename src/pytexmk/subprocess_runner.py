@@ -37,6 +37,9 @@ _STALL_NOTICE_SECONDS = 20.0
 #: 两条执行路径（流式合并 / stdout 重定向）共用这个期限；计时从**检测到进程退出**
 #: 开始，而不是从"第一次读空"开始，否则孙进程持续输出会把期限无限推迟。
 _EOF_GRACE_SECONDS = 2.0
+#: 一次 rich 渲染最多合并多少行输出。逐行 ``console.print`` 在 3000 行的日志上
+#: 要 0.3–1.0 s；合并成一段 Text 既保持行序与内容，又省掉每次的布局开销。
+_DISPLAY_BATCH_MAX = 200
 
 
 def _announce_running(program_name: str) -> None:
@@ -580,10 +583,31 @@ class MySubProcess:
                     truncated = True
                     break
                 if item is not empty:
-                    collected.append(item)
+                    # 顺手把队列里已经排好的行一起取走：一次 rich 渲染代替 N 次。
+                    # 安静模式不收显示，但同样批量取，避免逐行 ``get`` 的空转。
+                    batch = [item]
+                    eof_after_batch = False
+                    while len(batch) < _DISPLAY_BATCH_MAX:
+                        try:
+                            nxt = lines.get_nowait()
+                        except queue.Empty:
+                            break
+                        if nxt is None:
+                            eof_after_batch = True
+                            break
+                        if nxt is not empty:
+                            batch.append(nxt)
+                    collected.extend(batch)
                     last_output = now
                     if display:
-                        console.print(item.rstrip("\n"), style="dim", markup=False)
+                        console.print(
+                            "\n".join(line.rstrip("\r\n") for line in batch),
+                            style="dim",
+                            markup=False,
+                        )
+                    if eof_after_batch:
+                        eof = True
+                        break
                     continue
 
                 # 本轮没有任何新输出
