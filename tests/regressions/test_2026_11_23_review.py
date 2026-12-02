@@ -666,8 +666,8 @@ def test_pdf_repair_uses_auxdir_recorder_and_excludes_output_tree(tmp_path, monk
 # ---------------------------------------------------------------- 投稿包完整性
 
 
-def test_submission_pack_always_contains_main_entry_and_all_bibs(tmp_path):
-    """`.fls` 漏记主文件/多库项目：包内仍要有主入口与全部 .bib。"""
+def test_submission_pack_always_contains_main_entry_and_fls_bibs(tmp_path):
+    """`.fls` 漏记主文件/多库项目：包内仍要有主入口与 .fls 记录的 .bib。"""
     from pytexmk.submission import build_pack
 
     root = tmp_path / "proj"

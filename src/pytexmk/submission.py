@@ -408,10 +408,11 @@ def _read_rounds(auxdir: Path) -> int | None:
 
 
 def _stale_sources(pdf: Path, sources: Iterable[Path], root: Path) -> list[str]:
-    """返回比 ``pdf`` 新的源文件（相对项目根的 POSIX 路径）。
+    """返回比 ``pdf`` 新的入包文件（相对项目根的 POSIX 路径）。
 
-    源比 PDF 新意味着用户核对过的 PDF 与包内源码不是同一版；留 1 秒容差，
-    避免同一秒内编译写入的时间戳抖动造成误报。
+    范围覆盖入包的 ``.tex`` 源码、``.bib`` 文献与插图；材料比 PDF 新意味着
+    用户核对过的 PDF 与包内材料不是同一版。留 1 秒容差，避免同一秒内编译
+    写入的时间戳抖动造成误报。
     """
     try:
         pdf_mtime = pdf.stat().st_mtime
@@ -717,14 +718,15 @@ class _SubmissionStager:
         target.write_text(cleaned, encoding="utf-8")
         self.sanitized.extend(f"{relative}: {note}" for note in notes)
 
-    def stage_bib(self, project_name: str) -> None:
-        """补入项目内**所有** .bib（不依赖 ``--include-bib``，始终执行）。
+    def stage_bib(self, referenced: Iterable[Path], warnings: list[str]) -> None:
+        """补入被当前主稿引用的 ``.bib``；未引用的数据库告警后排除出包。
 
-        期刊常要求把 ``\\bibliography{a,b}`` 的所有数据库一起上传；旧实现只
-        补 ``<project_name>.bib``，多库项目会缺文件。已在候选阶段收过的
-        （.fls 记录）按 ``staged`` 去重。
+        来源有二：``.fls`` 候选阶段已收的（按 ``staged`` 去重），以及静态扫描
+        ``\\bibliography``/``\\addbibresource`` 解析出的库。既不在 ``.fls``、也未被
+        正文引用的 ``.bib``（另一稿件或废弃库）不打入 ZIP，只在 ``warnings`` 点名。
         """
         seen = set(self.staged)
+        referenced_resolved = {path.resolve() for path in referenced}
         for bib in sorted(self.root.rglob("*.bib")):
             try:
                 relative = bib.relative_to(self.root)
@@ -734,6 +736,9 @@ class _SubmissionStager:
                 continue
             name = relative.as_posix()
             if name in seen:
+                continue
+            if bib.resolve() not in referenced_resolved:
+                warnings.append(_("未被当前主稿引用，未打入投稿包: ") + name)
                 continue
             target = self.staging / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -816,13 +821,22 @@ def build_pack(
         main_entry = Path(f"{project_name}.tex").as_posix()
         if main_entry not in {Path(name).as_posix() for name in stager.staged}:
             stager.stage_candidate(main_source)
-        stager.stage_bib(project_name)
 
-        # 只体检真正进包的 .tex：没被这次编译引用、也没打进去的稿件（如另一语种
-        # 版本）不该出现在报告里，否则告警数量会被无关文件稀释。
+        # 体检与文献静态扫描都以已入包 .tex 为种子；章节文件由扫描递归展开。
         packed_tex = sorted(
             root / Path(name) for name in stager.staged if name.lower().endswith(".tex")
         )
+        static_extra, _static_index = _em_scan_static(root, packed_tex)
+        referenced_bibs = {
+            path
+            for path in list(candidates) + static_extra
+            if path.suffix.lower() == ".bib"
+        }
+        bib_warnings: list[str] = []
+        stager.stage_bib(referenced_bibs, bib_warnings)
+
+        # 只体检真正进包的 .tex：没被这次编译引用、也没打进去的稿件（如另一语种
+        # 版本）不该出现在报告里，否则告警数量会被无关文件稀释。
         compat = scan_compat(root, packed_tex)
 
         manifest = _build_manifest(
@@ -836,8 +850,13 @@ def build_pack(
 
         pdf_path = outdir / f"{build_name}.pdf"
         pages, pdf_bytes = _pdf_summary(pdf_path)
-        # 入包源文件比 PDF 新 → 用户核对的 PDF 与包内源码不是同一版。
-        stale = _stale_sources(pdf_path, packed_tex, root)
+        # 入包源码/文献/图像比 PDF 新 → 用户核对的 PDF 与包内材料不是同一版。
+        packed_files = [
+            root / Path(name)
+            for name in stager.staged
+            if name != "pytexmk-submission-notes.txt"
+        ]
+        stale = _stale_sources(pdf_path, packed_files, root)
 
         submit = Path(submit_dir)
         if not submit.is_absolute():
@@ -869,6 +888,7 @@ def build_pack(
                 preset="default",
                 em_validation=validation,
                 em_ok=False,
+                warnings=bib_warnings,
             )
             result.log_path = submit / f"{project_name}-submission.log"
             result.log_path.write_text(_diagnostic_log_text(result), encoding="utf-8")
@@ -897,7 +917,8 @@ def build_pack(
             stale_sources=stale,
             em_validation=validation,
             em_ok=True,
-            warnings=[
+            warnings=bib_warnings
+            + [
                 f"{label}: {', '.join(names)}"
                 for label, names in _validation_warning_items(validation)
             ],

@@ -414,6 +414,8 @@ def _submission_pack(args, state: WorkflowState) -> None:
         parts.append(_("PDF %(n)s 页") % {"n": result.pdf_pages})
     if result.rounds is not None:
         parts.append(_("编译 %(n)s 轮") % {"n": result.rounds})
+    else:
+        parts.append(_("轮数未知"))
     _panel_kv(
         _("包信息"),
         _("体积 %(size)s MB (%(detail)s)")
@@ -444,6 +446,8 @@ def _submission_pack(args, state: WorkflowState) -> None:
         _panel_kv(_("编译验证"), detail, value_style="green")
         if validation.rounds is not None:
             _panel_kv(_("验证轮数"), _("%(n)s 轮") % {"n": validation.rounds}, value_style="dim")
+        else:
+            _panel_kv(_("验证轮数"), _("未知"), value_style="dim")
         if verbose:
             version_detail = f"{validation.engine_version or '?'}（{validation.distribution or '?'}）"
             _panel_kv(_("引擎版本"), version_detail, value_style="dim")
@@ -481,7 +485,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
         first = result.stale_sources[0]
         _panel_kv(
             _("PDF 一致性"),
-            _("PDF 早于 %(n)s 个源文件（如 %(f)s），建议重编译后再重新打包。")
+            _("PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。")
             % {"n": len(result.stale_sources), "f": first},
             value_style="yellow",
         )

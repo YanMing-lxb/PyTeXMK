@@ -135,15 +135,15 @@ def test_panel_has_no_error_block_when_only_packages_are_sanitized(
     assert "fontspec（已在提交副本中注释，无需手改）" in out
 
 
-def test_panel_pack_info_skips_unknown_pages_and_rounds(tmp_path, monkeypatch, capsys):
-    """解析不到页数/轮数时只保留体积与文件数，不打印 ``?``。"""
+def test_panel_pack_info_marks_unknown_rounds(tmp_path, monkeypatch, capsys):
+    """页数解析不到时省略；轮数未知须显式标注，与 0 轮区分，不打印 ``?``。"""
     pack = _make_pack(tmp_path)
     result = _result(pack, pdf_pages=None, rounds=None)
     _run(tmp_path, monkeypatch, result)
 
     out = capsys.readouterr().out
     assert "包信息" in out
-    assert "体积 0.00 MB (1 个文件)" in out
+    assert "体积 0.00 MB (1 个文件，轮数未知)" in out
     assert "?" not in out
 
 
@@ -212,7 +212,7 @@ def test_panel_reports_missing_pdf_instead_of_green_pass(tmp_path, monkeypatch, 
 
 
 def test_panel_warns_on_stale_pdf(tmp_path, monkeypatch, capsys):
-    """产物检查只提示：PDF 旧于源码一行黄字，仍照常出包；缺 .fls 已在打包期阻断。"""
+    """产物检查只提示：PDF 旧于包内材料一行黄字，仍照常出包；缺 .fls 已在打包期阻断。"""
     pack = _make_pack(tmp_path)
     result = _result(
         pack,
@@ -225,5 +225,5 @@ def test_panel_warns_on_stale_pdf(tmp_path, monkeypatch, capsys):
     flat = "".join(line.strip() for line in out.splitlines())  # 折行会把词切开，先压平
     assert "依赖清单" not in out
     assert "PDF 一致性" in out
-    assert "PDF 早于 1 个源文件" in flat
+    assert "PDF 早于 1 个包内文件" in flat
     assert "main-submission.zip" in out  # 面板正常收尾，说明流程未被打断

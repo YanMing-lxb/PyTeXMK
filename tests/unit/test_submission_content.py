@@ -251,11 +251,12 @@ def test_iffalse_block_chars_are_reported(tmp_path):
     assert "换热器 板式" in packed  # \iffalse 块也原样保留
 
 
-def test_default_pack_contains_bib_without_bbl(tmp_path):
-    """投稿包只带源 .bib（全部），任何来源的 .bbl 都不进包。"""
+def test_default_pack_contains_only_referenced_bib_without_bbl(tmp_path):
+    """投稿包只带被主稿引用的源 .bib；未引用的 .bib 告警后排除，.bbl 一律不进包。"""
     root = tmp_path
     (root / "main.tex").write_text(
-        "\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8"
+        "\\documentclass{article}\\bibliography{main}\\begin{document}x\\end{document}",
+        encoding="utf-8",
     )
     (root / "main.bib").write_text("@article{a, title={T}}", encoding="utf-8")
     (root / "extra.bib").write_text("@book{b, title={U}}", encoding="utf-8")
@@ -271,7 +272,9 @@ def test_default_pack_contains_bib_without_bbl(tmp_path):
     with zipfile.ZipFile(result.zip_path) as zf:
         names = set(zf.namelist())
         notes = zf.read("pytexmk-submission-notes.txt").decode("utf-8")
-    assert {"main.bib", "extra.bib"} <= names
+    assert "main.bib" in names
+    assert "extra.bib" not in names
+    assert any("extra.bib" in w for w in result.warnings)
     assert not any(name.endswith(".bbl") for name in names)
     assert "包内未附 .bbl" in notes
 
@@ -396,6 +399,33 @@ def test_pack_reports_pdf_older_than_sources(tmp_path):
     log = result.log_path.read_text(encoding="utf-8")
     assert "PDF 早于 main.tex" in log
     assert "建议重新编译后再提交" in log
+
+
+def test_pack_reports_pdf_older_than_referenced_bib(tmp_path):
+    """被引用的 .bib 比 PDF 新时同样标记：包内文献与核对的 PDF 不是同一版。"""
+    root = tmp_path
+    (root / "main.tex").write_text(
+        "\\documentclass{article}\\bibliography{main}\\begin{document}x\\end{document}\n",
+        encoding="utf-8",
+    )
+    (root / "main.bib").write_text("@article{a}", encoding="utf-8")
+    aux = root / "Auxiliary"
+    aux.mkdir()
+    (aux / "main.fls").write_text(
+        f"INPUT {(root / 'main.tex').as_posix()}\n"
+        f"INPUT {(root / 'main.bib').as_posix()}\n",
+        encoding="utf-8",
+    )
+    out = root / "Build"
+    out.mkdir()
+    pdf = out / "main.pdf"
+    pdf.write_bytes(b"%PDF-1.4 fake")
+    pdf_mtime = pdf.stat().st_mtime
+    os.utime(root / "main.bib", (pdf_mtime + 120, pdf_mtime + 120))
+
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
+    assert result.stale_sources == ["main.bib"]
+    assert "main.bib" in result.log_path.read_text(encoding="utf-8")
 
 
 def test_undefined_citations_in_default_pack_are_warnings(tmp_path):
