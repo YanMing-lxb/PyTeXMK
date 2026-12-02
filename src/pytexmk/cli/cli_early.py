@@ -1,18 +1,53 @@
 """PyTeXMK CLI 早退出子命令：配置初始化 / 子项目清单 / 配置查看。"""
 
+import re
 from pathlib import Path
 
 from ..config import ConfigParser
 from ..language import set_language
 from ..lifecycle import EXIT_CONFIG_ERROR, exit_pytexmk
+from ..paths import get_app_path
 from ..subproject_scanner import (
     discover_subprojects,
-    print_subproject_table,
+    load_existing_entries,
+    merge_entries,
+    print_subproject_panel,
     write_subprojects_to_rc,
 )
+from ..ui_messages import panel_kv, panel_rule, print_message
 from ..ui_theme import console
 
 _ = set_language("cli_workflow")
+
+_SECTION_HEADER = re.compile(r"^\[([^\]]+)\]")
+
+
+def _template_section_count(template_name: str) -> int:
+    """统计内置模板中生效的 TOML 配置段数（注释掉的段不计入）。"""
+    try:
+        text = (get_app_path() / "data" / template_name).read_text(encoding="utf-8")
+    except OSError:
+        return 0
+    return sum(
+        1
+        for line in text.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+        and _SECTION_HEADER.match(line.strip())
+    )
+
+
+def _init_config_panel(kind_label: str, rel_path: str, template_name: str) -> None:
+    """初始化成功后的三行 KV 面板：类型 / 路径 / 说明，白色收尾线。"""
+    sections = _template_section_count(template_name)
+    panel_kv(_("配置文件类型"), kind_label)
+    panel_kv(_("配置文件路径"), rel_path)
+    if sections:
+        detail = _("包含 %(n)s 个配置段，重复执行将覆盖已有文件") % {"n": sections}
+    else:
+        detail = _("重复执行将覆盖已有文件")
+    panel_kv(_("配置文件说明"), detail, value_style="dim")
+    console.print()
+    panel_rule("=", style="white")
 
 
 def handle(args, cp: ConfigParser, logger) -> None:
@@ -32,16 +67,17 @@ def handle(args, cp: ConfigParser, logger) -> None:
     if args.init:
         if not cp.init_project_config():
             exit_pytexmk(EXIT_CONFIG_ERROR)
-        console.print(
-            _("[bold green]已生成根项目配置文件 [/bold green]")
-            + str(Path.cwd() / ".pytexmkrc")
+        print_message(_("项目配置已生成"), "success")
+        _init_config_panel(
+            _("项目配置"), ".pytexmkrc", "default_project_config.toml"
         )
         exit_pytexmk()
     if args.init_user:
         if not cp.init_user_config():
             exit_pytexmk(EXIT_CONFIG_ERROR)
-        console.print(
-            _("[bold green]已生成用户配置文件 ~/.pytexmkrc[/bold green]")
+        print_message(_("用户配置已生成"), "success")
+        _init_config_panel(
+            _("用户配置"), "~/.pytexmkrc", "default_user_config.toml"
         )
         exit_pytexmk()
     if args.list_subprojects:
@@ -56,9 +92,14 @@ def _list_subprojects(cp: ConfigParser) -> None:
     失败以配置错误码退出，绝不用默认配置覆盖用户文件。
     """
     root_path = Path.cwd()
-    entries = discover_subprojects(root_path, cp.load_config(root_path))
+    config = cp.load_config(root_path)
+    entries = discover_subprojects(root_path, config)
     rc_path = root_path / ".pytexmkrc"
-    print_subproject_table(entries)
+    existing = load_existing_entries(rc_path)
+    merged, stats = merge_entries(root_path, entries, existing)
+    print_subproject_panel(
+        merged, config=config, stats=stats, rc_path=rc_path, root=root_path
+    )
 
     if getattr(cp, "load_errors", None):
         exit_pytexmk(EXIT_CONFIG_ERROR)
@@ -74,7 +115,7 @@ def _list_subprojects(cp: ConfigParser) -> None:
         )
 
     before = rc_path.read_text(encoding="utf-8")
-    if write_subprojects_to_rc(rc_path, entries):
+    if write_subprojects_to_rc(rc_path, entries, merged=merged):
         after = rc_path.read_text(encoding="utf-8")
         if before == after:
             console.print(

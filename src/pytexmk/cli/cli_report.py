@@ -15,10 +15,20 @@ from ..diagnostics import ReportWriteError, generate_report_from_latest_log
 from ..language import set_language
 from ..lifecycle import EXIT_ERROR, EXIT_REPORT_FAILED, exit_pytexmk
 from ..report_export import export_report, print_report_error
+from ..ui_messages import panel_kv, print_message
 from ..ui_theme import console
 from .cli_state import WorkflowState
 
 _ = set_language("cli_workflow")
+
+
+def _report_rel(path: Path | str) -> str:
+    """报告路径相对项目根显示；项目外路径退回原样。"""
+    root = Path.cwd().resolve()
+    try:
+        return Path(path).resolve().relative_to(root).as_posix()
+    except (OSError, ValueError):
+        return str(path)
 
 
 def handle(state: WorkflowState) -> None:
@@ -53,6 +63,6 @@ def handle(state: WorkflowState) -> None:
         print_report_error(result)
         exit_pytexmk(EXIT_REPORT_FAILED)
 
-    console.print("[bold green]" + _("诊断报告已生成") + "[/bold green]")
-    console.print("  " + _("JSON: ") + str(json_path))
-    console.print("  " + _("Markdown: ") + str(result.md_path))
+    print_message(_("诊断报告已生成"), "success")
+    panel_kv(_("JSON 报告"), _report_rel(json_path), value_style="dim")
+    panel_kv(_("Markdown 报告"), _report_rel(result.md_path), value_style="dim")

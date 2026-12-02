@@ -10,6 +10,7 @@ import pytest
 
 from pytexmk.cli import cli_config, cli_early
 from pytexmk.lifecycle import EXIT_CONFIG_ERROR
+from pytexmk.ui_theme import console
 
 LOGGER = logging.getLogger("test.cli_early")
 
@@ -95,3 +96,21 @@ def test_list_subprojects_delegates(monkeypatch):
     cli_early.handle(_args(list_subprojects=True), cp, LOGGER)
 
     assert seen == [cp]
+
+
+@pytest.mark.parametrize(
+    ("kind", "path", "template"),
+    [
+        ("项目配置", ".pytexmkrc", "default_project_config.toml"),
+        ("用户配置", "~/.pytexmkrc", "default_user_config.toml"),
+    ],
+)
+def test_init_config_panel_rows(kind, path, template):
+    """初始化面板三行 KV：类型 / 路径 / 说明，说明含模板段数。"""
+    with console.capture() as cap:
+        cli_early._init_config_panel(kind, path, template)
+
+    out = cap.get()
+    assert "配置文件类型" in out and kind in out
+    assert "配置文件路径" in out and path in out
+    assert "配置文件说明" in out and "个配置段" in out

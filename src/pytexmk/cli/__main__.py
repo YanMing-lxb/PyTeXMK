@@ -124,15 +124,19 @@ def main():
     try:
         run_workflow(args)
     except KeyboardInterrupt:
+        from ..language import set_language
+
+        _ = set_language("cli_workflow")
+        message = _("PyTeXMK 已被用户中断")
         try:
             # 确保 console 已初始化（如果在 _ = set_language 之前就按 Ctrl+C）
             from pytexmk.ui_theme import console
 
             console.print()
-            console.print("[bold yellow]PyTeXMK 已被用户中断[/bold yellow]")
+            console.print("[bold yellow]" + message + "[/bold yellow]")
         except Exception:
             # console 还没初始化成功就被 Ctrl+C，直接 print 兜底
-            print("\nPyTeXMK 已被用户中断", file=sys.stderr)
+            print("\n" + message, file=sys.stderr)
         sys.exit(130)  # 标准 SIGINT 退出码 (128 + 2)
 
 

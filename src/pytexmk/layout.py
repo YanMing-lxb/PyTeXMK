@@ -101,11 +101,21 @@ INDEX_ARTIFACT_SUFFIXES: tuple[str, ...] = (
 #: 也要先确认两份内容一致（即根目录只是同一产物的旧副本）才删。
 INDEX_USER_EDITABLE_SUFFIXES: tuple[str, ...] = (".ist", ".xdy")
 
-#: 永远不扫描/不清理的目录（VCS、虚拟环境、依赖目录）
+#: 永远不扫描/不清理的目录（VCS、虚拟环境、第三方依赖、各语言构建产物）
 EXCLUDED_DIRS: frozenset[str] = frozenset(
     {
+        # VCS / 虚拟环境 / 语言自带缓存
         ".git", ".github", "__pycache__", "node_modules",
         "venv", ".venv", "env", "site-packages",
+        # 第三方依赖目录
+        "vendor", "third_party", "extern", "external", "bower_components",
+        "jspm_packages", "pods", "carthage", "lua_modules", "__pypackages__",
+        # 各语言构建/中间产物目录
+        "target", "obj", "packages", "artifacts", "cmakefiles",
+        "meson-build", "meson-private", "build-aux", "autom4te.cache",
+        "dist-newstyle", "wheels", "wheelhouse", "htmlcov",
+        # 通用缓存 / 日志
+        "cache", "caches", "logs", "log",
     }
 )
 

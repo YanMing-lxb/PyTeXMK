@@ -51,6 +51,84 @@ def print_message(message, state=None):
     console.print(out_dec_chars * total_len + "\n", style=f"{out_dec_chars_style}")
 
 
+#: 面板 KV 列布局：标签宽 14，冒号对齐，值列缩进固定。
+PANEL_LABEL_W = 14
+PANEL_DOTS = ":"
+PANEL_VALUE_COL = 2 + PANEL_LABEL_W + 1 + len(PANEL_DOTS) + 1
+
+
+def panel_rule(char: str = "=", *, style: str = "bold green") -> None:
+    """打印满宽分隔线；宽度固定 ``total_len``，不跟随终端拉伸。"""
+    console.print(char * total_len, style=style)
+
+
+def _wrap_segment(text: str, width: int) -> list[str]:
+    """单个段落的折行实现；长路径优先在 ``\\``/``/`` 与中文标点处断。"""
+    rows: list[str] = []
+    current = ""
+    current_w = 0
+    last_sep = -1
+    for ch in text:
+        ch_w = get_text_len(ch)
+        if current and current_w + ch_w > width:
+            if last_sep >= 0:
+                rows.append(current[: last_sep + 1])
+                current = current[last_sep + 1 :]
+                current_w = get_text_len(current)
+            else:
+                rows.append(current)
+                current = ""
+                current_w = 0
+            last_sep = -1
+        current += ch
+        current_w += ch_w
+        if ch in "\\/，。；：、！？":
+            last_sep = len(current) - 1
+    rows.append(current)
+    return rows
+
+
+def wrap_display(text: str, width: int) -> list[str]:
+    """按终端显示宽度折行；``\\n`` 视为强制换行。"""
+    rows: list[str] = []
+    for segment in str(text).split("\n"):
+        rows.extend(_wrap_segment(segment, width))
+    return rows
+
+
+def panel_kv(
+    label: str,
+    value: str | Text,
+    *,
+    value_style: str = "",
+    label_style: str = "bold cyan",
+) -> None:
+    """一行「标签 ······ 值」；值超宽时续行缩进到值列对齐。
+
+    ``value`` 可为纯字符串（按宽度折行）或预构建的 ``Text``（分段样式原样保留，
+    不再解析行内 ``[style]`` 标记，避免徽标标签原样泄漏到终端）。
+    """
+    label_pad = " " * max(0, PANEL_LABEL_W - get_text_len(label))
+    if isinstance(value, Text):
+        line = Text("  ")
+        line.append(label + label_pad, style=label_style)
+        line.append(" " + PANEL_DOTS + " ", style="dim")
+        line.append(value)
+        console.print(line)
+        return
+
+    value_width = total_len - PANEL_VALUE_COL
+    rows = wrap_display(value, value_width)
+
+    line = Text("  ")
+    line.append(label + label_pad, style=label_style)
+    line.append(" " + PANEL_DOTS + " ", style="dim")
+    line.append(rows[0], style=value_style or None)
+    console.print(line)
+    for cont in rows[1:]:
+        console.print(Text(" " * PANEL_VALUE_COL).append(cont, style=value_style or None))
+
+
 def magic_comment_desc_table():
     magic_comment_desc_dic = {
         "% !TEX program = XeLaTeX": _("指定编译程序: XeLaTeX PdfLaTeX LuaLaTeX"),

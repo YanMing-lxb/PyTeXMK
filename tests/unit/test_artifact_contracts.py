@@ -161,7 +161,9 @@ def test_explain_applies_cli_overrides_without_side_effects(tmp_path, monkeypatc
     out = capsys.readouterr().out
     assert "batchmode" in out
     assert "-pa=-8bit" in out
-    assert str((Path(state.outdir) / "main.pdf").resolve()) in out
+    # 面板路径相对项目根显示：Build/main.pdf，而不是 tmp 下的绝对路径
+    pdf_rel = (Path(state.outdir) / "main.pdf").resolve().relative_to(Path.cwd()).as_posix()
+    assert pdf_rel in out
 
 
 def test_explain_does_not_open_pdf_for_pv(tmp_path, monkeypatch):

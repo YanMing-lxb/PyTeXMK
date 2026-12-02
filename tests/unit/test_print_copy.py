@@ -68,13 +68,13 @@ def test_list_subprojects_writes_back(monkeypatch, tmp_path, capsys):
 
     calls: list[object] = []
 
-    def fake_write(path, entries):
+    def fake_write(path, entries, **_kwargs):
         calls.append(path)
         path.write_text('[subprojects]\n"Cover" = "Cover"\n', encoding="utf-8")
         return True
 
     monkeypatch.setattr(cli_early, "write_subprojects_to_rc", fake_write)
-    monkeypatch.setattr(cli_early, "print_subproject_table", lambda entries: None)
+    monkeypatch.setattr(cli_early, "print_subproject_panel", lambda entries, **_kw: None)
     monkeypatch.setattr(cli_early, "exit_pytexmk", lambda code=0: None)
     cp = SimpleNamespace(load_config=lambda root: {})
 
@@ -89,7 +89,7 @@ def test_list_subprojects_creates_config_when_missing(monkeypatch, tmp_path, cap
     monkeypatch.chdir(tmp_path)
     rc = tmp_path / ".pytexmkrc"
     monkeypatch.setattr(cli_early, "discover_subprojects", lambda root, config: [])
-    monkeypatch.setattr(cli_early, "print_subproject_table", lambda entries: None)
+    monkeypatch.setattr(cli_early, "print_subproject_panel", lambda entries, **_kw: None)
     codes: list[int] = []
     monkeypatch.setattr(cli_early, "exit_pytexmk", lambda code=0: codes.append(code))
 
@@ -97,7 +97,7 @@ def test_list_subprojects_creates_config_when_missing(monkeypatch, tmp_path, cap
         rc.write_text("[subprojects]\n", encoding="utf-8")
         return True
 
-    def fake_write(path, entries):
+    def fake_write(path, entries, **_kwargs):
         path.write_text('[subprojects]\n"Cover" = "Cover"\n', encoding="utf-8")
         return True
 
@@ -118,7 +118,7 @@ def test_list_subprojects_init_failure_exits_config_error(monkeypatch, tmp_path)
     """模板创建失败时不能假装写回成功。"""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli_early, "discover_subprojects", lambda root, config: [])
-    monkeypatch.setattr(cli_early, "print_subproject_table", lambda entries: None)
+    monkeypatch.setattr(cli_early, "print_subproject_panel", lambda entries, **_kw: None)
     codes: list[int] = []
     monkeypatch.setattr(cli_early, "exit_pytexmk", lambda code=0: codes.append(code))
     cp = SimpleNamespace(
@@ -137,9 +137,9 @@ def test_list_subprojects_refuses_to_write_when_config_parse_failed(monkeypatch,
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text("[subprojects]\n", encoding="utf-8")
     monkeypatch.setattr(cli_early, "discover_subprojects", lambda root, config: [])
-    monkeypatch.setattr(cli_early, "print_subproject_table", lambda entries: None)
+    monkeypatch.setattr(cli_early, "print_subproject_panel", lambda entries, **_kw: None)
     monkeypatch.setattr(
-        cli_early, "write_subprojects_to_rc", lambda rc, entries: pytest.fail("不应写盘")
+        cli_early, "write_subprojects_to_rc", lambda rc, entries, **_kw: pytest.fail("不应写盘")
     )
     codes = []
     monkeypatch.setattr(cli_early, "exit_pytexmk", lambda code=0: codes.append(code))
@@ -157,8 +157,8 @@ def test_list_subprojects_write_failure_exits_config_error(monkeypatch, tmp_path
     """写盘失败不能仍以 0 退出。"""
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text("[subprojects]\n", encoding="utf-8")
-    monkeypatch.setattr(cli_early, "write_subprojects_to_rc", lambda rc, entries: False)
-    monkeypatch.setattr(cli_early, "print_subproject_table", lambda entries: None)
+    monkeypatch.setattr(cli_early, "write_subprojects_to_rc", lambda rc, entries, **_kw: False)
+    monkeypatch.setattr(cli_early, "print_subproject_panel", lambda entries, **_kw: None)
     codes = []
     monkeypatch.setattr(cli_early, "exit_pytexmk", lambda code=0: codes.append(code))
     cp = SimpleNamespace(load_config=lambda root: {})
@@ -172,8 +172,8 @@ def test_list_subprojects_reports_unchanged(monkeypatch, tmp_path, capsys):
     """清单与现有段落一致时，不能谎报「已更新」。"""
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text("[subprojects]\n", encoding="utf-8")
-    monkeypatch.setattr(cli_early, "write_subprojects_to_rc", lambda rc, entries: True)
-    monkeypatch.setattr(cli_early, "print_subproject_table", lambda entries: None)
+    monkeypatch.setattr(cli_early, "write_subprojects_to_rc", lambda rc, entries, **_kw: True)
+    monkeypatch.setattr(cli_early, "print_subproject_panel", lambda entries, **_kw: None)
     monkeypatch.setattr(cli_early, "exit_pytexmk", lambda code=0: None)
     cp = SimpleNamespace(load_config=lambda root: {})
 
@@ -189,12 +189,12 @@ def test_list_subprojects_reports_update_when_changed(monkeypatch, tmp_path, cap
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text("[subprojects]\n", encoding="utf-8")
 
-    def fake_write(rc, entries):
+    def fake_write(rc, entries, **_kwargs):
         rc.write_text('[subprojects]\n"Cover" = "Cover"\n', encoding="utf-8")
         return True
 
     monkeypatch.setattr(cli_early, "write_subprojects_to_rc", fake_write)
-    monkeypatch.setattr(cli_early, "print_subproject_table", lambda entries: None)
+    monkeypatch.setattr(cli_early, "print_subproject_panel", lambda entries, **_kw: None)
     monkeypatch.setattr(cli_early, "exit_pytexmk", lambda code=0: None)
     cp = SimpleNamespace(load_config=lambda root: {})
 
