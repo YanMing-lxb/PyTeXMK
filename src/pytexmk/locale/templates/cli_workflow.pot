@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-02 23:18+0800\n"
+"POT-Creation-Date: 2026-12-03 03:34+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -135,6 +135,9 @@ msgstr ""
 msgid "编译 %(n)s 轮"
 msgstr ""
 
+msgid "轮数未知"
+msgstr ""
+
 msgid "包信息"
 msgstr ""
 
@@ -172,6 +175,9 @@ msgstr ""
 msgid "%(n)s 轮"
 msgstr ""
 
+msgid "未知"
+msgstr ""
+
 msgid "引擎版本"
 msgstr ""
 
@@ -185,7 +191,7 @@ msgid "PDF 一致性"
 msgstr ""
 
 #, python-format
-msgid "PDF 早于 %(n)s 个源文件（如 %(f)s），建议重编译后再重新打包。"
+msgid "PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。"
 msgstr ""
 
 msgid "PDF 产物"

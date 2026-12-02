@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 03:18+0800\n"
+"POT-Creation-Date: 2026-12-03 03:34+0800\n"
 "PO-Revision-Date: 2026-12-02 18:01+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -285,7 +285,7 @@ msgid "- PDF 不旧于任何入包源文件。"
 msgstr "- PDF is not older than any packed source file."
 
 msgid "## 解包验证"
-msgstr ""
+msgstr "## Unpack verification"
 
 msgid "- 候选 ZIP 本机编译验证通过。"
 msgstr "- Candidate ZIP passed local compile validation."
@@ -318,6 +318,9 @@ msgstr "- Missing files"
 
 msgid "## 包内文件"
 msgstr "## Files in pack"
+
+msgid "未被当前主稿引用，未打入投稿包: "
+msgstr "Not referenced by the current main manuscript; excluded from the submission pack: "
 
 msgid "主文件不存在，无法生成投稿包: "
 msgstr "Main file missing; cannot build submission pack: "
@@ -457,7 +460,9 @@ msgid "编译进程退出码 "
 msgstr "Compile process exit code "
 
 msgid "验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）"
-msgstr "The verification build produced no PDF (check the log for missing files or compile errors)"
+msgstr ""
+"The verification build produced no PDF (check the log for missing files "
+"or compile errors)"
 
 msgid "主入口缺失: "
 msgstr "Missing main entry: "
