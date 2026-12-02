@@ -80,6 +80,9 @@ CLI 入口。各脚本先把 tools 根目录加入 `sys.path`，再 `from shared
   `pytexmk-<ver>-<platform>-<arch>.zip`；Linux 产物另由
   `tools/build/check_glibc.py` 断言 glibc 水位 ≤ 2.28。
 - **图标**：`tools/build/generate_icon.py`（Pillow，dev 依赖），`make icon`。
+- **瘦身口径**：分组 `--exclude-module` 清单（dev/构建期包、rich 可选惰性依赖、未使用
+  标准库扩展）、必留大块与回退规则见 [打包瘦身经验](打包瘦身经验.md)；每加一组排除必须重打
+  并过静态检查 / 测试 / 二进制冒烟门禁。
 
 ## 发布与 CI 辅助
 

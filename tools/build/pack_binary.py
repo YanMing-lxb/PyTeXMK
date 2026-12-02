@@ -20,6 +20,65 @@ from shared.utils import PerformanceTracker, console, delete_folder, run_command
 
 tracker = PerformanceTracker()
 
+# ---------------------------------------------------------------------------
+# 冻结产物排除清单（--exclude-module）。
+# 分组登记，每加一组必须重新打包并过验收门禁；失败只回退当前组，不连带
+# 已验证组。判定口径见 docs/ 打包瘦身经验文档：
+#   · 运行时必需：src/pytexmk 直接 import，或核心 C 扩展加载期依赖 → 保留；
+#   · 开发期 / 构建期：仅 dev 依赖、打包脚本、测试使用 → 排除；
+#   · 可选惰性依赖：第三方库可选功能分支，本程序未走该路径 → 确认惰性后排除。
+# ---------------------------------------------------------------------------
+
+# A 组：开发期 / 构建期包。运行时源码不导入，仅 dev 依赖或 PyInstaller 工具链使用。
+EXCLUDE_DEV_BUILD = [
+    "setuptools",
+    "distutils",
+    "_distutils_hack",
+    "packaging",
+    "babel",
+    "PIL",
+    "pytest",
+    "pluggy",
+    "iniconfig",
+    "pyinstaller",
+    "altgraph",
+    "pefile",
+    "win32ctypes",
+    "pywin32_ctypes",
+    "pyinstaller_hooks_contrib",
+]
+
+# B 组：rich 可选惰性依赖。源码未使用 rich.Markdown / rich.Syntax /
+# rich.traceback 高亮分支；这些包仅被 rich.markdown / rich.syntax /
+# rich.traceback 模块在函数或分支内引用，排除后正常打印路径不受影响。
+EXCLUDE_RICH_OPTIONAL = [
+    "pygments",
+    "markdown_it",
+    "mdurl",
+]
+
+# C 组：未使用的标准库扩展。CLI 无网络访问、无多进程、不读 bz2/lzma/zstd
+# 压缩流。逐项以二进制冒烟为准；已核实必须保留：
+#   hashlib/_hashlib（src 与 pytexlogs sarif 导出）、zlib（pypdf FlateDecode）、
+#   _ctypes（runtime_env）、unicodedata、queue、threading、json、tomllib、
+#   decimal/_decimal（pypdf _page/_writer/xmp）、pyexpat/_elementtree
+#   （pytexlogs biber 解析器在注册中心顶层导入）、select（selectors/threading 链）。
+EXCLUDE_STDLIB_UNUSED = [
+    "ssl",
+    "_ssl",
+    "socket",
+    "_socket",
+    "multiprocessing",
+    "_multiprocessing",
+    "bz2",
+    "_bz2",
+    "lzma",
+    "_lzma",
+    "zstd",
+    "_zstd",
+    "_wmi",
+]
+
 
 def check_icon():
     if not ICON_FILE.exists():
@@ -35,6 +94,30 @@ def check_icon():
     return ICON_FILE.exists()
 
 
+def _clean_pycache(root: Path) -> None:
+    """打包前删除数据 / locale 目录下的陈旧字节码，避免旧解释器版本 .pyc 进产物。"""
+    if not root or not root.exists():
+        return
+    for cache in root.rglob("__pycache__"):
+        delete_folder(cache)
+
+
+def _strip_dev_locale(locale_dest: Path) -> None:
+    """从冻结产物的 locale 目录剔除开发期资源：.po 译文源、.pot 模板、templates/。
+
+    运行时 ``language.py`` 只读编译产物 ``.mo``；.po/.pot 是 i18n 工作流源文件，
+    不随二进制分发（sdist/wheel 的 package-data 仍保留 .pot 供译者使用）。
+    """
+    if not locale_dest or not locale_dest.exists():
+        return
+    for entry in locale_dest.rglob("*"):
+        if entry.is_file() and entry.suffix in (".po", ".pot"):
+            entry.unlink()
+    templates = locale_dest / "templates"
+    if templates.exists():
+        delete_folder(templates)
+
+
 def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Path) -> bool:
     dist_dir = ROOT_DIR / "dist"
     work_dir = ROOT_DIR / "build"
@@ -46,6 +129,11 @@ def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Pa
 
     if config_dir and not config_dir.exists():
         console.print(f"⚠️ 配置目录不存在: {config_dir}", style="warning")
+
+    # 打包前清理数据 / locale 目录残留的陈旧 __pycache__（多解释器环境下可能
+    # 混入 cpython-313/314 等旧版本字节码）。
+    _clean_pycache(data_dir)
+    _clean_pycache(locale_dir)
 
     args = [
         sys.executable,
@@ -70,7 +158,9 @@ def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Pa
         args.append(f"--add-data={data_dir.resolve()}{sep}data")
     if config_dir and config_dir.exists():
         args.append(f"--add-data={config_dir.resolve()}{sep}{config_dir.name}")
-    if locale_dir and locale_dir.exists():
+    # locale 仅在存在编译产物 .mo 时打入；.po/.pot/templates 属开发期资源，
+    # 打包后再从产物目录剔除（见 _strip_dev_locale）。
+    if locale_dir and locale_dir.exists() and any(locale_dir.rglob("*.mo")):
         args.append(f"--add-data={locale_dir.resolve()}{sep}locale")
 
     args.extend([
@@ -78,6 +168,9 @@ def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Pa
         f"--paths={ROOT_DIR!s}",
         str(entry_point.resolve()),
     ])
+
+    for module in (*EXCLUDE_DEV_BUILD, *EXCLUDE_RICH_OPTIONAL, *EXCLUDE_STDLIB_UNUSED):
+        args.append(f"--exclude-module={module}")
 
     delete_folder(dist_dir)
     delete_folder(work_dir)
@@ -95,6 +188,7 @@ def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Pa
         bin_path = dist_dir / PROJECT_NAME / PROJECT_NAME
 
     if success:
+        _strip_dev_locale(dist_dir / PROJECT_NAME / "_internal" / "locale")
         size_mb = bin_path.stat().st_size / (1024 * 1024) if bin_path.exists() else 0
         if bin_path.is_file():
             console.print(

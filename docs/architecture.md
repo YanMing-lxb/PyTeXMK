@@ -133,7 +133,7 @@ L0  --down-->  L1  --down-->  L2  --down-->  L3  --down-->  L4  --down-->  L5
 | 26 | `language.py` | 49 | `set_language`, `gettext`, `_current_domain` | i18n Hub：标准库 `gettext.translation` 封装，加载 Babel（pybabel）编译的 `.mo`；所有模块调用 `set_language("<domain>")` 取翻译器 `_` |
 | 27 | `timing.py` | 133 | `time_count`, `time_print`, `total_len`, `get_text_len` | 计时统计：装饰器式编译耗时累计、中英文双宽字符对齐 `get_text_len`、统计段格式化 |
 | 28 | `compile_report.py` | 63 | `print_compile_report`, `print_compile_separator`, `DIVIDER_STYLE`, `WARNING_STYLE` | 编译检测报告：Rerun 原因 6 维汇总表 + 分隔线（-×80）+ 三色样式标签（warning/stable/conclusion） |
-| 29 | `ui_messages.py` | 76 | `print_message`, `magic_comment_desc_table` | UI 通用横幅：启动 / 成功 / 失败 Rich 三色大横幅、`--help` 中魔法注释说明表文本 |
+| 29 | `ui_messages.py` | — | `print_message`, `magic_comment_desc_table`, `panel_rule`, `panel_kv`, `wrap_display` | UI 通用横幅与面板对齐构件：启动 / 成功 / 失败三色大横幅、魔法注释说明表、分隔线 / 标签-值 KV 行 / 折行续排（`-sp`、清理、`-ls` 面板复用） |
 
 > 备注：矩阵中 29 行是源文件总数。其中 `cli/__init__.py [cli 子包]`（1 行空文件）是子包存在标志但无对外符号，
 > 计入 Layer 1 结构图但不计入序号。序号从 `__init__.py`(01) 到 `ui_messages.py`(29) 共 29 行去掉占位 `cli/__init__.py` 后，

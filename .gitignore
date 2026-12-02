@@ -474,3 +474,6 @@ build/winget*/
 pytest-of-lixue/
 Auxiliary/
 .tmp/
+
+# 本地打包的平台发布 zip（由 CI 生成并上传 Release，不入库）
+pytexmk-*-*-*.zip

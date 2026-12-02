@@ -302,14 +302,18 @@ need an archived diagnostic, append `pytexmk -r` after the build command.
 
 | Option | Description |
 | --- | --- |
-| `-sp`, `--submission-pack` | Build `Submission/<project>-submission.zip`: `.fls` dependencies + **all `.bib`** + unmodified source copies + notes (no `.bbl`); a sibling `<project>-submission.log` holds the diagnostics (never packed). On its own it **packs only, no build** (reuses the existing `Build`/`Auxiliary`); use `-f -sp` to compile and pack, and any clean flag combined with `-sp` still compiles first |
+| `-sp`, `--submission-pack` | Build `Submission/<project>-submission.zip`: `.fls` dependencies + **all `.bib`** + unmodified source copies + notes; the default pack omits the compiled `.bbl`, while the `em` flat pack carries this round's `.bbl`/`.bst` bibliography artifacts; a sibling `<project>-submission.log` holds the diagnostics (never packed), and the `em` upload guide sits beside the ZIP as `<project>-em-submission-notes.md` (never packed). On its own it **packs only, no build** (reuses the existing `Build`/`Auxiliary`); use `-f -sp` to compile and pack, and any clean flag combined with `-sp` still compiles first |
 
 Submission directory and preamble handling moved to `[submission]`:
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `[submission] reproducible` | `true` | Fix file timestamps and ordering for reproducible packs |
 | `[submission] output_dir` | `"./Submission/"` | Submission output directory |
 | `[submission] keep_preamble` | `false` | `true` keeps the original preamble (default comments out fontspec/unicode-math/ctex) |
+| `[submission] preset` | `"default"` | `default` keeps the directory layout; `em` builds an Editorial Manager flat ZIP with the upload guide beside the archive |
+
+The EM flat pack classifies files by suffix automatically, no configuration needed: main/chapter `.tex`, `.bib`, `.bbl`, `.bst`, style/package files and index/glossary artifacts go to **Manuscript**; image suffixes (`.png/.jpg/.jpeg/.eps/.pdf/.svg/.tif/.tiff/.gif`, etc.) go to **Figure**; `.nlo/.nls/.ilg` are Manuscript types listed in the official guide, while other unlisted index/glossary artifacts (`.idx/.ind/.glstex`, etc.) are marked "to verify" in the guide. Official requirements, links and manual review records per platform/flow are tracked in [docs/submission-presets.md](docs/submission-presets.md).
 
 > If the journal only accepts pdflatex, `-sp` comments out
 > fontspec/unicode-math/ctex and adds `fontenc`/`inputenc`/`textcomp`, but it
@@ -319,9 +323,9 @@ Submission directory and preamble handling moved to `[submission]`:
 > summary panel; anything beyond that points to the diagnostic log, and packages
 > the sanitizer already commented out appear in the panel as “no manual edit
 > needed” instead of taking those five slots; findings
-> never abort the run (exit code stays 0). The pack carries only every `.bib`,
-> never the compiled `.bbl`; references are rebuilt on the journal side after
-> running bibtex/biber. Per-character counts, `file:line` details and package
+> never abort the run (exit code stays 0). The default pack carries only every
+> `.bib`, never the compiled `.bbl`; the `em` flat pack additionally collects
+> this round's `.bbl` and `.bst` for Manuscript upload. Per-character counts, `file:line` details and package
 > reasons go to the sibling `<project>-submission.log`. Compatibility scanning
 > only covers files actually packed: drafts that no `.fls` entry references and
 > that never enter the zip (e.g. another language variant) are ignored.
@@ -360,14 +364,26 @@ pytexmk -i
 # 2. Scan, show and write back the subproject list (preserves aliases, comments and order)
 pytexmk -ls
 
-# 3. Compile a specific subproject (can be combined with a main file)
-pytexmk -s thesis main.tex
+# 3. Compile a subproject by its label from the -ls list
+pytexmk -s Initial
 ```
+
+**Label rules** (assigned once by `-ls`, deterministic and reproducible):
+
+- Primary rule: use the leaf directory name (e.g. `Cover/Initial` → `Initial`);
+- When leaf names collide, disambiguate with parent directories as `parent_leaf` (e.g. `Cover_Initial`, `Review_Initial`); if the immediate parent still collides, keep prepending grandparent directories;
+- A leaf name with characters invalid in a TOML bare key falls back to the full relative path; still-duplicate labels get a `_2/_3` suffix to stay unique.
+
+The list also resolves the main file in each directory (`\documentclass` / `\begin{document}` within the first 16 KB, or a same-directory file referenced by `% !TEX root`): a single candidate records its main file, multiple candidates take the sorted first one and are flagged “ambiguous”, and none is flagged “no main file detected”. After `-s` selects a directory, that main file is taken over directly instead of rescanning inside the directory; a missing record falls back to rescanning.
+
+**Config forms**: an entry with a detected main file is written back as an inline table `label = { path = "relative path", main = "main-stem" }`; entries without a main file use the flat `label = "relative path"`. The grouped form `[subprojects.x] path/main` is read-only, where `main` is the main file stem (without `.tex`). On write-back, manual aliases pointing to a missing path or a directory with no compilable main file are dropped automatically; the cleaned entries are listed in yellow at the end of the panel.
 
 | Option | Description |
 | --- | --- |
-| `-s`, `--subproject <name>` | Select a subproject and compile/clean in its directory |
-| `-ls`, `--list-subprojects` | Scan and write the `[subprojects]` section; when the root config is missing it is created from the built-in template first |
+| `-s`, `--subproject <label>` | Select a subproject by its `-ls` label and compile/clean in its directory; the positional argument can also take a label |
+| `-ls`, `--list-subprojects` | Scan subprojects and show a panel of label / path / main file, then write the `[subprojects]` section; when the root config is missing it is created from the built-in template first |
+
+> `-l/--lualatex` is the LuaLaTeX engine switch, not a “load file” flag; the main file is given by the positional argument.
 
 ### Config File Generation
 
@@ -382,7 +398,7 @@ pytexmk -s thesis main.tex
 
 | Option | Description |
 | --- | --- |
-| `document` | Positional argument: filename to compile (extension optional) |
+| `document` | Positional argument: main file name or subproject label to compile (extension optional) |
 | `-h`, `--help` | Show help message |
 | `-v`, `--version` | Show program version |
 

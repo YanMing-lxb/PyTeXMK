@@ -299,22 +299,26 @@ CI 建议直接使用退出码：编译成功为 `0`，编译失败为 `5`；需
 
 | 选项 | 说明 |
 | --- | --- |
-| `-sp`, `--submission-pack` | 生成 `Submission/<项目>-submission.zip`：`.fls` 依赖 + **全部 `.bib`** + 原样提交副本 + 说明文件（不含 `.bbl`）；同目录另写 `<项目>-submission.log` 诊断日志（不进包）。单独使用时**只打包、不编译**（直接用现有 `Build`/`Auxiliary`）；要连编带打用 `-f -sp`，清理后打包（`-c -sp` 等）也会先编译 |
+| `-sp`, `--submission-pack` | 生成 `Submission/<项目>-submission.zip`：`.fls` 依赖 + **全部 `.bib`** + 原样提交副本 + 说明文件；默认预设不附编译产物 `.bbl`，`em` 平铺包携带本轮 `.bbl`/`.bst` 等文献产物；同目录另写 `<项目>-submission.log` 诊断日志（不进包），`em` 包的上传指南放在 ZIP 旁 `<项目>-em-submission-notes.md`（不进包）。单独使用时**只打包、不编译**（直接用现有 `Build`/`Auxiliary`）；要连编带打用 `-f -sp`，清理后打包（`-c -sp` 等）也会先编译 |
 
 投稿包目录与导言区处理改由 `[submission]` 段控制：
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
+| `[submission] reproducible` | `true` | 固定文件时间戳与排序，保证打包可复现 |
 | `[submission] output_dir` | `"./Submission/"` | 投稿包输出目录 |
 | `[submission] keep_preamble` | `false` | `true` = 保留原导言区（默认注释 fontspec/unicode-math/ctex） |
+| `[submission] preset` | `"default"` | `default` = 保留目录结构打包；`em` = Editorial Manager 平铺 ZIP，上传指南置于 ZIP 旁 |
+
+EM 平铺包按后缀自动归类，无需配置：主稿/章节 `.tex`、`.bib`、`.bbl`、`.bst`、样式宏包与索引/术语表产物归 **Manuscript**；插图后缀（`.png/.jpg/.jpeg/.eps/.pdf/.svg/.tif/.tiff/.gif` 等）归 **Figure**；`.nlo/.nls/.ilg` 属官方指南列举的 Manuscript，其余官方未列举的索引/术语表产物（`.idx/.ind/.glstex` 等）在指南中标「需核对」。各平台/流程的官方要求、链接与人工核对记录见 [docs/submission-presets.md](docs/submission-presets.md)。
 
 > 期刊只支持 pdflatex 时，`-sp` 会注释 fontspec/unicode-math/ctex 等不兼容
 > 宏包并补 `fontenc`/`inputenc`/`textcomp`，但**不转换正文里的 Unicode 字符**：
 > 提交副本保持原样，希腊字母、`°`、中文等由工具报告出来，需要你自己改成
 > pdflatex 能吃的写法。终端在摘要面板最后一条分隔线下方列出前 5 项问题，更多
 > 项则提示去看诊断日志；已被净化注释的宏包只面板提示“无需手改”，不占用这几行；
-> 发现问题不会中断流程，退出码仍为 0。包内只带全部
-> `.bib`，不附编译产物 `.bbl`，参考文献由投稿端运行 bibtex/biber 后重新编译。
+> 发现问题不会中断流程，退出码仍为 0。默认预设包内只带全部
+> `.bib`、不附编译产物 `.bbl`；`em` 平铺包另收本轮 `.bbl` 与 `.bst`，按 Manuscript 上传。
 > 逐字计数、`文件:行号` 明细和宏包原因写进同目录的 `<项目>-submission.log`。
 > 兼容性体检只针对**进包的文件**：没有被 `.fls` 引用、也没进 zip 的稿件（如另一语种版本）不参与统计。
 
@@ -352,14 +356,26 @@ pytexmk -i
 # 2. 扫描、展示并写回子项目清单（保留手写别名、段内注释与原有次序）
 pytexmk -ls
 
-# 3. 编译指定子项目（可与主文件名配合）
-pytexmk -s 论文 main.tex
+# 3. 按 -ls 清单里的标签编译指定子项目
+pytexmk -s Initial
 ```
+
+**标签规则**（`-ls` 一次性分配，确定性可复现）：
+
+- 主规则取叶子目录名（如 `Cover/Initial` → `Initial`）；
+- 叶子名撞名时逐级用父目录名消歧成 `父_叶`（如 `Cover_Initial`、`Review_Initial`），紧邻父目录仍撞名时继续向上补祖父目录；
+- 叶子名含 TOML 裸键不接受的字符时，标签退回完整相对路径；标签仍重复时追加 `_2/_3` 序号保证唯一。
+
+清单同时解析目录内主文件（前 16 KB 含 `\documentclass` / `\begin{document}`，或被 `% !TEX root` 指向的同目录文件）：单候选记录其主文件，多候选取排序首个并标“歧义”，无候选标“未识别主文件”。`-s` 选中目录后直接接管该主文件，不再进入目录二次扫描；记录缺失时回扫目录。
+
+**配置写法**：识别到主文件的条目以行内表写回 `标签 = { path = "相对路径", main = "主文件stem" }`；无主文件时写回扁平 `标签 = "相对路径"`。分组写法 `[subprojects.x] path/main` 仅读取支持，`main` 为主文件 stem（不带 `.tex`）。扫描写回时，指向失效路径或目录内无可编译主文件的手写别名会被自动淘汰，面板末尾黄字列出已清理项。
 
 | 选项 | 说明 |
 | --- | --- |
-| `-s`, `--subproject <名称>` | 选中指定子项目并在其目录下编译/清理 |
-| `-ls`, `--list-subprojects` | 扫描并写回根配置 `[subprojects]` 段；根配置缺失时先用内置模板自动创建 |
+| `-s`, `--subproject <标签>` | 按 `-ls` 清单标签选中子项目，在其目录下编译/清理；位置参数也可直接填标签 |
+| `-ls`, `--list-subprojects` | 扫描子项目并以面板展示标签 / 路径 / 主文件，写回根配置 `[subprojects]` 段；根配置缺失时先用内置模板自动创建 |
+
+> `-l/--lualatex` 是 LuaLaTeX 引擎开关，不是“加载文件”；主文件由位置参数给出。
 
 ### 配置文件生成
 
@@ -374,7 +390,7 @@ pytexmk -s 论文 main.tex
 
 | 选项 | 说明 |
 | --- | --- |
-| `document` | 位置参数，指定要编译的文件名（可省略后缀） |
+| `document` | 位置参数，指定要编译的主文件名或子项目标签（可省略后缀） |
 | `-h`, `--help` | 显示帮助信息 |
 | `-v`, `--version` | 显示程序版本号 |
 
