@@ -175,10 +175,14 @@ def test_submission_pack_uses_config_flags(tmp_path, monkeypatch):
         sanitized = []
         sha256 = ""
         log_path = None
-        used_fls = True
         fls_path = None
         stale_sources: list[str] = []
         sanitize = True
+        preset = "default"
+        notes_path = None
+        warnings: list[str] = []
+        em_validation = None
+        em_ok = True
         compat = SimpleNamespace(
             ok=True,
             non_ascii_chars={},
@@ -213,7 +217,12 @@ def test_submission_pack_uses_config_flags(tmp_path, monkeypatch):
 
 def test_templates_and_defaults_agree_on_submission_section():
     submission_keys = set(DEFAULT_CONFIG["submission"])
-    assert {"reproducible", "output_dir", "keep_preamble"} == submission_keys
+    assert {
+        "reproducible",
+        "output_dir",
+        "keep_preamble",
+        "preset",
+    } == submission_keys
     # 输入/输出后缀由 detection 注册表管理，配置层不再暴露死键
     assert "input_suffix" not in DEFAULT_CONFIG["index"]
     assert "output_suffix" not in DEFAULT_CONFIG["index"]

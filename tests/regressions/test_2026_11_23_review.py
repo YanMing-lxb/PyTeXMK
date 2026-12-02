@@ -17,6 +17,11 @@ from pytexmk.diagnostics import LogSummary, report_summary
 from pytexmk.file_ops import FileMoveRemoveManager
 from pytexmk.pdf_tools import PdfFileOperation, inspect_pdf
 from pytexmk.preflight import check_project
+from pytexmk.submission import EmValidation
+
+
+def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
+    return EmValidation(ok=True, engine=engine, rounds=2)
 
 # ---------------------------------------------------------------- P0：清理范围
 
@@ -544,6 +549,28 @@ def test_submission_and_preflight_config_are_applied():
     assert state.preflight_enabled is False
 
 
+def test_submission_cli_preset_overrides_config():
+    """命令行投稿预设压过配置文件。"""
+    from pytexmk.cli.cli_context import _apply_submission_cli_overrides
+
+    class _Logger:
+        def info(self, *_a, **_k):
+            pass
+
+        def warning(self, *_a, **_k):
+            pass
+
+    args = SimpleNamespace(submission_preset="em")
+    state = SimpleNamespace(
+        args=args,
+        logger=_Logger(),
+        submission_preset="default",
+    )
+    _apply_submission_cli_overrides(state)
+
+    assert state.submission_preset == "em"
+
+
 def test_explicit_file_alias_beats_config_default(tmp_path):
     """`-s one`（one="one/paper.tex"）不能被根配置的 default_file 抢走。"""
     from pytexmk.cli.cli_context import _apply_main_config
@@ -650,6 +677,11 @@ def test_submission_pack_always_contains_main_entry_and_all_bibs(tmp_path):
     (root / "refs" / "two.bib").write_text("@book{b}", encoding="utf-8")
     (root / "Build").mkdir()
     (root / "Auxiliary").mkdir()
+    (root / "Auxiliary" / "main.fls").write_text(
+        f"INPUT {root / 'main.tex'}\nINPUT {root / 'refs' / 'one.bib'}\n"
+        f"INPUT {root / 'refs' / 'two.bib'}\n",
+        encoding="utf-8",
+    )
 
     result = build_pack(
         root,
@@ -657,6 +689,7 @@ def test_submission_pack_always_contains_main_entry_and_all_bibs(tmp_path):
         "Build",
         "Auxiliary",
         submit_dir="Submission",
+        validator=_ok_validator,
     )
     import zipfile
 
@@ -693,6 +726,9 @@ def test_submission_original_mode_preserves_crlf_bytes(tmp_path):
     (root / "main.tex").write_bytes(original)
     (root / "Build").mkdir()
     (root / "Auxiliary").mkdir()
+    (root / "Auxiliary" / "main.fls").write_text(
+        f"INPUT {root / 'main.tex'}\n", encoding="utf-8"
+    )
 
     result = build_pack(
         root,
@@ -701,6 +737,7 @@ def test_submission_original_mode_preserves_crlf_bytes(tmp_path):
         "Auxiliary",
         submit_dir="Submission",
         sanitize=False,
+        validator=_ok_validator,
     )
     with zipfile.ZipFile(result.zip_path) as archive:
         assert archive.read("main.tex") == original

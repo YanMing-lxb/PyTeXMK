@@ -12,8 +12,8 @@ for use with LaTeX`` 之类的报错。
 2. **导言区净化**：注释掉 fontspec/unicode-math/ctex 等只能 Xe/Lua 的宏包，
    补上 ``fontenc``/``inputenc``/``textcomp``；
 3. **打包**：按 ``.fls`` 的 INPUT 记录收集真实依赖（图片、bib、bst、cls…），
-   连同源 ``.bib`` 打成 zip（始终不含编译产物 ``.bbl``），并给出 PDF
-   页数/体积/编译轮数摘要。
+   连同源 ``.bib`` 打成 zip；默认预设不附编译产物 ``.bbl``，``em`` 平铺包
+   另收本轮 ``.bbl``/``.bst`` 等文献产物，并给出 PDF 页数/体积/编译轮数摘要。
 """
 
 import hashlib
@@ -28,19 +28,28 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .fls import iter_fls_inputs
-from .layout import FLS_IGNORED_SUFFIXES, SUBMISSION_EXCLUDED_DIRS, SUBMISSION_FALLBACK_SUFFIXES
+from .language import set_language
+from .layout import (
+    AUX_SUFFIXES,
+    FLS_IGNORED_SUFFIXES,
+    OUT_SUFFIXES,
+    SUBMISSION_EXCLUDED_DIRS,
+)
+from .preflight import _graphics_path_items, _matching_brace
 from .tex_source import mask_tex_noncode
+
+_ = set_language("submission")
 
 #: pdflatex 无法直接使用的宏包/机制（命中即需要在提交副本里处理）
 PDFLATEX_INCOMPATIBLE = {
-    "fontspec": "pdflatex 不支持 fontspec（只能用 Xe/LuaLaTeX）；注释该宏包后字体回落到 Computer Modern",
-    "unicode-math": "pdflatex 不支持 unicode-math；注释该宏包后数学符号需改成 ASCII 写法",
-    "ctex": "ctex 依赖 xeCJK/fontspec，只能 XeLaTeX/LuaLaTeX 编译；中文正文无法用 pdflatex 处理",
-    "xeCJK": "xeCJK 只能 XeLaTeX 编译；中文正文无法用 pdflatex 处理",
-    "luacode": "luacode 只能 LuaLaTeX 编译；相关代码块需手工改写",
-    "luatexja": "luatexja 只能 LuaLaTeX 编译；日文正文无法用 pdflatex 处理",
-    "polyglossia": "polyglossia 需 XeLaTeX/LuaLaTeX；pdflatex 请用 babel",
-    "selnolig": "selnolig 需 LuaLaTeX；已注释",
+    "fontspec": _("pdflatex 不支持 fontspec（只能用 Xe/LuaLaTeX）；注释该宏包后字体回落到 Computer Modern"),
+    "unicode-math": _("pdflatex 不支持 unicode-math；注释该宏包后数学符号需改成 ASCII 写法"),
+    "ctex": _("ctex 依赖 xeCJK/fontspec，只能 XeLaTeX/LuaLaTeX 编译；中文正文无法用 pdflatex 处理"),
+    "xeCJK": _("xeCJK 只能 XeLaTeX 编译；中文正文无法用 pdflatex 处理"),
+    "luacode": _("luacode 只能 LuaLaTeX 编译；相关代码块需手工改写"),
+    "luatexja": _("luatexja 只能 LuaLaTeX 编译；日文正文无法用 pdflatex 处理"),
+    "polyglossia": _("polyglossia 需 XeLaTeX/LuaLaTeX；pdflatex 请用 babel"),
+    "selnolig": _("selnolig 需 LuaLaTeX；已注释"),
     "microtype": "",  # 兼容，保留占位便于扩展
 }
 
@@ -87,6 +96,38 @@ class CompatReport:
 
 
 @dataclass
+class EmEntry:
+    """指南清单中的一个包内条目。"""
+
+    flat: str
+    rel: str
+    kind: str
+    em_type: str
+    purpose: str
+    order: int = 0
+    #: 用途排序优先级：主稿 0 / 源码样式 1 / 表格 2 / 索引产物 3 / 插图 4
+    purpose_rank: int = 1
+
+
+@dataclass
+class EmValidation:
+    """候选 ZIP 本机编译验证结果。"""
+
+    ok: bool = True
+    engine: str = ""
+    engine_version: str = ""
+    distribution: str = ""
+    backends: list[str] = field(default_factory=list)
+    pdf_pages: int | None = None
+    undefined_refs: list[str] = field(default_factory=list)
+    undefined_citations: list[str] = field(default_factory=list)
+    missing_files: list[str] = field(default_factory=list)
+    error: str = ""
+    #: 本次解包验证构建跑了几轮（读验证目录的共享状态；缺失为 None）
+    rounds: int | None = None
+
+
+@dataclass
 class PackResult:
     """投稿包生成结果。"""
 
@@ -101,14 +142,25 @@ class PackResult:
     sanitize: bool = False
     #: 导言区被注释/补丁的命令
     sanitized: list[str] = field(default_factory=list)
-    #: 应存在的 ``.fls`` 路径（``used_fls=False`` 时用来点名缺失的那份）
+    #: 应存在的 ``.fls`` 路径（硬前置校验通过后写入）
     fls_path: Path | None = None
-    #: 依赖是否来自 ``.fls``；False 表示按后缀白名单兜底，包内可能混入未引用文件
-    used_fls: bool = True
     #: 比 PDF 新的入包源文件（相对项目根）；空表示 PDF 不旧于源码
     stale_sources: list[str] = field(default_factory=list)
     #: 详细信息日志（与 zip 同目录，不进包）
     log_path: Path | None = None
+    #: EM 上传指南（包外 Markdown，与 zip 同目录；默认包说明仍在包内）
+    notes_path: Path | None = None
+    # ── EM（Editorial Manager）平铺包专用 ──────────────────────────
+    #: 打包预设：``default`` 或 ``em``
+    preset: str = "default"
+    #: EM 指南逐文件条目（dict：file/type/purpose/order）
+    em_entries: list[dict] = field(default_factory=list)
+    #: 候选 ZIP 本机编译验证结果；非 EM 模式为 None
+    em_validation: EmValidation | None = None
+    #: EM 验证是否通过；默认模式恒为 True
+    em_ok: bool = True
+    #: 打包/验证阶段的告警与未能自动解析的动态路径（文件:行号）
+    warnings: list[str] = field(default_factory=list)
 
 
 def _package_names(text: str) -> set[str]:
@@ -197,7 +249,7 @@ def sanitize_preamble(text: str) -> tuple[str, list[str]]:
             if bad:
                 good = [n for n in names if n not in bad]
                 notes.extend(
-                    f"注释不兼容宏包 \\usepackage{{{name}}}" for name in bad
+                    _("注释不兼容宏包") + f" \\usepackage{{{name}}}" for name in bad
                 )
                 if good:
                     rest = match.group("rest").rstrip("\r\n")
@@ -205,7 +257,7 @@ def sanitize_preamble(text: str) -> tuple[str, list[str]]:
                 return f"% [pytexmk] {stripped.rstrip()}" + ending
             return line
         if any(stripped.startswith(prefix) for prefix in _FONT_SETUP_REAL_PREFIXES):
-            notes.append(f"注释字体设置 {stripped.split('{')[0].strip()}")
+            notes.append(_("注释字体设置") + f" {stripped.split('{')[0].strip()}")
             return f"% [pytexmk] {stripped.rstrip()}" + ending
         return line
 
@@ -220,10 +272,10 @@ def sanitize_preamble(text: str) -> tuple[str, list[str]]:
     additions: list[str] = []
     if "fontenc" not in masked_preamble:
         additions.append("\\usepackage[T1]{fontenc}")
-        notes.append("补 \\usepackage[T1]{fontenc}")
+        notes.append(_("补 \\usepackage[T1]{fontenc}"))
     if "inputenc" not in masked_preamble:
         additions.append("\\usepackage[utf8]{inputenc}")
-        notes.append("补 \\usepackage[utf8]{inputenc}")
+        notes.append(_("补 \\usepackage[utf8]{inputenc}"))
     if "textcomp" not in masked_preamble and any(
         cmd in masked_preamble + masked_body
         for cmd in (
@@ -232,7 +284,7 @@ def sanitize_preamble(text: str) -> tuple[str, list[str]]:
         )
     ):
         additions.append("\\usepackage{textcomp}")
-        notes.append("补 \\usepackage{textcomp}")
+        notes.append(_("补 \\usepackage{textcomp}"))
 
     if additions:
         newline = "\r\n" if "\r\n" in text else "\n"
@@ -285,17 +337,45 @@ def _fls_files(root: Path, fls: Path) -> list[Path]:
     return files
 
 
-def _fallback_files(root: Path) -> list[Path]:
-    """没有 .fls 时的兜底：按常见后缀收集项目文件。"""
-    files: list[Path] = []
-    for path in root.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in SUBMISSION_FALLBACK_SUFFIXES:
-            continue
-        rel = path.relative_to(root)
-        if _is_excluded_submission_path(rel):
-            continue
-        files.append(path)
-    return files
+class MissingFlsError(Exception):
+    """缺少可读的 ``.fls`` 依赖清单：不再按后缀兜底收集，阻断打包。
+
+    携带主文件与预期清单路径，供 CLI 失败面板点名“缺哪份清单 / 建议先编译”。
+    """
+
+    def __init__(self, message: str, *, main_file: Path, fls_path: Path):
+        super().__init__(message)
+        self.main_file = main_file
+        self.fls_path = fls_path
+
+
+def _require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) -> Path:
+    """硬前置：当前主文件对应的 ``.fls`` 必须可读、非空且覆盖主文件。
+
+    缺失 / 空白 / 项目内 INPUT 一条都匹配不上 / 清单未覆盖主文件时，
+    抛 :class:`MissingFlsError`；不再回退到全目录后缀扫描（避免把未被当前
+    主文件引用的另一稿件打进包里）。
+    """
+    aux_path = Path(auxdir)
+    if not aux_path.is_absolute():
+        aux_path = root / aux_path
+    fls = aux_path / f"{build_name}.fls"
+    reason: str | None = None
+    if not fls.is_file():
+        reason = _("未找到可读的 .fls 依赖清单，已取消按后缀兜底收集")
+    elif fls.stat().st_size == 0:
+        reason = _(".fls 依赖清单为空，已取消按后缀兜底收集")
+    else:
+        candidates = _fls_files(root, fls)
+        if not candidates:
+            reason = _(".fls 中没有可识别的项目内 INPUT 记录，已取消按后缀兜底收集")
+        else:
+            main_resolved = main_source.resolve()
+            if not any(path.resolve() == main_resolved for path in candidates):
+                reason = _(".fls 未覆盖当前主文件，已取消按后缀兜底收集")
+    if reason is not None:
+        raise MissingFlsError(reason, main_file=main_source, fls_path=fls)
+    return fls
 
 
 def _pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
@@ -362,17 +442,17 @@ def _build_manifest(
 def _manifest_header(project_name: str, sanitize: bool) -> list[str]:
     """说明文件的表头。"""
     return [
-        "# PyTeXMK 投稿包说明",
-        f"# 项目: {project_name}",
-        "# 字符处理: 仅报告，未自动转换（正文保持原样）",
-        f"# 导言区净化: {'是' if sanitize else '否'}",
+        _("# PyTeXMK 投稿包说明"),
+        f"# {_('项目')}: {project_name}",
+        f"# {_('字符处理')}: {_('仅报告，未自动转换（正文保持原样）')}",
+        f"# {_('导言区净化')}: {_('是') if sanitize else _('否')}",
         "",
     ]
 
 
 def _sanitize_manifest_lines(sanitized: list[str]) -> list[str]:
     """导言区净化记录。"""
-    return ["## 导言区净化", *(f"- {note}" for note in sanitized), ""]
+    return [_("## 导言区净化"), *(f"- {note}" for note in sanitized), ""]
 
 
 def _compat_manifest_lines(compat: CompatReport, sanitize: bool) -> list[str]:
@@ -380,30 +460,30 @@ def _compat_manifest_lines(compat: CompatReport, sanitize: bool) -> list[str]:
 
     ``sanitize=True`` 时宏包已由导言区净化注释，只需说明、不需手改。
     """
-    lines = ["## pdflatex 兼容性警告"]
+    lines = [_("## pdflatex 兼容性警告")]
     if compat.non_ascii_chars:
-        lines.append("- 以下非 ASCII 字符在提交副本里保持原样，pdflatex 无法处理，需手工改：")
+        lines.append(_("- 以下非 ASCII 字符在提交副本里保持原样，pdflatex 无法处理，需手工改："))
         for char, count in sorted(compat.non_ascii_chars.items(), key=lambda kv: -kv[1]):
-            lines.append(f"- 非 ASCII 字符 {char} (U+{ord(char):04X}) × {count}")
+            lines.append(f"- {_('非 ASCII 字符')} {char} (U+{ord(char):04X}) × {count}")
     if compat.incompatible_packages:
         if sanitize:
-            lines.append("- 以下不兼容宏包已在提交副本中注释，无需手工处理：")
+            lines.append(_("- 以下不兼容宏包已在提交副本中注释，无需手工处理："))
         else:
-            lines.append("- 以下不兼容宏包仍留在提交副本里，pdflatex 无法编译，需手工处理：")
+            lines.append(_("- 以下不兼容宏包仍留在提交副本里，pdflatex 无法编译，需手工处理："))
         for package, reason in compat.incompatible_packages.items():
-            lines.append(f"- 不兼容宏包 {package}: {reason}")
+            lines.append(f"- {_('不兼容宏包')} {package}: {reason}")
     lines.append("")
     return lines
 
 
 def _manifest_checklist() -> list[str]:
-    """提交前检查清单；投稿包不附 ``.bbl``，参考文献由期刊端编译。"""
+    """提交前检查清单（默认打包；``em`` 平铺包另收本轮 ``.bbl``）。"""
     return [
-        "## 提交前检查清单",
-        "- [ ] 在期刊系统允许的 pdflatex 版本上完整编译一次",
-        "- [ ] 确认图片路径/文件名大小写与包内一致",
-        "- [ ] 包内未附 .bbl：期刊端需运行 bibtex/biber 后重新编译参考文献",
-        "- [ ] 检查版权/基金信息是否随投稿系统要求单独填写",
+        _("## 提交前检查清单"),
+        _("- [ ] 在期刊系统允许的 pdflatex 版本上完整编译一次"),
+        _("- [ ] 确认图片路径/文件名大小写与包内一致"),
+        _("- [ ] 包内未附 .bbl：期刊端需运行 bibtex/biber 后重新编译参考文献"),
+        _("- [ ] 检查版权/基金信息是否随投稿系统要求单独填写"),
         "",
     ]
 
@@ -415,30 +495,36 @@ def _compat_log_lines(compat: CompatReport, sanitize: bool) -> list[str]:
     """
     if not compat.incompatible_packages and not compat.non_ascii_chars:
         return []
-    lines = ["## pdflatex 兼容性（正文仅报告；导言区按需净化；注释已跳过）", ""]
+    lines = [_("## pdflatex 兼容性（正文仅报告；导言区按需净化；注释已跳过）"), ""]
     if compat.incompatible_packages:
-        state = "提交副本已注释，无需手改" if sanitize else "未自动处理，需手改"
+        state = _("提交副本已注释，无需手改") if sanitize else _("未自动处理，需手改")
         lines.append(
-            f"### 不兼容宏包（{len(compat.incompatible_packages)} 个，{state}）"
+            _("### 不兼容宏包（%(n)s 个，%(state)s）")
+            % {"n": len(compat.incompatible_packages), "state": state}
         )
         lines.extend(f"- {package}: {reason}" for package, reason in compat.incompatible_packages.items())
         lines.append("")
     if compat.non_ascii_chars:
         total = sum(compat.non_ascii_chars.values())
-        lines.append(f"### 非 ASCII 字符（{len(compat.non_ascii_chars)} 种，共 {total} 次）")
+        lines.append(
+            _("### 非 ASCII 字符（%(n)s 种，共 %(total)s 次）")
+            % {"n": len(compat.non_ascii_chars), "total": total}
+        )
         for char, count in sorted(compat.non_ascii_chars.items(), key=lambda kv: (-kv[1], kv[0])):
             spots = compat.char_locations.get(char, [])
             where = f"：{', '.join(spots)}" if spots else ""
             lines.append(f"- {char} (U+{ord(char):04X}) × {count}{where}")
         lines.append("")
-        lines.append(f"每个字符最多列 {_MAX_CHAR_LOCATIONS} 处位置；完整计数见上。")
+        lines.append(_("每个字符最多列 %(n)s 处位置；完整计数见上。") % {"n": _MAX_CHAR_LOCATIONS})
         lines.append(
-            "说明：注释（行首/行尾）、verbatim/comment 环境、\\url/\\lstinline 参数里的"
-            "字符不参与统计；条件块（\\iffalse）内的内容按正文统计。"
+            _(
+                "说明：注释（行首/行尾）、verbatim/comment 环境、\\url/\\lstinline 参数里的"
+                "字符不参与统计；条件块（\\iffalse）内的内容按正文统计。"
+            )
         )
         lines.append("")
-        lines.append("这些字符在提交副本里保持原样，需手工改成 ASCII 写法或删除；")
-        lines.append("中文/日文/俄文等非拉丁正文需要 ctex/xeCJK/babel 等方案，pdflatex 无法处理。")
+        lines.append(_("这些字符在提交副本里保持原样，需手工改成 ASCII 写法或删除；"))
+        lines.append(_("中文/日文/俄文等非拉丁正文需要 ctex/xeCJK/babel 等方案，pdflatex 无法处理。"))
         lines.append("")
     return lines
 
@@ -450,55 +536,82 @@ def _diagnostic_log_text(result: PackResult) -> str:
     except OSError:
         zip_bytes = 0
     lines = [
-        "# PyTeXMK 投稿包诊断日志",
-        f"# 生成时间: {time.strftime('%Y-%m-%d %H:%M:%S')}",
-        f"# 包文件: {result.zip_path}",
-        f"# 包内文件: {len(result.files)} 个",
-        f"# 体积: {zip_bytes} 字节（{zip_bytes / 1024 / 1024:.2f} MB）",
-        f"# PDF 页数: {result.pdf_pages if result.pdf_pages is not None else '未知'}",
-        f"# 编译轮数: {result.rounds if result.rounds is not None else '未知'}",
+        _("# PyTeXMK 投稿包诊断日志"),
+        f"{_('# 生成时间')}: {time.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"{_('# 包文件')}: {result.zip_path}",
+        f"{_('# 包内文件')}: {len(result.files)}",
+        f"{_('# 体积')}: {zip_bytes} {_('字节')}（{zip_bytes / 1024 / 1024:.2f} MB）",
+        f"{_('# PDF 页数')}: {result.pdf_pages if result.pdf_pages is not None else _('未知')}",
+        f"{_('# 编译轮数')}: {result.rounds if result.rounds is not None else _('未知')}",
         f"# SHA-256: {result.sha256}",
         "",
-        "## 结论",
+        _("## 结论"),
     ]
     if result.compat.ok:
-        lines.append("- 未发现 pdflatex 处理不了的非 ASCII 字符或不兼容宏包。")
+        lines.append(_("- 未发现 pdflatex 处理不了的非 ASCII 字符或不兼容宏包。"))
     else:
         if result.compat.incompatible_packages:
             count = len(result.compat.incompatible_packages)
             if result.sanitize:
                 lines.append(
-                    f"- 不兼容宏包 {count} 个，已在提交副本中注释，无需手工处理。"
+                    _("- 不兼容宏包 %(n)s 个，已在提交副本中注释，无需手工处理。")
+                    % {"n": count}
                 )
             else:
                 lines.append(
-                    f"- 不兼容宏包 {count} 个，仍留在提交副本里（keep_preamble 保留了导言区），需手工处理。"
+                    _("- 不兼容宏包 %(n)s 个，仍留在提交副本里（keep_preamble 保留了导言区），需手工处理。")
+                    % {"n": count}
                 )
         if result.compat.non_ascii_chars:
             lines.append(
-                f"- 非 ASCII 字符 {len(result.compat.non_ascii_chars)} 种，"
-                f"共 {sum(result.compat.non_ascii_chars.values())} 次，提交副本未做转换。"
+                _("- 非 ASCII 字符 %(n)s 种，共 %(total)s 次，提交副本未做转换。")
+                % {
+                    "n": len(result.compat.non_ascii_chars),
+                    "total": sum(result.compat.non_ascii_chars.values()),
+                }
             )
-            lines.append("- 若期刊只接受 pdflatex：把这些字符改成 ASCII 写法或删除，再重新打包。")
-    lines.extend(["", "## 产物检查"])
-    if result.used_fls:
-        where = result.fls_path.as_posix() if result.fls_path is not None else ".fls"
-        lines.append(f"- 依赖清单来自 {where}。")
-    else:
-        where = result.fls_path.as_posix() if result.fls_path is not None else ".fls"
-        lines.append(
-            f"- 未用上 {where}：依赖按后缀白名单兜底收集，包内可能混入未被引用的文件；"
-            "建议先编译一次再打包。"
-        )
+            lines.append(_("- 若期刊只接受 pdflatex：把这些字符改成 ASCII 写法或删除，再重新打包。"))
+    lines.extend(["", _("## 产物检查")])
+    where = result.fls_path.as_posix() if result.fls_path is not None else ".fls"
+    lines.append(_("- 依赖清单来自 %(where)s。") % {"where": where})
     if result.pdf_bytes is None:
-        lines.append("- 未找到构建 PDF，页数未知，无法判断源码与 PDF 是否同版。")
+        lines.append(_("- 未找到构建 PDF，页数未知，无法判断源码与 PDF 是否同版。"))
     elif result.stale_sources:
-        names = "、".join(result.stale_sources[:3])
-        more = f" 等 {len(result.stale_sources)} 个" if len(result.stale_sources) > 3 else ""
-        lines.append(f"- PDF 早于 {names}{more}：建议重新编译后再提交。")
+        names = _("、").join(result.stale_sources[:3])
+        more = _(" 等 %(n)s 个") % {"n": len(result.stale_sources)} if len(result.stale_sources) > 3 else ""
+        lines.append(
+            _("- PDF 早于 %(names)s%(more)s：建议重新编译后再提交。")
+            % {"names": names, "more": more}
+        )
     else:
-        lines.append("- PDF 不旧于任何入包源文件。")
-    lines.extend(["", "## 包内文件", *(f"- {name}" for name in result.files), ""])
+        lines.append(_("- PDF 不旧于任何入包源文件。"))
+
+    validation = getattr(result, "em_validation", None)
+    if validation is not None:
+        lines.extend(["", _("## 解包验证")])
+        if validation.ok:
+            lines.append(_("- 候选 ZIP 本机编译验证通过。"))
+            if validation.engine:
+                lines.append(
+                    f"{_('- 引擎')}: {validation.engine} {validation.engine_version}"
+                    f"（{validation.distribution}）"
+                )
+            if validation.pdf_pages is not None:
+                lines.append(f"{_('- 验证 PDF 页数')}: {validation.pdf_pages}")
+            if validation.rounds is not None:
+                lines.append(f"{_('- 验证轮数')}: {validation.rounds}")
+        else:
+            lines.append(_("- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"))
+            if validation.error:
+                lines.append(f"{_('- 错误')}: {validation.error}")
+            if validation.undefined_refs:
+                lines.append(f"{_('- 未定义交叉引用')}: {', '.join(validation.undefined_refs)}")
+            if validation.undefined_citations:
+                lines.append(f"{_('- 未定义文献引用')}: {', '.join(validation.undefined_citations)}")
+            if validation.missing_files:
+                lines.append(f"{_('- 缺失文件')}: {', '.join(validation.missing_files)}")
+
+    lines.extend(["", _("## 包内文件"), *(f"- {name}" for name in result.files), ""])
     if result.sanitized:
         lines.extend(_sanitize_manifest_lines(result.sanitized))
     lines.extend(_compat_log_lines(result.compat, result.sanitize))
@@ -568,7 +681,7 @@ class _SubmissionStager:
     sanitized: list[str] = field(default_factory=list)
 
     def stage_candidate(self, source: Path) -> None:
-        """按后缀处理一个 ``.fls``/fallback 候选；``.bbl`` 是编译产物，一律不打包。"""
+        """按后缀处理一个 ``.fls``/fallback 候选；默认打包路径不收录编译产物 ``.bbl``。"""
         try:
             relative = source.relative_to(self.root)
         except ValueError:
@@ -632,12 +745,41 @@ def build_pack(
     submit_dir: str | Path = "./Submission",
     sanitize: bool = True,
     reproducible: bool = True,
+    preset: str = "default",
+    extra_files: list[str] | None = None,
+    validator=None,
+    engine: str | None = None,
+    shell_escape: str | bool = "true",
+    interaction: str | None = None,
+    extra_args: list[str] | None = None,
+    max_extra: int = 8,
 ) -> PackResult:
     """生成投稿 zip：正文原样复制，只做导言区净化与兼容性报告。
 
-    包内只带源 ``.bib``，始终不附编译产物 ``.bbl``：参考文献由期刊端
-    运行 bibtex/biber 后重新编译。
+    默认预设只带源 ``.bib``，不附编译产物 ``.bbl``；``preset="em"`` 走
+    Editorial Manager 平铺包分支：所有条目落在 ZIP 根层级，收录本轮文献/索引
+    产物（含 BibTeX/Biber 的 ``.bbl`` 与 ``.bst``），并生成逐文件标注 EM 类型
+    与顺序的上传指南。两种预设都把候选 ZIP 解包到临时目录用本机引擎编译验证一次，
+    通过后才落最终包；验证失败保留上次成功的 ZIP，不覆盖发布目录。
     """
+    if str(preset).lower() == EM_PRESET:
+        return build_pack_em(
+            root,
+            project_name,
+            outdir,
+            auxdir,
+            pdf_name=pdf_name,
+            submit_dir=submit_dir,
+            reproducible=reproducible,
+            extra_files=extra_files,
+            validator=validator,
+            engine=engine,
+            shell_escape=shell_escape,
+            interaction=interaction,
+            extra_args=extra_args,
+            max_extra=max_extra,
+        )
+
     root = Path(root).resolve()
     outdir = Path(outdir)
     auxdir = Path(auxdir)
@@ -647,13 +789,12 @@ def build_pack(
     staging = staging_parent / project_name
     staging.mkdir(parents=True)
 
-    fls = auxdir / f"{build_name}.fls"
-    used_fls = fls.exists()
-    candidates = _fls_files(root, fls) if used_fls else _fallback_files(root)
-    if not candidates:
-        candidates = _fallback_files(root)
-        # .fls 里没有一条项目内 INPUT 时同样只能兜底，按“未用上”报出来。
-        used_fls = False
+    main_source = root / f"{project_name}.tex"
+    if not main_source.exists():
+        raise FileNotFoundError(_("主文件不存在，无法生成投稿包: ") + str(main_source))
+    # .fls 是硬前置：缺失 / 空白 / 不覆盖主文件即阻断，不再按后缀兜底扫全项目。
+    fls = _require_fls(root, auxdir, build_name, main_source)
+    candidates = _fls_files(root, fls)
 
     stager = _SubmissionStager(root=root, staging=staging, sanitize=sanitize)
 
@@ -662,9 +803,6 @@ def build_pack(
             stager.stage_candidate(source)
         # 投稿系统要求包内存在可编译的主入口：.fls 漏记主文件（或候选被过滤器
         # 排除）时，必须显式补进 <project_name>.tex，否则包里有 PDF 没有入口。
-        main_source = root / f"{project_name}.tex"
-        if not main_source.exists():
-            raise FileNotFoundError(f"主文件不存在，无法生成投稿包: {main_source}")
         # zip 内的名字统一用 POSIX 分隔符；Windows 的 `project_name` 可能带 `\`。
         main_entry = Path(f"{project_name}.tex").as_posix()
         if main_entry not in {Path(name).as_posix() for name in stager.staged}:
@@ -697,8 +835,37 @@ def build_pack(
             submit = root / submit
         submit.mkdir(parents=True, exist_ok=True)
         zip_path = submit / f"{project_name}-submission.zip"
-        _write_zip(staging, stager.staged, zip_path, reproducible=reproducible)
+        previous_zip = zip_path if zip_path.exists() else None
 
+        # 先写临时候选包，解包验证通过后才覆盖发布目录；失败保留上次成功包。
+        candidate_zip = staging_parent / "candidate.zip"
+        _write_zip(staging, stager.staged, candidate_zip, reproducible=reproducible)
+        validation = _run_validation(
+            validator,
+            candidate_zip,
+            staging_parent,
+            project_name,
+            engine or "XeLaTeX",
+            shell_escape=shell_escape,
+            interaction=interaction,
+            extra_args=extra_args,
+            max_extra=max_extra,
+        )
+
+        if not validation.ok:
+            result = PackResult(
+                zip_path=previous_zip if previous_zip is not None else zip_path,
+                files=sorted(set(stager.staged)),
+                compat=compat,
+                preset="default",
+                em_validation=validation,
+                em_ok=False,
+            )
+            result.log_path = submit / f"{project_name}-submission.log"
+            result.log_path.write_text(_diagnostic_log_text(result), encoding="utf-8")
+            return result
+
+        _write_zip(staging, stager.staged, zip_path, reproducible=reproducible)
         with zip_path.open("rb") as fh:
             digest = hashlib.file_digest(fh, "sha256").hexdigest()
         rounds = _read_rounds(auxdir)
@@ -718,11 +885,1003 @@ def build_pack(
             sanitize=sanitize,
             sanitized=stager.sanitized,
             fls_path=fls_display,
-            used_fls=used_fls,
             stale_sources=stale,
+            em_validation=validation,
+            em_ok=True,
         )
         # 与 zip 同目录的 <包名>.log：终端只提示路径，明细全部落盘。
         result.log_path = _write_diagnostic_log(result, zip_path.with_suffix(".log"))
+        return result
+    finally:
+        shutil.rmtree(staging_parent, ignore_errors=True)
+
+
+# ════════════════════════════════════════════════════════════════════════
+# Editorial Manager（EM）平铺投稿包
+# ════════════════════════════════════════════════════════════════════════
+
+EM_PRESET = "em"
+
+#: 图像后缀（EM 类型 Figure；作为插图的 PDF 也在此列）
+EM_FIGURE_SUFFIXES = frozenset(
+    {".png", ".jpg", ".jpeg", ".eps", ".pdf", ".svg", ".tif", ".tiff", ".gif"}
+)
+#: 指南里默认归为 Manuscript 的源码 / 样式 / 索引产物后缀
+EM_MANUSCRIPT_SUFFIXES = frozenset(
+    {
+        ".tex", ".bib", ".bbl", ".bst", ".cls", ".clo", ".sty", ".cfg", ".def",
+        ".bbx", ".cbx", ".lbx", ".ist", ".xdy", ".nlo", ".nls", ".ilg", ".idx",
+        ".ind", ".glo", ".gls", ".glg", ".alg", ".acn", ".acr", ".glstex",
+    }
+)
+EM_KNOWN_SUFFIXES = EM_FIGURE_SUFFIXES | EM_MANUSCRIPT_SUFFIXES
+
+_INVALID_NAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
+    f"COM{i}" for i in range(1, 10)
+} | {f"LPT{i}" for i in range(1, 10)}
+
+#: 静态引用命令：input/include 章节，includegraphics 插图，bibliography/addbibresource
+#: 文献，bibliographystyle 样式
+_REF_COMMAND_RE = re.compile(
+    r"\\(?P<cmd>input|include|includegraphics|bibliography|addbibresource|bibliographystyle)\*?"
+    r"(?:\[[^\]]*\])?\{(?P<arg>[^}]*)\}"
+)
+#: ``\graphicspath{{dir/}{dir2/}}``：插图搜索前缀（相对当前 .tex 所在目录）。
+#: 命令只做定位，参数体交给 ``_matching_brace`` 按花括号深度配对，避免 ``[^}]*``
+#: 在第一个内层目录的收尾 ``}`` 处截断，丢掉第二个及以后的搜索目录。
+_GRAPHICSPATH_CMD_RE = re.compile(r"\\graphicspath(?![A-Za-z])\s*")
+#: 含宏变量/参数/插值的 token 无法在打包期静态解析
+_DYNAMIC_TOKEN_RE = re.compile(r"[\\#$]")
+
+#: 省略扩展名时按命令类型尝试补全的后缀
+_CMD_SUFFIXES: dict[str, tuple[str, ...]] = {
+    "input": (".tex",),
+    "include": (".tex",),
+    "includegraphics": (".png", ".jpg", ".jpeg", ".eps", ".pdf", ".svg", ".tif", ".tiff", ".gif"),
+    "bibliography": (".bib",),
+    "addbibresource": (".bib",),
+    "bibliographystyle": (".bst",),
+}
+
+#: EM 官方指南明确列举的类型；其余索引/术语表产物归入“需核对”
+_EM_OFFICIAL_SUFFIXES = EM_FIGURE_SUFFIXES | {
+    ".tex", ".bib", ".bbl", ".bst", ".cls", ".clo", ".sty", ".cfg", ".def",
+    ".bbx", ".cbx", ".lbx", ".nlo", ".nls", ".ilg",
+}
+
+_MISSING_FILE_RE = re.compile(r"! LaTeX Error: File `([^']+)' not found")
+_NO_FILE_RE = re.compile(r"No file ([^\s.]+\.\w+)\.")
+_MIKTEX_MARKERS = ("initexmf", "miktex-pdflatex", "miktex-xetex", "miktex-lualatex")
+
+
+class EmPackError(Exception):
+    """EM 打包阻断：冲突 / 非法名 / 动态路径无法解析 / 必备产物缺失。"""
+
+    def __init__(self, message: str, *, task: str = "", missing: list[str] | None = None):
+        super().__init__(message)
+        self.task = task
+        self.missing = missing or []
+
+
+def _rel_posix(root: Path, path: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError):
+        return path.name
+
+
+def _em_dedupe(paths: list[Path]) -> list[Path]:
+    seen: set[Path] = set()
+    out: list[Path] = []
+    for path in paths:
+        key = path.resolve()
+        if key not in seen:
+            seen.add(key)
+            out.append(path)
+    return out
+
+
+def _em_candidates(root: Path, fls: Path, extra_files: list[str] | None) -> list[Path]:
+    """按已校验过的 ``.fls`` 收集 EM 候选；``.fls`` 硬前置在调用方完成。"""
+    return _em_merge_extra(root, _fls_files(root, fls), extra_files)
+
+
+def _em_merge_extra(root: Path, candidates: list[Path], extra_files: list[str] | None) -> list[Path]:
+    merged = list(candidates)
+    seen = {p.resolve() for p in merged}
+    for raw in extra_files or []:
+        candidate = (root / raw).resolve()
+        if candidate.is_file() and candidate not in seen:
+            seen.add(candidate)
+            merged.append(candidate)
+    return merged
+
+
+def _graphics_prefixes(tex_dir: Path, text: str) -> list[Path]:
+    """解析 ``\\graphicspath`` 声明的插图前缀；返回当前目录在前、项目根兜底。"""
+    prefixes: list[Path] = [tex_dir]
+    masked = mask_tex_noncode(text)
+    for match in _GRAPHICSPATH_CMD_RE.finditer(masked):
+        index = match.end()
+        if index < len(masked) and masked[index] == "[":
+            close = masked.find("]", index + 1)
+            index = len(masked) if close < 0 else close + 1
+        if index >= len(masked) or masked[index] != "{":
+            continue
+        end = _matching_brace(masked, index)
+        if end < 0:
+            continue
+        for chunk in _graphics_path_items(masked[index + 1 : end]):
+            if chunk and not _DYNAMIC_TOKEN_RE.search(chunk):
+                prefixes.append((tex_dir / chunk).resolve())
+    return prefixes
+
+
+def _resolve_ref_token(
+    root: Path, tex_dir: Path, prefixes: list[Path], token: str, cmd: str
+) -> Path | None:
+    """按命令类型在各前缀目录与项目根下解析引用，省略扩展名时补全候选后缀。"""
+    suffixes = _CMD_SUFFIXES.get(cmd, ())
+    bases: list[Path] = [base / token for base in prefixes]
+    bases.append(root / token)
+    if suffixes:
+        for base in list(bases):
+            for suffix in suffixes:
+                if not base.name.lower().endswith(suffix):
+                    bases.append(base.with_name(base.name + suffix))
+    for candidate in bases:
+        try:
+            if candidate.is_file():
+                return candidate.resolve()
+        except OSError:
+            continue
+    return None
+
+
+def _em_scan_static(
+    root: Path, seed_tex: list[Path]
+) -> tuple[list[Path], dict[Path, str]]:
+    """递归扫描 .tex 静态引用（章节/插图/文献/样式），补齐 .fls 漏记的依赖。
+
+    返回 ``(新增文件, resolved → rel 索引)``；索引同时供收集与改写复用，避免
+    两边各跑一遍解析导致结果漂移。章节文件入队继续展开，直到没有新文件。
+    """
+    seen: dict[Path, str] = {}
+    queue = list(seed_tex)
+    extra: list[Path] = []
+    while queue:
+        tex = queue.pop(0)
+        try:
+            text = tex.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        masked = mask_tex_noncode(text)
+        prefixes = _graphics_prefixes(tex.parent, text)
+        for match in _REF_COMMAND_RE.finditer(masked):
+            cmd = match.group("cmd")
+            for token in match.group("arg").split(","):
+                token = token.strip()
+                if not token or _DYNAMIC_TOKEN_RE.search(token):
+                    continue
+                resolved = _resolve_ref_token(root, tex.parent, prefixes, token, cmd)
+                if resolved is None:
+                    continue
+                if resolved not in seen:
+                    seen[resolved] = _rel_posix(root, resolved)
+                    extra.append(resolved)
+                    if resolved.suffix.lower() == ".tex":
+                        queue.append(resolved)
+    return extra, seen
+
+
+def _em_flatten(
+    root: Path, sources: list[Path]
+) -> tuple[dict[Path, str], list[str]]:
+    """把项目内路径映射成 ZIP 根层级的平铺文件名；返回映射与告警。
+
+    同名 / 大小写重名先用父目录主干前缀消歧，再加祖父目录；终检仍冲突则
+    抛 ``EmPackError`` 阻断，避免暂存时后写覆盖先写。
+    """
+    rels: list[tuple[Path, Path]] = []
+    warnings: list[str] = []
+    for source in sources:
+        try:
+            rel = source.resolve().relative_to(root.resolve())
+        except (OSError, ValueError):
+            warnings.append(_("文件不在项目目录内，已跳过: ") + str(source))
+            continue
+        rels.append((source.resolve(), rel))
+
+    flat: dict[Path, str] = {resolved: rel.name for resolved, rel in rels}
+
+    # 同名 / 大小写冲突：父目录前缀消歧；仍冲突再加一级父目录主干。
+    for group in _lower_groups(flat).values():
+        if len(group) <= 1:
+            continue
+        for resolved in group:
+            rel = next(r for s, r in rels if s == resolved)
+            if rel.parent == Path("."):
+                continue
+            prefix = rel.parent.stem
+            candidate = f"{prefix}-{rel.name}"
+            existing = {name.lower() for name in flat.values()}
+            if candidate.lower() in existing:
+                grand = rel.parent.parent.stem
+                candidate = f"{grand}-{prefix}-{rel.name}"
+            flat[resolved] = candidate
+
+    # 终检：仍存在大小写不敏感重名 → 阻断，防止暂存覆盖。
+    collisions: list[str] = []
+    for names in _lower_groups(flat).values():
+        if len(names) > 1:
+            rels_of = [next(r for s, r in rels if s == resolved).as_posix() for resolved in names]
+            collisions.append(" / ".join(rels_of))
+    if collisions:
+        raise EmPackError(_("平铺文件名冲突，无法自动消歧"), missing=collisions)
+
+    for resolved, name in flat.items():
+        rel = next(r for s, r in rels if s == resolved)
+        if _INVALID_NAME_CHARS.search(name):
+            warnings.append(_("文件名含 EM/系统不接受的字符: ") + f"{rel.as_posix()} → {name}")
+        if Path(name).stem.upper() in _WINDOWS_RESERVED:
+            warnings.append(_("文件名是系统保留名: ") + f"{rel.as_posix()} → {name}")
+        if Path(name).suffix.lower() not in EM_KNOWN_SUFFIXES:
+            warnings.append(
+                _("扩展名 %(s)s 不在 EM 常用清单内，上传前请核对期刊是否允许: ")
+                % {"s": Path(name).suffix} + rel.as_posix()
+            )
+    return flat, warnings
+
+
+def _lower_groups(flat: dict[Path, str]) -> dict[str, list[Path]]:
+    groups: dict[str, list[Path]] = {}
+    for resolved, name in flat.items():
+        groups.setdefault(name.lower(), []).append(resolved)
+    return groups
+
+
+def _em_rewrite_tex(
+    text: str,
+    rel: Path,
+    flat_by_rel: dict[str, str],
+    root: Path,
+    issues: list[str],
+    ref_index: dict[Path, str],
+) -> str:
+    """把提交副本里的静态路径改写成平铺后的根层级文件名。
+
+    匹配在等长掩码（注释/verbatim 已屏蔽）上进行，再按跨度回填到原文，
+    保证注释与代码区里的同名命令不被误改。路径解析与收集共用同一套结果。
+    """
+    tex_dir = root / rel.parent
+    masked = mask_tex_noncode(text)
+    matches = list(_REF_COMMAND_RE.finditer(masked))
+    if not matches:
+        return text
+    prefixes = _graphics_prefixes(tex_dir, text)
+
+    pieces: list[str] = []
+    cursor = 0
+    for match in matches:
+        cmd = match.group("cmd")
+        line_no = text.count("\n", 0, match.start()) + 1
+        new_parts: list[str] = []
+        for token in match.group("arg").split(","):
+            stripped = token.strip()
+            if not stripped:
+                new_parts.append(token)
+                continue
+            if _DYNAMIC_TOKEN_RE.search(stripped):
+                issues.append(
+                    f"{rel.as_posix()}:{line_no} "
+                    + _("动态路径无法自动解析: ") + stripped + " "
+                    + _("（需手工映射到平铺后的文件名）")
+                )
+                new_parts.append(token)
+                continue
+            resolved = _resolve_ref_token(root, tex_dir, prefixes, stripped, cmd)
+            if resolved is not None:
+                rel_key = ref_index.get(resolved) or _rel_posix(root, resolved)
+                if rel_key in flat_by_rel:
+                    new_parts.append(flat_by_rel[rel_key])
+                    continue
+            new_parts.append(token)
+        old = match.group(0)
+        new = old.replace(match.group("arg"), ", ".join(new_parts))
+        pieces.append(text[cursor:match.start()])
+        pieces.append(new)
+        cursor = match.end()
+    pieces.append(text[cursor:])
+    return "".join(pieces)
+
+
+def _locate_build_file(auxdir: Path, root: Path, name: str) -> Path | None:
+    for base in (auxdir, root):
+        candidate = base / name
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
+
+
+def _resolve_data_file(root: Path, auxdir: Path, name: str, suffix: str) -> Path | None:
+    for candidate in (root / f"{name}{suffix}", root / name, auxdir / f"{name}{suffix}", auxdir / name):
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
+
+
+@dataclass
+class _EmBackends:
+    """从本轮构建产物里判出的文献 / 术语表后端（规则对齐 detection 检测）。"""
+
+    bib_engine: str | None = None
+    bib_names: list[str] = field(default_factory=list)
+    bib2gls: bool = False
+    embedded: bool = False
+
+
+def _em_detect_backends(aux_content: str, bcf_content: str) -> _EmBackends:
+    """复用 detection 的模式判定后端；外部后端优先于内嵌 ``\\bibcite``。
+
+    收敛后的 BibTeX ``.aux`` 同时含 ``\\bibdata`` 与 ``\\bibcite``：若先按
+    ``\\bibcite`` 判成内嵌文献表，就会漏收 ``.bbl``。bib2gls 与文献引擎解耦，
+    必须独立识别，纯术语表文档也能命中。
+    """
+    from . import detection as det
+
+    info = _EmBackends()
+    info.bib2gls = bool(
+        det.BIB2GLS_AUX_PATTERN.search(aux_content)
+        or (bcf_content and det.BIB2GLS_BCF_PATTERN.search(bcf_content))
+    )
+    if det.BIBER_PATTERN.search(aux_content) and bcf_content:
+        datasources = [x.strip() for x in det.BIBER_BIB_PATTERN.findall(bcf_content) if x.strip()]
+        if datasources:
+            info.bib_engine = "biber"
+            info.bib_names = datasources
+    elif det.BIBTEX_PATTERN.search(aux_content):
+        info.bib_engine = "bibtex"
+        bib_match = det.BIBTEX_BIB_PATTERN.search(aux_content)
+        if bib_match:
+            info.bib_names = [x.strip() for x in bib_match.group(1).split(",") if x.strip()]
+    info.embedded = info.bib_engine is None and bool(re.search(r"\\bibcite", aux_content))
+    return info
+
+
+def _em_collect_artifacts(
+    build_root: Path, auxdir: Path, jobname: str, info: _EmBackends
+) -> tuple[list[Path], list[str], list[str], list[str]]:
+    """收集**本轮构建**生成的文献 / 索引产物。
+
+    只扫传入的 auxdir（平铺暂存稿本轮产物），不回读旧工程 Auxiliary，避免把
+    过期的 ``.nls`` / ``.ind`` 或无关命名索引带入包内。返回
+    ``(产物, 后端名, 必备缺失, 可选缺失)``。
+    """
+    from . import detection as det
+
+    artifacts: list[Path] = []
+    backends: list[str] = []
+    fatal: list[str] = []
+    optional: list[str] = []
+
+    aux_path = _locate_build_file(auxdir, build_root, f"{jobname}.aux")
+    aux_content = det._read_file_content(aux_path) if aux_path and aux_path.exists() else ""
+    bcf_path = _locate_build_file(auxdir, build_root, f"{jobname}.bcf")
+    bcf_content = det._read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
+    log_path = _locate_build_file(auxdir, build_root, f"{jobname}.log")
+    log_content = det._read_file_content(log_path) if log_path and log_path.exists() else ""
+
+    # ── 文献：BibTeX / Biber；内嵌 thebibliography 无需 .bbl ──
+    if info.bib_engine:
+        backends.append(info.bib_engine)
+        bbl = _locate_build_file(auxdir, build_root, f"{jobname}.bbl")
+        if bbl is None:
+            fatal.append(f"{jobname}.bbl")
+        else:
+            artifacts.append(bbl)
+
+        for name in info.bib_names:
+            bib = _resolve_data_file(build_root, auxdir, name, ".bib")
+            if bib is not None:
+                artifacts.append(bib)
+            else:
+                fatal.append(f"{name}.bib")
+
+        if info.bib_engine == "bibtex":
+            for style in det.BIBTEX_STYLE_PATTERN.findall(aux_content):
+                bst = _resolve_data_file(build_root, auxdir, style.strip(), ".bst")
+                if bst is not None:
+                    artifacts.append(bst)
+    elif info.embedded:
+        backends.append(_("thebibliography（内嵌文献表，无需 .bbl）"))
+
+    # ── bib2gls：独立于文献引擎；.glstex 与其术语资源一并携带 ──
+    if info.bib2gls:
+        backends.append("bib2gls")
+        for base in (auxdir, build_root):
+            if base.is_dir():
+                artifacts.extend(p.resolve() for p in base.glob("*.glstex"))
+        for name in [x.strip() for x in det.BIBER_BIB_PATTERN.findall(bcf_content) if x.strip()]:
+            bib = _resolve_data_file(build_root, auxdir, name, ".bib")
+            if bib is not None:
+                artifacts.append(bib)
+
+    # ── nomencl：.nlo / .nls / .ilg 三件套，缺一即阻断 ──
+    nlo = _locate_build_file(auxdir, build_root, f"{jobname}.nlo")
+    if nlo is not None:
+        backends.append("nomencl")
+        artifacts.append(nlo)
+        for ext in (".nls", ".ilg"):
+            produced = _locate_build_file(auxdir, build_root, f"{jobname}{ext}")
+            if produced is not None:
+                artifacts.append(produced)
+            else:
+                fatal.append(f"{jobname}{ext}")
+
+    # ── makeidx / imakeidx：各命名索引的 .idx / .ind（必备）/ .ilg（可选）──
+    # 只扫本轮构建目录（auxdir 与暂存根），避免把旧目录里同名的 .idx 误收进包。
+    idx_stems: set[str] = set()
+    for base in (auxdir, build_root):
+        if base.is_dir():
+            idx_stems.update(path.stem for path in base.glob("*.idx") if path.is_file())
+    idx_stems = sorted(idx_stems)
+    named = [stem for stem in idx_stems if stem != jobname]
+    if idx_stems:
+        backends.append("makeidx" if not named else f"makeidx ({', '.join(named)})")
+    for stem in idx_stems:
+        for ext, optional_flag in ((".idx", False), (".ind", False), (".ilg", True)):
+            produced = _locate_build_file(auxdir, build_root, f"{stem}{ext}")
+            if produced is not None:
+                artifacts.append(produced)
+            elif optional_flag:
+                optional.append(f"{stem}{ext}")
+            else:
+                fatal.append(f"{stem}{ext}")
+
+    # ── glossaries / glossaries-extra（bib2gls 分支已在文献段处理）──
+    if not info.bib2gls:
+        specs = det._glossaries_discover(jobname, aux_content, log_content, auxdir)
+        if specs:
+            backends.append("glossaries")
+        for spec in specs:
+            for ext, optional_flag in (
+                (spec.ext_in, False),
+                (spec.ext_out, False),
+                (spec.ctx.get("glg", ""), True),
+            ):
+                if not ext:
+                    continue
+                produced = _locate_build_file(auxdir, build_root, f"{jobname}.{ext}")
+                if produced is not None:
+                    artifacts.append(produced)
+                elif optional_flag:
+                    optional.append(f"{jobname}.{ext}")
+                else:
+                    fatal.append(f"{jobname}.{ext}")
+
+    return _em_dedupe(artifacts), backends, fatal, optional
+
+
+#: 官方指南未列举、需在指南中提示核对的索引/术语表产物后缀
+_EM_INDEX_ARTIFACT_SUFFIXES = {
+    ".idx", ".ind", ".glo", ".gls", ".glg",
+    ".alg", ".acn", ".acr", ".glstex",
+}
+
+#: Aries / Elsevier 指南明确列举的符号表三件套（归官方 Manuscript）
+_EM_OFFICIAL_INDEX_SUFFIXES = {".nlo", ".nls", ".ilg"}
+
+
+def _em_classify(flat: str, is_main: bool) -> tuple[str, str, str, int]:
+    suffix = Path(flat).suffix.lower()
+    if suffix in EM_FIGURE_SUFFIXES:
+        em_type = "Figure"
+    else:
+        em_type = "Manuscript"
+
+    if is_main:
+        purpose = _("主稿（Manuscript 入口）")
+        rank = 0
+    elif suffix == ".tex":
+        purpose = _("章节/独立源文件")
+        rank = 1
+    elif suffix == ".bib":
+        purpose = _("参考文献数据库")
+        rank = 1
+    elif suffix == ".bbl":
+        purpose = _("本次编译生成的参考文献表")
+        rank = 1
+    elif suffix in {".bst", ".cls", ".clo", ".sty", ".cfg", ".def", ".bbx", ".cbx", ".lbx"}:
+        purpose = _("样式或宏包文件")
+        rank = 1
+    elif suffix in _EM_OFFICIAL_INDEX_SUFFIXES:
+        purpose = _("符号表/索引产物（官方指南列举）")
+        rank = 2
+    elif suffix in _EM_INDEX_ARTIFACT_SUFFIXES:
+        purpose = _("索引/术语表产物（官方指南未列举，需核对）")
+        rank = 3
+    elif em_type == "Figure":
+        purpose = _("插图")
+        rank = 4
+    else:
+        purpose = _("随包资源")
+        rank = 1
+
+    kind = "figure" if em_type == "Figure" else "source"
+    return kind, em_type, purpose, rank
+
+
+def _em_order_entries(entries: list[EmEntry], project_name: str) -> list[EmEntry]:
+    def rank(entry: EmEntry) -> tuple[int, str]:
+        return (entry.purpose_rank, entry.flat)
+
+    ordered = sorted(entries, key=rank)
+    for index, entry in enumerate(ordered, 1):
+        entry.order = index
+    return ordered
+
+
+def _build_em_guide(
+    entries: list[EmEntry],
+    *,
+    project_name: str,
+    backends: list[str],
+    validation: EmValidation | None,
+) -> str:
+    lines = [
+        _("# PyTeXMK · Editorial Manager 上传指南"),
+        f"# {_('项目')}: {project_name}",
+    ]
+    if validation is not None:
+        verdict = _("通过") if validation.ok else _("未通过")
+        lines.append(f"# {_('本机编译验证')}: {verdict}")
+        if backends:
+            lines.append(f"# {_('运行后端')}: {', '.join(backends)}")
+    lines.append("")
+
+    lines.append(_("## 逐文件上传清单（主稿最先，图像最后）"))
+    lines.append(_("顺序 | EM 类型 | 文件 | 用途"))
+    lines.append("|---|---|---|---|")
+    for entry in entries:
+        lines.append(f"{entry.order} | {entry.em_type} | {entry.flat} | {entry.purpose}")
+    lines.append("")
+
+    review = [
+        e.flat for e in entries if Path(e.flat).suffix.lower() not in _EM_OFFICIAL_SUFFIXES
+    ]
+    if review:
+        lines.append(_("## 需核对的文件"))
+        lines.append(
+            _(
+                "- 以下格式未在 EM 官方 LaTeX 指南中列举（含索引/术语表产物），建议先按 Manuscript 归类，"
+                "并核对期刊是否允许上传:"
+            )
+        )
+        for name in review:
+            lines.append(f"  - {name}")
+        lines.append("")
+
+    lines.extend(
+        [
+            _("## 上传说明"),
+            _("- .tex 源文件（主稿与章节）属于 LaTeX source files，按 Manuscript 上传，不要归为 Supplemental。"),
+            _("- 插图（含作为插图的 PDF）按 Figure 上传；其余源码、文献与样式文件按 Manuscript 上传。"),
+            "",
+            _("## 上传方式 A：期刊允许单独提交稿件 PDF"),
+            _("1. 使用你自己核对过的 PDF 作为 Manuscript 上传。"),
+            _("2. 按期刊要求上传本 ZIP 中的源文件归档。"),
+            "",
+            _("## 上传方式 B：由 EM 编译"),
+            _("1. 按上表顺序逐文件上传，逐项核对类型与顺序。"),
+            _("2. 确认主稿与源文件为 Manuscript，图像为 Figure。"),
+            "",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _probe_engine(engine: str) -> tuple[str, str]:
+    """探测引擎版本首行与 TeX 发行版；探测失败返回占位文案，不阻断打包。"""
+    import shutil
+    import subprocess
+
+    binary = engine.lower()
+    distribution = "MiKTeX" if any(shutil.which(marker) for marker in _MIKTEX_MARKERS) else _("TeX Live / 其他")
+    try:
+        proc = subprocess.run(
+            [binary, "--version"], capture_output=True, text=True, timeout=20, check=False
+        )
+        first = (proc.stdout or proc.stderr).strip().splitlines()
+        version = first[0] if first else _("未知")
+    except (OSError, subprocess.TimeoutExpired):
+        version = _("未找到引擎")
+    return version, distribution
+
+
+def _default_em_validator(
+    unpacked: Path,
+    project_name: str,
+    engine: str,
+    *,
+    shell_escape: str | bool,
+    interaction: str | None,
+    extra_args: list[str] | None,
+    max_extra: int,
+) -> EmValidation:
+    """在解包目录里复用现有引擎选择与编译流程做一次验证构建。"""
+    import contextlib
+
+    from . import compile_engine
+
+    validation = EmValidation(engine=engine)
+    runtime: dict = {}
+    out_files = [f"{project_name}{suffix}" for suffix in OUT_SUFFIXES]
+    aux_files = [f"{project_name}{suffix}" for suffix in AUX_SUFFIXES]
+
+    try:
+        with contextlib.chdir(unpacked):
+            compile_engine.RUN(
+                runtime,
+                project_name,
+                engine,
+                out_files,
+                aux_files,
+                str(unpacked / "Build"),
+                str(unpacked / "Auxiliary"),
+                non_quiet=False,
+                draft=False,
+                shell_escape=shell_escape,
+                synctex=False,
+                native=False,
+                extra_args=extra_args,
+                interaction=interaction,
+                jobname=project_name,
+                max_extra=max_extra,
+            )
+    except SystemExit as exc:
+        validation.ok = False
+        validation.error = _("编译进程退出码 ") + str(exc.code)
+    except Exception as exc:  # 验证阶段兜底：错误落诊断日志，不在打包期中断其它流程
+        validation.ok = False
+        validation.error = f"{type(exc).__name__}: {exc}"
+
+    aux_dir = unpacked / "Auxiliary"
+    out_dir = unpacked / "Build"
+    validation.rounds = _read_rounds(aux_dir)
+    log_path = _locate_build_file(aux_dir, unpacked, f"{project_name}.log")
+    log_content = (
+        log_path.read_text(encoding="utf-8", errors="replace") if log_path and log_path.exists() else ""
+    )
+    from . import detection as det
+
+    validation.undefined_refs = sorted(
+        {m.group(1) for m in det._UNDEFINED_REF_PATTERN.finditer(log_content)}
+    )
+    validation.undefined_citations = sorted(
+        {m.group(1) for m in re.finditer(r"LaTeX Warning: Citation `([^']+)'", log_content)}
+    )
+    validation.missing_files = sorted(
+        {m.group(1) for m in _MISSING_FILE_RE.finditer(log_content)}
+        | {m.group(1) for m in _NO_FILE_RE.finditer(log_content)}
+    )
+
+    pdf_path: Path | None = None
+    for base in (out_dir, unpacked):
+        candidate = base / f"{project_name}.pdf"
+        if candidate.is_file():
+            pdf_path = candidate.resolve()
+            break
+    if pdf_path:
+        pages, _size = _pdf_summary(pdf_path)
+        validation.pdf_pages = pages
+    else:
+        validation.ok = False
+        if not validation.error:
+            validation.error = _("验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）")
+    if validation.undefined_refs or validation.undefined_citations or validation.missing_files:
+        validation.ok = False
+    validation.engine_version, validation.distribution = _probe_engine(engine)
+    return validation
+
+
+def _run_validation(
+    validator,
+    candidate_zip: Path,
+    unpack_parent: Path,
+    project_name: str,
+    engine: str,
+    *,
+    shell_escape: str | bool,
+    interaction: str | None,
+    extra_args: list[str] | None,
+    max_extra: int,
+) -> EmValidation:
+    """解包候选 ZIP 并用本机引擎编译验证一次；``validator`` 缺省走默认验证器。"""
+    validator_fn = validator or _default_em_validator
+    unpacked = unpack_parent / "verify"
+    unpacked.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(candidate_zip) as zf:
+        zf.extractall(unpacked)
+    if not (unpacked / f"{project_name}.tex").exists():
+        return EmValidation(ok=False, engine=engine, error=_("主入口缺失: ") + f"{project_name}.tex")
+    return validator_fn(
+        unpacked,
+        project_name,
+        engine,
+        shell_escape=shell_escape,
+        interaction=interaction,
+        extra_args=extra_args,
+        max_extra=max_extra,
+    )
+
+
+def _em_diagnostic_text(
+    result: PackResult,
+    *,
+    backends: list[str],
+    validation: EmValidation | None,
+) -> str:
+    lines = [
+        _("# PyTeXMK EM 投稿包诊断日志"),
+        f"{_('# 生成时间')}: {time.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"{_('# 包文件')}: {result.zip_path}",
+        f"{_('# 包内文件')}: {len(result.files)}",
+        f"# SHA-256: {result.sha256}",
+        "",
+        _("## 验证结论"),
+    ]
+    if validation is None:
+        lines.append(_("- 未执行编译验证。"))
+    elif validation.ok:
+        lines.append(_("- 候选 ZIP 本机编译验证通过。"))
+        if validation.engine:
+            lines.append(
+                f"{_('- 引擎')}: {validation.engine} {validation.engine_version}"
+                f"（{validation.distribution}）"
+            )
+        if validation.pdf_pages is not None:
+            lines.append(f"{_('- 验证 PDF 页数')}: {validation.pdf_pages}")
+        if result.notes_path is not None:
+            lines.append(f"{_('- 上传指南')}: {result.notes_path}")
+    else:
+        lines.append(_("- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"))
+        if result.notes_path is not None:
+            lines.append(f"{_('- 上次成功包指南')}: {result.notes_path}")
+        if validation.error:
+            lines.append(f"{_('- 错误')}: {validation.error}")
+        if validation.undefined_refs:
+            lines.append(
+                f"{_('- 未定义交叉引用')}: {', '.join(validation.undefined_refs)}"
+            )
+        if validation.undefined_citations:
+            lines.append(
+                f"{_('- 未定义文献引用')}: {', '.join(validation.undefined_citations)}"
+            )
+        if validation.missing_files:
+            lines.append(f"{_('- 缺失文件')}: {', '.join(validation.missing_files)}")
+    if backends:
+        lines.append(f"{_('- 检测到的后端')}: {', '.join(backends)}")
+
+    if result.warnings:
+        lines.extend(["", _("## 告警")])
+        lines.extend(f"- {warning}" for warning in result.warnings)
+
+    lines.extend(["", _("## 包内文件（按指南顺序）")])
+    lines.extend(f"- {entry['order']}. [{entry['type']}] {entry['file']} — {entry['purpose']}" for entry in result.em_entries)
+    return "\n".join(lines) + "\n"
+
+
+def build_pack_em(
+    root: str | Path,
+    project_name: str,
+    outdir: str | Path,
+    auxdir: str | Path,
+    *,
+    pdf_name: str | None,
+    submit_dir: str | Path,
+    reproducible: bool,
+    extra_files: list[str] | None,
+    validator,
+    engine: str | None,
+    shell_escape: str | bool,
+    interaction: str | None,
+    extra_args: list[str] | None,
+    max_extra: int,
+) -> PackResult:
+    """EM 平铺包：收集依赖 → 平铺改写 → 从原项目 auxdir 收本轮产物 → 解包验证 ZIP → 落最终包。"""
+    root = Path(root).resolve()
+    auxdir = Path(auxdir)
+    outdir = Path(outdir)
+    build_name = pdf_name or project_name
+    warnings: list[str] = []
+
+    main_source = root / f"{project_name}.tex"
+    if not main_source.exists():
+        raise FileNotFoundError(_("主文件不存在，无法生成 EM 投稿包: ") + str(main_source))
+
+    fls = _require_fls(root, auxdir, build_name, main_source)
+    candidates = _em_candidates(root, fls, extra_files)
+    tex_sources = [p for p in candidates if p.suffix.lower() == ".tex"]
+    extra, ref_index = _em_scan_static(root, tex_sources)
+    candidates = _em_dedupe(candidates + extra)
+    if main_source.resolve() not in {p.resolve() for p in candidates}:
+        candidates.append(main_source)
+
+    flat_map, name_warnings = _em_flatten(root, candidates)
+    warnings.extend(name_warnings)
+    # 主入口固定平铺名，不参与消歧前缀。
+    flat_map[main_source.resolve()] = f"{project_name}.tex"
+
+    staging_parent = Path(tempfile.mkdtemp(prefix="pytexmk_em_"))
+    staging = staging_parent / project_name
+    staging.mkdir(parents=True)
+
+    issues: list[str] = []
+    staged: list[str] = []
+    flat_by_rel = {_rel_posix(root, source): flat for source, flat in flat_map.items()}
+
+    try:
+        # 1) 平铺暂存源文件；静态路径改写与收集共用同一套解析索引。
+        for resolved, flat in sorted(flat_map.items(), key=lambda kv: kv[1]):
+            rel = Path(_rel_posix(root, resolved))
+            target = staging / flat
+            if resolved.suffix.lower() == ".tex":
+                text = resolved.read_text(encoding="utf-8", errors="replace")
+                rewritten = _em_rewrite_tex(
+                    text, rel, flat_by_rel, root, issues, ref_index
+                )
+                target.write_text(rewritten, encoding="utf-8")
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                resolved.copy(target, preserve_metadata=True)
+            staged.append(flat)
+
+        if issues:
+            raise EmPackError(_("存在无法自动解析的动态路径"), missing=issues)
+        warnings.extend(issues)
+
+        # 2) 从原项目本轮 auxdir 收录文献/索引产物；不再在平铺暂存稿另跑一次构建，
+        #    也不回读旧目录里过期的同名 .nls / .ind。
+        from . import detection as det
+
+        aux_path = _locate_build_file(auxdir, root, f"{project_name}.aux")
+        bcf_path = _locate_build_file(auxdir, root, f"{project_name}.bcf")
+        aux_content = det._read_file_content(aux_path) if aux_path and aux_path.exists() else ""
+        bcf_content = det._read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
+        info = _em_detect_backends(aux_content, bcf_content)
+        artifacts, backends, fatal, optional = _em_collect_artifacts(
+            root, auxdir, project_name, info
+        )
+        if fatal:
+            raise EmPackError(_("EM 打包缺少必备产物"), task=_("文献/索引"), missing=fatal)
+        warnings.extend(_("缺少可选日志文件: ") + name for name in optional)
+
+        # 3) 产物并入平铺映射；统一根层级 / 大小写 / 指南名冲突检查，防止暂存覆盖。
+        artifact_flats: list[str] = []
+        existing = {name.lower() for name in staged}
+        existing_resolved = {path.resolve() for path in flat_map}
+        for artifact in artifacts:
+            if artifact.resolve() in existing_resolved:
+                continue
+            flat = artifact.name
+            if flat.lower() in existing:
+                prefix = artifact.parent.stem or "art"
+                flat = f"{prefix}-{artifact.name}"
+            if flat.lower() in existing:
+                raise EmPackError(_("平铺文件名冲突，无法自动消歧"), missing=[artifact.name])
+            flat_map[artifact] = flat
+            target = staging / flat
+            if artifact.resolve() != target.resolve():
+                artifact.copy(target, preserve_metadata=True)
+            staged.append(flat)
+            existing.add(flat.lower())
+            artifact_flats.append(flat)
+
+        entries: list[EmEntry] = []
+        for flat in staged:
+            rel = next(
+                (rel_key for rel_key, name in flat_by_rel.items() if name == flat), flat
+            )
+            kind, em_type, purpose, rank = _em_classify(
+                flat, is_main=(flat == f"{project_name}.tex")
+            )
+            entries.append(
+                EmEntry(
+                    flat=flat, rel=rel, kind=kind, em_type=em_type,
+                    purpose=purpose, purpose_rank=rank,
+                )
+            )
+        ordered = _em_order_entries(entries, project_name)
+
+        submit = Path(submit_dir)
+        if not submit.is_absolute():
+            submit = root / submit
+        submit.mkdir(parents=True, exist_ok=True)
+        final_zip = submit / f"{project_name}-em-submission.zip"
+        previous_zip = final_zip if final_zip.exists() else None
+        # 上传指南随包外发布：ZIP 内只留实际投稿文件，整包上传时无需再进网站删除作者说明。
+        notes_path = submit / f"{project_name}-em-submission-notes.md"
+        previous_notes = notes_path if notes_path.exists() else None
+
+        candidate_zip = staging_parent / "candidate.zip"
+        _write_zip(staging, staged, candidate_zip, reproducible=reproducible)
+
+        # 4) 解包验证待发布 ZIP；同时单独核对 ZIP 本身是否已含本轮产物。
+        validation = _run_validation(
+            validator,
+            candidate_zip,
+            staging_parent,
+            project_name,
+            engine or "XeLaTeX",
+            shell_escape=shell_escape,
+            interaction=interaction,
+            extra_args=extra_args,
+            max_extra=max_extra,
+        )
+        validation.backends = backends
+
+        with zipfile.ZipFile(candidate_zip) as zf:
+            zip_names = {name.lower() for name in zf.namelist()}
+        missing_in_zip = [name for name in artifact_flats if name.lower() not in zip_names]
+        if missing_in_zip:
+            validation.ok = False
+            validation.missing_files = sorted(set(validation.missing_files + missing_in_zip))
+
+        entry_dicts = [
+            {"order": e.order, "type": e.em_type, "file": e.flat, "purpose": e.purpose}
+            for e in ordered
+        ]
+
+        if not validation.ok:
+            # 验证失败：保留上次成功 ZIP 及其对应指南，只写本次诊断；候选包不落最终目录。
+            result = PackResult(
+                zip_path=previous_zip if previous_zip is not None else final_zip,
+                files=staged,
+                compat=CompatReport(),
+                preset=EM_PRESET,
+                em_entries=entry_dicts,
+                em_validation=validation,
+                em_ok=False,
+                notes_path=previous_notes,
+                warnings=warnings,
+            )
+            result.log_path = submit / f"{project_name}-em-submission.log"
+            result.log_path.write_text(
+                _em_diagnostic_text(result, backends=backends, validation=validation),
+                encoding="utf-8",
+            )
+            return result
+
+        # 指南回填验证结论后再落盘，保证清单、结论与 ZIP 一致。
+        notes = _build_em_guide(
+            ordered, project_name=project_name, backends=backends, validation=validation
+        )
+        notes_path.write_text(notes, encoding="utf-8")
+        _write_zip(staging, staged, final_zip, reproducible=reproducible)
+        with final_zip.open("rb") as fh:
+            digest = hashlib.file_digest(fh, "sha256").hexdigest()
+
+        # 页数取本次验证的临时 PDF；发行版 / 引擎版本 / 时间只进包外诊断日志。
+        result = PackResult(
+            zip_path=final_zip,
+            files=staged,
+            compat=CompatReport(),
+            pdf_pages=validation.pdf_pages,
+            sha256=digest,
+            rounds=_read_rounds(auxdir),
+            preset=EM_PRESET,
+            em_entries=entry_dicts,
+            em_validation=validation,
+            em_ok=True,
+            notes_path=notes_path,
+            warnings=warnings,
+        )
+        result.log_path = result.zip_path.with_suffix(".log")
+        result.log_path.write_text(
+            _em_diagnostic_text(result, backends=backends, validation=validation),
+            encoding="utf-8",
+        )
         return result
     finally:
         shutil.rmtree(staging_parent, ignore_errors=True)

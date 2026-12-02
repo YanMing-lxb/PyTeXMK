@@ -6,6 +6,7 @@
 这里用解析出的 TOML 直接比对两边，作为迁移与后续维护的护栏。
 """
 
+import importlib.util
 import tomllib
 from pathlib import Path
 
@@ -13,6 +14,15 @@ import pytest
 from packaging.version import Version
 
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
+PACK_BINARY = Path(__file__).resolve().parents[2] / "tools" / "build" / "pack_binary.py"
+
+
+def _load_pack_binary():
+    """加载打包脚本模块（不执行 main），读取其排除清单护栏。"""
+    spec = importlib.util.spec_from_file_location("pack_binary", PACK_BINARY)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 @pytest.fixture(scope="module")
@@ -69,3 +79,52 @@ def test_ruff_and_pytest_target_315(pyproject):
     # 都要顺手改测试属于噪音，真正要守住的是 py315 目标与 pytest 下限不倒退。
     minversion = Version(tool["pytest"]["ini_options"]["minversion"])
     assert minversion >= Version("9.1")
+
+
+def test_exclude_lists_keep_required_stdlib():
+    """必留标准库扩展不得进入任何排除分组（详见 docs/打包瘦身经验.md 4.4）。"""
+    module = _load_pack_binary()
+    excluded = (
+        set(module.EXCLUDE_DEV_BUILD)
+        | set(module.EXCLUDE_RICH_OPTIONAL)
+        | set(module.EXCLUDE_STDLIB_UNUSED)
+    )
+    must_keep = {
+        "hashlib",
+        "_hashlib",
+        "zlib",
+        "_ctypes",
+        "unicodedata",
+        "queue",
+        "threading",
+        "json",
+        "tomllib",
+        "decimal",
+        "_decimal",
+        "pyexpat",
+        "_elementtree",
+        "select",
+    }
+    assert not (excluded & must_keep)
+
+
+def test_dev_build_packages_are_excluded():
+    """dev / 构建期包必须登记在排除清单中，避免进冻结产物。"""
+    module = _load_pack_binary()
+    excluded = (
+        set(module.EXCLUDE_DEV_BUILD)
+        | set(module.EXCLUDE_RICH_OPTIONAL)
+        | set(module.EXCLUDE_STDLIB_UNUSED)
+    )
+    dev_build = {
+        "PIL",
+        "pytest",
+        "babel",
+        "packaging",
+        "setuptools",
+        "pluggy",
+        "iniconfig",
+        "altgraph",
+        "pefile",
+    }
+    assert dev_build <= excluded

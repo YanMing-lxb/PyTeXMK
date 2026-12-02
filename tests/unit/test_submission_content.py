@@ -4,7 +4,37 @@ import os
 import zipfile
 from pathlib import Path
 
-from pytexmk.submission import build_pack, sanitize_preamble
+import pytest
+
+from pytexmk import language
+from pytexmk import submission as sub
+from pytexmk.submission import (
+    EmValidation,
+    MissingFlsError,
+    build_pack,
+    sanitize_preamble,
+)
+
+
+def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
+    return EmValidation(ok=True, engine=engine, rounds=2)
+
+
+def _pack(root, project_name, outdir, auxdir, **kwargs):
+    """写好 .fls 硬前置清单并注入存根验证器，再调真实 build_pack。"""
+    root = Path(root)
+    aux = Path(auxdir)
+    if not aux.is_absolute():
+        aux = root / aux
+    aux.mkdir(parents=True, exist_ok=True)
+    fls_path = aux / f"{project_name}.fls"
+    if not fls_path.exists():
+        fls_path.write_text(
+            f"PWD {root}\nINPUT {root / (project_name + '.tex')}\n", encoding="utf-8"
+        )
+    return build_pack(
+        root, project_name, outdir, auxdir, validator=_ok_validator, **kwargs
+    )
 
 
 def test_sanitize_preamble_comments_incompatible_and_injects_fontenc():
@@ -97,7 +127,7 @@ def test_non_ascii_chars_reported_with_locations(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert result.compat.non_ascii_chars.get("中", 0) >= 1
     assert result.compat.non_ascii_chars.get("α", 0) >= 1
     assert "main.tex:3" in result.compat.char_locations["中"]
@@ -123,7 +153,7 @@ def test_unicode_in_comments_is_not_a_blocker(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert result.compat.non_ascii_chars == {}
 
 
@@ -145,7 +175,7 @@ def test_unicode_in_comment_and_verbatim_envs_are_not_blockers(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert result.compat.non_ascii_chars == {"☃": 1}
     assert "换" not in result.compat.non_ascii_chars
     assert "板" not in result.compat.non_ascii_chars
@@ -167,7 +197,7 @@ def test_trailing_comment_chars_are_ignored(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert set(result.compat.non_ascii_chars) == {"α", "°"}
     with zipfile.ZipFile(result.zip_path) as zf:
         packed = zf.read("main.tex").decode("utf-8")
@@ -192,7 +222,7 @@ def test_url_argument_percent_does_not_hide_trailing_text(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert set(result.compat.non_ascii_chars) == {"换", "热", "器"}
     with zipfile.ZipFile(result.zip_path) as zf:
         packed = zf.read("main.tex").decode("utf-8")
@@ -214,7 +244,7 @@ def test_iffalse_block_chars_are_reported(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert set(result.compat.non_ascii_chars) == set("换热器板式嵌套内容仍在块☃")
     with zipfile.ZipFile(result.zip_path) as zf:
         packed = zf.read("main.tex").decode("utf-8")
@@ -237,7 +267,7 @@ def test_default_pack_contains_bib_without_bbl(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     with zipfile.ZipFile(result.zip_path) as zf:
         names = set(zf.namelist())
         notes = zf.read("pytexmk-submission-notes.txt").decode("utf-8")
@@ -271,11 +301,10 @@ def test_compat_scan_covers_only_packed_tex(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert result.compat.non_ascii_chars == {}
     assert sorted(path.name for path in result.compat.tex_files) == ["en.tex", "main.tex"]
     # .fls 在且 PDF 不旧于源码 → 产物检查无告警
-    assert result.used_fls is True
     assert result.stale_sources == []
     with zipfile.ZipFile(result.zip_path) as zf:
         names = set(zf.namelist())
@@ -306,7 +335,7 @@ def test_build_pack_writes_diagnostic_log_beside_zip(tmp_path):
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert result.log_path == result.zip_path.with_suffix(".log")
     log = result.log_path.read_text(encoding="utf-8")
     assert "PyTeXMK 投稿包诊断日志" in log
@@ -322,27 +351,26 @@ def test_build_pack_writes_diagnostic_log_beside_zip(tmp_path):
         assert "main-submission.log" not in zf.namelist()
 
 
-def test_pack_reports_missing_fls_as_fallback(tmp_path):
-    """没有 .fls 时照常出包，但结果要标记“用了后缀兜底”，日志写明原因。"""
+def test_pack_missing_fls_blocks_pack(tmp_path):
+    """缺 .fls 硬前置：阻断打包并抛 MissingFlsError，不再后缀兜底收未引用文件。"""
     root = tmp_path
     (root / "main.tex").write_text(
         "\\documentclass{article}\\begin{document}x\\end{document}\n", encoding="utf-8"
     )
     (root / "figs").mkdir()
-    (root / "figs" / "unused.png").write_bytes(b"x")  # 没被引用也会被兜底收进来
+    (root / "figs" / "unused.png").write_bytes(b"x")  # 未被引用，兜底已取消，不会入包
     aux = root / "Auxiliary"
     aux.mkdir()
     out = root / "Build"
     out.mkdir()
     (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
-    assert result.used_fls is False
-    assert result.fls_path == Path("Auxiliary") / "main.fls"
-    log = result.log_path.read_text(encoding="utf-8")
-    assert "## 产物检查" in log
-    assert "按后缀白名单兜底收集" in log
-    assert "建议先编译一次再打包" in log
+    with pytest.raises(MissingFlsError) as exc:
+        build_pack(
+            root, "main", out, aux, submit_dir=root / "Submission", validator=_ok_validator
+        )
+    assert exc.value.fls_path == aux / "main.fls"
+    assert not (root / "Submission").exists()
 
 
 def test_pack_reports_pdf_older_than_sources(tmp_path):
@@ -363,9 +391,46 @@ def test_pack_reports_pdf_older_than_sources(tmp_path):
     pdf_mtime = pdf.stat().st_mtime
     os.utime(root / "main.tex", (pdf_mtime + 120, pdf_mtime + 120))
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
     assert result.stale_sources == ["main.tex"]
     log = result.log_path.read_text(encoding="utf-8")
     assert "PDF 早于 main.tex" in log
     assert "建议重新编译后再提交" in log
 
+
+# ── 多语言 ──────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def en_submission_locale(monkeypatch):
+    """切到英文 locale 并刷新 submission 域翻译；用例结束后还原中文缓存。"""
+    language.get_locale_lang.cache_clear()
+    language.set_language.cache_clear()
+    monkeypatch.setattr(language, "get_locale_lang", lambda: "en_US")
+    sub._ = language.set_language("submission")
+    yield
+    monkeypatch.undo()
+    language.get_locale_lang.cache_clear()
+    language.set_language.cache_clear()
+    sub._ = language.set_language("submission")
+
+
+def test_default_manifest_english_locale(en_submission_locale, tmp_path):
+    root = tmp_path
+    (root / "main.tex").write_text(
+        "\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8"
+    )
+    aux = root / "Auxiliary"
+    aux.mkdir()
+    out = root / "Build"
+    out.mkdir()
+    (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
+
+    result = _pack(root, "main", out, aux, submit_dir=root / "Submission")
+    with zipfile.ZipFile(result.zip_path) as zf:
+        notes = zf.read("pytexmk-submission-notes.txt").decode("utf-8")
+    assert "Pre-submission checklist" in notes
+    assert "提交前检查清单" not in notes
+    log = result.log_path.read_text(encoding="utf-8")
+    assert "Artifact check" in log
+    assert "产物检查" not in log

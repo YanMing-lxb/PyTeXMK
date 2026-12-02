@@ -6,8 +6,12 @@ from pathlib import Path
 from pytexmk.build_state import BuildState
 from pytexmk.compile import CompileLaTeX, detect_shell_escape
 from pytexmk.pdf_tools import TMP_SUFFIX, PdfFileOperation
-from pytexmk.submission import build_pack, scan_compat
+from pytexmk.submission import EmValidation, build_pack, scan_compat
 from pytexmk.tex_project import MainFileOperation
+
+
+def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
+    return EmValidation(ok=True, engine=engine, rounds=2)
 
 
 def _blank_pdf(path: Path) -> Path:
@@ -147,7 +151,9 @@ def test_build_pack_collects_fls_deps_but_not_bbl(tmp_path):
     out.mkdir()
     _blank_pdf(out / "main.pdf")
 
-    result = build_pack(root, "main", out, aux, submit_dir=root / "Submission")
+    result = build_pack(
+        root, "main", out, aux, submit_dir=root / "Submission", validator=_ok_validator
+    )
 
     assert result.zip_path.exists()
     assert list((root / "Submission").glob("*.tmp")) == []

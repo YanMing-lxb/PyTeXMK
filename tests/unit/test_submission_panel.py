@@ -55,10 +55,14 @@ def _result(pack: Path, **overrides):
         "log_path": pack.with_suffix(".log"),
         "compat": _compat(),
         # 产物检查的默认是“一切正常”，单个用例按需覆盖
-        "used_fls": True,
         "fls_path": Path("Auxiliary/main.fls"),
         "stale_sources": [],
         "sanitize": True,
+        "preset": "default",
+        "notes_path": None,
+        "warnings": [],
+        "em_validation": None,
+        "em_ok": True,
     }
     fields.update(overrides)
     return SimpleNamespace(**fields)
@@ -207,12 +211,11 @@ def test_panel_reports_missing_pdf_instead_of_green_pass(tmp_path, monkeypatch, 
     assert "main-submission.zip" in out  # 仍照常出包，不中断
 
 
-def test_panel_warns_on_missing_fls_and_stale_pdf(tmp_path, monkeypatch, capsys):
-    """产物检查只提示：缺 .fls 与 PDF 旧于源码各一行黄字，仍照常出包。"""
+def test_panel_warns_on_stale_pdf(tmp_path, monkeypatch, capsys):
+    """产物检查只提示：PDF 旧于源码一行黄字，仍照常出包；缺 .fls 已在打包期阻断。"""
     pack = _make_pack(tmp_path)
     result = _result(
         pack,
-        used_fls=False,
         fls_path=Path("Auxiliary/main.fls"),
         stale_sources=["Section/en/Section1.tex"],
     )
@@ -220,9 +223,7 @@ def test_panel_warns_on_missing_fls_and_stale_pdf(tmp_path, monkeypatch, capsys)
 
     out = capsys.readouterr().out
     flat = "".join(line.strip() for line in out.splitlines())  # 折行会把词切开，先压平
-    assert "依赖清单" in out
-    assert "Auxiliary" in out and ".fls" in out
-    assert "兜底" in flat and "建议先编译一次" in flat
+    assert "依赖清单" not in out
     assert "PDF 一致性" in out
     assert "PDF 早于 1 个源文件" in flat
     assert "main-submission.zip" in out  # 面板正常收尾，说明流程未被打断

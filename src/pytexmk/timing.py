@@ -165,7 +165,7 @@ def time_print(
         box=box.ASCII_DOUBLE_HEAD,
         title=_("PyTeXMK 运行时长统计表"),
     )
-    for _unused in range(2):
+    for _i in range(2):
         table.add_column("No.", justify="center", no_wrap=True)
         table.add_column(Text(_("运行项目"), justify="center"), style="cyan", justify="left", no_wrap=True)
         table.add_column(_("运行时长"), style="green", justify="center", no_wrap=True)
@@ -190,3 +190,47 @@ def time_print(
         _("PyTeXMK 运行时长: ")
         + f"{hours} h {minutes} min {seconds} s {milliseconds} ms ({total_seconds:.3f} s total)"
     )
+
+
+def pair_stats_table(
+    title: str,
+    entries: list[tuple[str, str]],
+    *,
+    item_label: str = "运行项目",
+    value_label: str = "运行时长",
+) -> None:
+    """双列对排布的统计表（与时长表同一构件、框线与配色）。
+
+    ``entries`` 为 ``(项目名, 已格式化的值文本)``；No. 两位补零居中，项目名
+    cyan 左对齐，值 green 居中；表头 bold dark_orange，框线 ASCII_DOUBLE_HEAD。
+    全项目终端表格统一复用本构件，不再各自拼 Rich Table。
+    """
+    table = Table(
+        show_header=True,
+        header_style="bold dark_orange",
+        box=box.ASCII_DOUBLE_HEAD,
+        title=title,
+    )
+    for _i in range(2):
+        table.add_column("No.", justify="center", no_wrap=True)
+        table.add_column(_(item_label), style="cyan", justify="left", no_wrap=True)
+        table.add_column(_(value_label), style="green", justify="center", no_wrap=True)
+
+    row_num = math.ceil(len(entries) / 2)
+    left = entries[:row_num]
+    right = entries[row_num:] + [None] * (row_num - len(entries[row_num:]))
+    for index, (left_entry, right_entry) in enumerate(
+        itertools.zip_longest(left, right, fillvalue=None), start=1
+    ):
+        row = [
+            f"{index:02d}",
+            left_entry[0] if left_entry else "",
+            left_entry[1] if left_entry else "",
+        ]
+        if right_entry is None:
+            row.extend(["", "", ""])
+        else:
+            row.extend([f"{index + row_num:02d}", right_entry[0], right_entry[1]])
+        table.add_row(*row)
+
+    console.print(table)

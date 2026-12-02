@@ -18,7 +18,18 @@ from ..language import set_language
 from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
 from ..pdf_tools import inspect_pdf
 from ..timing import get_text_len, time_count, time_print, total_len
-from ..ui_messages import print_message
+from ..ui_messages import (
+    panel_kv as _panel_kv,
+)
+from ..ui_messages import (
+    panel_rule as _panel_rule,
+)
+from ..ui_messages import (
+    print_message,
+)
+from ..ui_messages import (
+    wrap_display as _wrap_display,
+)
 from ..ui_theme import console
 from .cli_state import WorkflowState
 
@@ -107,7 +118,7 @@ def _print_clean_report(args, result: _CleanResult, *, state: WorkflowState) -> 
         _panel_kv(_("对应文件夹"), _("%(n)s 个") % {"n": result.folder_count})
     if with_output:
         # 没有输出可删时只报数量，不要留下 `0 个（）` 这种空括号。
-        names = "、".join(sorted({path.name for path in result.build_paths}))
+        names = _("、").join(sorted({path.name for path in result.build_paths}))
         if len(names) > 40:
             names = names[:37] + "…"
         detail = _("%(n)s 个") % {"n": result.build_count}
@@ -239,73 +250,6 @@ def run(args, state: WorkflowState) -> None:
         _submission_pack(args, state)
 
 
-#: 投稿包摘要面板：标签列宽（按终端显示宽度，中文宽字符算 2）与值列起点。
-#: 行式为 ``  <标签补空格> <三点> <值>``，值列起点 = 缩进 2 + 标签宽 + 两侧空格 + 三点。
-_PANEL_LABEL_W = 14
-_PANEL_DOTS = ":"
-_PANEL_VALUE_COL = 2 + _PANEL_LABEL_W + 1 + len(_PANEL_DOTS) + 1
-
-
-def _panel_rule(char: str = "=", *, style: str = "bold green") -> None:
-    """打印满宽分隔线；宽度固定 ``total_len``，不跟随终端拉伸。"""
-    console.print(char * total_len, style=style)
-
-
-def _wrap_display(text: str, width: int) -> list[str]:
-    """按终端显示宽度折行；``\\n`` 视为强制换行，长路径优先在 ``\\``/``/`` 处断。"""
-    rows: list[str] = []
-    for segment in text.split("\n"):
-        rows.extend(_wrap_segment(segment, width))
-    return rows
-
-
-def _wrap_segment(text: str, width: int) -> list[str]:
-    """单个段落的折行实现；调用方已处理 ``\\n`` 分段。"""
-    rows: list[str] = []
-    current = ""
-    current_w = 0
-    last_sep = -1
-    for ch in text:
-        ch_w = get_text_len(ch)
-        if current and current_w + ch_w > width:
-            if last_sep >= 0:
-                rows.append(current[: last_sep + 1])
-                current = current[last_sep + 1 :]
-                current_w = get_text_len(current)
-            else:
-                rows.append(current)
-                current = ""
-                current_w = 0
-            last_sep = -1
-        current += ch
-        current_w += ch_w
-        if ch in "\\/，。；：、！？":
-            last_sep = len(current) - 1
-    rows.append(current)
-    return rows
-
-
-def _panel_kv(
-    label: str,
-    value: str,
-    *,
-    value_style: str = "",
-    label_style: str = "bold cyan",
-) -> None:
-    """一行「标签 ······ 值」；值超宽时续行缩进到值列对齐。"""
-    label_pad = " " * max(0, _PANEL_LABEL_W - get_text_len(label))
-    value_width = total_len - _PANEL_VALUE_COL
-    rows = _wrap_display(value, value_width)
-
-    line = Text("  ")
-    line.append(label + label_pad, style=label_style)
-    line.append(" " + _PANEL_DOTS + " ", style="dim")
-    line.append(rows[0], style=value_style or None)
-    console.print(line)
-    for cont in rows[1:]:
-        console.print(Text(" " * _PANEL_VALUE_COL).append(cont, style=value_style or None))
-
-
 def _relative(path: Path, root: Path) -> str:
     """面板里路径按项目根相对显示；不在项目内时退回原样。"""
     try:
@@ -380,30 +324,87 @@ def _category_header(label: str, detail: str) -> None:
 
 def _submission_pack(args, state: WorkflowState) -> None:
     """生成投稿 zip，打印摘要；正文不做自动转换，问题在面板下方逐条报出。"""
-    from ..submission import build_pack
+    from ..submission import MissingFlsError, build_pack
 
     submit_dir = state.submission_output_dir
     sanitize = not state.submission_keep_preamble
     root = Path().resolve()
     verbose = bool(getattr(args, "verbose", False))
     started = time.perf_counter()
-    result = build_pack(
-        Path(),
-        state.project_name,
-        state.outdir,
-        state.auxdir,
-        pdf_name=state.output_name,
-        submit_dir=submit_dir,
-        # 开关全部来自配置文件 [submission]；命令行不再暴露 include-bib / pack-verify。
-        sanitize=sanitize,
-        reproducible=state.submission_reproducible,
-    )
+    try:
+        result = build_pack(
+            Path(),
+            state.project_name,
+            state.outdir,
+            state.auxdir,
+            pdf_name=state.output_name,
+            submit_dir=submit_dir,
+            # 开关全部来自配置文件 [submission]；命令行不再暴露 include-bib / pack-verify。
+            sanitize=sanitize,
+            reproducible=state.submission_reproducible,
+            preset=getattr(state, "submission_preset", "default"),
+            engine=getattr(state, "compiled_program", None),
+            shell_escape=getattr(state, "shell_escape", "true"),
+            interaction=getattr(state, "interaction", None) or None,
+            extra_args=getattr(args, "extra_args", None),
+            max_extra=getattr(state, "max_extra_compilations", 8),
+        )
+    except MissingFlsError as exc:
+        # 缺 .fls 硬前置：不兜底出包，点名主文件 / 预期清单 / 建议命令，旧包保留不动。
+        print_message(_("无法生成投稿包"), "error")
+        _panel_kv(_("主文件"), _relative(exc.main_file, root))
+        _panel_kv(_("预期清单"), _relative(exc.fls_path, root))
+        _panel_kv(_("原因"), str(exc), value_style="red")
+        _panel_kv(
+            _("可执行命令"),
+            f"pytexmk -f {state.project_name}.tex",
+            value_style="dim",
+        )
+        old_pack = (root / submit_dir) / f"{state.project_name}-submission.zip"
+        if getattr(state, "submission_preset", "default") == "em":
+            old_pack = old_pack.with_name(f"{state.project_name}-em-submission.zip")
+        if old_pack.exists():
+            _panel_kv(_("旧包状态"), _("保留未改动: ") + _relative(old_pack, root))
+        else:
+            _panel_kv(_("旧包状态"), _("目录下没有可保留的成功 ZIP"), value_style="yellow")
+        console.print()
+        _panel_rule("=", style="white")
+        exit_pytexmk(EXIT_ERROR)
     elapsed = time.perf_counter() - started
+
+    validation_failed = result.em_validation is not None and not result.em_ok
+
+    if validation_failed:
+        # 验证失败：先打印本次诊断与旧包状态，再以非零退出；不对尚未发布的
+        # 最终 ZIP 调 .stat()，也不在此时宣称“投稿包已生成”。
+        validation = result.em_validation
+        print_message(_("投稿包验证未通过"), "additional")
+        if result.log_path is not None:
+            _panel_kv(_("诊断日志"), _relative(result.log_path, root), value_style="dim")
+        previous = result.zip_path
+        if previous is not None and previous.exists():
+            _panel_kv(_("保留的旧包"), _relative(previous, root))
+        else:
+            _panel_kv(_("旧包状态"), _("本次未发布新包；目录下没有可保留的成功 ZIP"), value_style="yellow")
+        if validation is not None:
+            if validation.error:
+                _panel_kv(_("错误"), validation.error, value_style="red")
+            if validation.missing_files:
+                _panel_kv(_("缺失文件"), ", ".join(validation.missing_files), value_style="red")
+            if validation.undefined_refs:
+                _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="red")
+            if validation.undefined_citations:
+                _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="red")
+        if result.warnings:
+            first = result.warnings[0]
+            extra = "" if len(result.warnings) == 1 else _(" 等 %(n)s 项") % {"n": len(result.warnings)}
+            _panel_kv(_("打包告警"), f"{first}{extra}", value_style="yellow")
+        exit_pytexmk(EXIT_ERROR)
 
     size_mb = result.zip_path.stat().st_size / 1024 / 1024
 
-    # 标题沿用“开始预处理”的 X 底纹横幅与配色（红底字 + 蓝色粗分隔线）。
-    print_message(_("投稿包已生成"), "additional")
+    # 成功/完毕横幅用 ▓ 底纹（同“完成所有编译”），绿色粗分隔线。
+    print_message(_("投稿包已生成"), "success")
 
     _panel_kv(_("包路径"), _relative(result.zip_path, root))
 
@@ -432,19 +433,41 @@ def _submission_pack(args, state: WorkflowState) -> None:
     if verbose:
         _panel_kv(_("打包耗时"), f"{elapsed:.2f} s", value_style="dim")
 
-    # 产物检查只提示不拦截：缺 .fls 仍可打包，但包内容不再可信；PDF 旧于源码则
-    # 用户核对的版式与包内源码不同版。告警都同步落诊断日志。
+    # 候选 ZIP 本机编译验证结论；两种预设都验证一次，失败时保留上次成功包。
+    validation = result.em_validation
+    if result.em_ok and validation is not None:
+        pages = validation.pdf_pages if validation.pdf_pages is not None else "?"
+        detail = _("通过 · %(engine)s · %(pages)s 页") % {
+            "engine": validation.engine or "?",
+            "pages": pages,
+        }
+        _panel_kv(_("编译验证"), detail, value_style="green")
+        if validation.rounds is not None:
+            _panel_kv(_("验证轮数"), _("%(n)s 轮") % {"n": validation.rounds}, value_style="dim")
+        if verbose:
+            version_detail = f"{validation.engine_version or '?'}（{validation.distribution or '?'}）"
+            _panel_kv(_("引擎版本"), version_detail, value_style="dim")
+    elif validation is not None:
+        _panel_kv(
+            _("编译验证"),
+            _("未通过：已保留上次成功 ZIP，问题详见诊断日志"),
+            value_style="red",
+        )
+    if getattr(result, "notes_path", None) is not None:
+        _panel_kv(
+            _("上传指南"),
+            _relative(result.notes_path, root),
+            value_style="dim",
+        )
+    if result.warnings:
+        first = result.warnings[0]
+        extra = "" if len(result.warnings) == 1 else _(" 等 %(n)s 项") % {"n": len(result.warnings)}
+        _panel_kv(_("打包告警"), f"{first}{extra}", value_style="yellow")
+
+    # 产物检查只提示不拦截：PDF 旧于源码时，用户核对的版式与包内源码不同版。
+    # 告警都同步落诊断日志。
     console.print()
     dirty = False
-    if not result.used_fls:
-        where = "Auxiliary" if result.fls_path is None else result.fls_path.as_posix()
-        _panel_kv(
-            _("依赖清单"),
-            _("缺少 %(p)s\n按后缀兜底收集（可能混入未引用文件），建议先编译一次")
-            % {"p": where},
-            value_style="yellow",
-        )
-        dirty = True
     if result.stale_sources:
         first = result.stale_sources[0]
         _panel_kv(
@@ -476,10 +499,10 @@ def _submission_pack(args, state: WorkflowState) -> None:
 
     if sanitize and result.compat.incompatible_packages:
         names = list(result.compat.incompatible_packages)
-        shown = "、".join(names[:3]) + ("等" if len(names) > 3 else "")
+        shown = _("、").join(names[:3]) + (_("等") if len(names) > 3 else "")
         _panel_kv(
             _("宏包"),
-            f"{shown}（已在提交副本中注释，无需手改）",
+            _("%(shown)s（已在提交副本中注释，无需手改）") % {"shown": shown},
             value_style="yellow",
         )
 
@@ -513,6 +536,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
             console.print(
                 Text("    " + _("其余 %(n)s 项见诊断日志") % {"n": len(issues) - limit}, style="dim")
             )
+    console.print()
     _panel_rule("=", style="white")
 
 
@@ -1106,14 +1130,20 @@ def _repair_truncated_aux_files(state: WorkflowState) -> None:
 def _can_skip_compile(args, state: WorkflowState) -> bool:
     """判断本次是否可以整次跳过编译（源文件与产物都和上次一致）。
 
-    四个必要条件缺一不可：
+    必要条件缺一不可：
       1. 上次编译判定为收敛（存在无法消除的残留警告时也照样算收敛，
          因为再编译也改变不了它们）；
       2. 所有 ``.tex`` 源文件的 ``(size, mtime_ns)`` 与上次快照一致；
-      3. 构建产物摘要与上次基线一致；
-      4. PDF **与 .synctex.gz 都在** outdir 里 —— 只查 PDF 会漏掉“编辑器清理脚本
-         删了 synctex.gz”的情形，那样跳过后永远不会自愈，跳转一直是死的。
+      3. 构建参数指纹（换引擎/换目录/开关 shell-escape/轮次预算）与上次一致；
+      4. 构建产物摘要与上次基线一致；
+      5. PDF **与 .synctex.gz 都在** outdir 里 —— 只查 PDF 会漏掉“编辑器清理脚本
+         删了 synctex.gz”的情形，那样跳过后永远不会自愈，跳转一直是死的；
+      6. 日志摘要仍与磁盘上的 ``.log`` 一致（否则终端会漏报真实警告）；
+      7. PDF/SyncTeX 仍是上次一起产出的那一对。
     用户显式指定 ``-f/--force-rebuild`` 或 ``-d/--draft`` 时永不跳过。
+
+    判定按“代价从低到高”排序：源文件没动是最常见的失效原因，先查它就能在
+    一次目录遍历后返回，不必再算 6 个产物摘要、PDF 摘要与 pypdf 解析。
     """
     if getattr(args, "force_rebuild", False) or getattr(args, "draft", False):
         return False
@@ -1122,35 +1152,39 @@ def _can_skip_compile(args, state: WorkflowState) -> bool:
         tracker = BuildState(state.auxdir, state.output_name)
         if not tracker.was_converged():
             return False
+        if not tracker.sources_unchanged(_iter_source_files_for_state(state)):
+            return False
+        # 换引擎/换目录/开关 shell-escape/改轮次预算后，"源文件没动"不再成立：
+        # 两个不可比的 PDF 会被当成同一个。
+        previous_key = tracker.build_key()
+        if not previous_key or previous_key != _current_build_key(state):
+            return False
         if not tracker.baseline_matches_current():
             return False
-        if not _outputs_present(state):
+        if not _outputs_present(state, tracker):
             return False
         # 复用产物必须同时能复用**诊断**：日志被删除/清空/替换后，PyTeXLogs
         # 只会返回全零摘要，终端会漏报真实的警告 / 错误。
         if not _diagnostics_reusable(tracker):
             return False
         # PDF 与 SyncTeX 必须仍是上次一起产出的那一对；外部替换任意一份都重编。
-        if not _outputs_match_record(tracker, state):
-            return False
-        if not tracker.sources_unchanged(_iter_source_files_for_state(state)):
-            return False
-        # C2：构建参数变了（换引擎/换目录/开关 shell-escape/轮次预算）必须重编，
-        # 否则"源文件没动"会把两个不可比的 PDF 当成同一个。
-        previous_key = tracker.build_key()
-        return bool(previous_key) and previous_key == _current_build_key(state)
+        return _outputs_match_record(tracker, state)
     except Exception:  # 状态文件不可用就老老实实编译
         return False
 
 
 def _outputs_match_record(tracker: BuildState, state: WorkflowState) -> bool:
-    """outdir 的 PDF/SyncTeX 是否与上次记录的摘要一致。"""
+    """outdir 的 PDF/SyncTeX 是否与上次记录的摘要一致。
+
+    摘要只有在“文件确实变了”时才重算：``(size, mtime_ns)`` 与记录一致即可
+    证明没被替换过，此时再读一遍 1 MB 的 PDF 只为验证一个已知结论，纯属浪费。
+    """
     record = tracker.output_record()
-    if not record:
+    if not record or not record.get("pdf"):
         return False
     outdir = Path(state.outdir)
     pdf = outdir / f"{state.output_name}.pdf"
-    if record.get("pdf") != _digest_file(pdf):
+    if not tracker.output_stat_matches("pdf", pdf) and record.get("pdf") != _digest_file(pdf):
         return False
     if not getattr(state, "synctex", True):
         return record.get("synctex") is None and _find_synctex_sidecar(outdir, state.output_name) is None
@@ -1158,7 +1192,11 @@ def _outputs_match_record(tracker: BuildState, state: WorkflowState) -> bool:
         outdir / f"{state.output_name}{suffix}" for suffix in layout.SYNCTEX_SUFFIXES
         if (outdir / f"{state.output_name}{suffix}").is_file()
     ]
-    return len(synced) == 1 and record.get("synctex") == _digest_file(synced[0])
+    if len(synced) != 1:
+        return False
+    if tracker.output_stat_matches("synctex", synced[0]):
+        return True
+    return record.get("synctex") == _digest_file(synced[0])
 
 
 def _diagnostics_reusable(tracker: BuildState) -> bool:
@@ -1172,16 +1210,21 @@ def _diagnostics_reusable(tracker: BuildState) -> bool:
     return record.get("digest") == _digest_file(log_path)
 
 
-def _outputs_present(state: WorkflowState) -> bool:
+def _outputs_present(state: WorkflowState, tracker: BuildState | None = None) -> bool:
     """outdir 里是否同时有**可交付**的 PDF 与 SyncTeX（缺任一都必须重编）。
 
     PDF 不能只查存在：被覆盖成文本、解析失败或零页的旧文件同样会让缓存跳过，
     用户拿到的就是一份坏产物。
+
+    传入 ``tracker`` 时先比身份：上次成功构建已把 ``(size, mtime_ns)`` 与摘要
+    一起落盘，身份一致就说明是本轮验过的那份 PDF，无需再让 pypdf 解析一遍
+    （0.86 MB 论文 ≈ 117 ms，Linux 上还有 ~118 ms 的 ``import pypdf``）。
     """
     outdir = Path(state.outdir)
     pdf = outdir / f"{state.output_name}.pdf"
-    if not inspect_pdf(pdf).ok:
-        return False
+    if tracker is None or not tracker.output_stat_matches("pdf", pdf):
+        if not inspect_pdf(pdf).ok:
+            return False
     if not getattr(state, "synctex", True):
         return True
     return _find_synctex_sidecar(outdir, state.output_name) is not None

@@ -21,11 +21,13 @@ def run_workflow(
     before_build: Callable[[WorkflowState], None] | None = None,
 ) -> None:
     """PyTeXMK 主流程：早退出子命令 → 上下文解析 → 编译分派 → 收尾。"""
-    console.print(
-        _("PyTeXMK 版本: %(version)s")
-        % {"version": f"[i bold green]{__version__}[/i bold green]"}
-    )
-    console.print(_("[bold green]PyTeXMK 开始运行...[/bold green]"))
+    # 批量子项目是子流程：版本两行只在批次开头打一次，子流程不再重复。
+    if not getattr(args, "_batch_child", False):
+        console.print(
+            _("PyTeXMK 版本: %(version)s")
+            % {"version": f"[i bold green]{__version__}[/i bold green]"}
+        )
+        console.print(_("[bold green]PyTeXMK 开始运行...[/bold green]"))
 
     logger = setup_logger(bool(args.verbose))
     cp = ConfigParser()
@@ -102,10 +104,11 @@ def _run_all_subprojects(args, cp, logger) -> None:
     """``-ap/--all-subprojects``：逐个编译子项目，任一失败不中断其余项目。"""
     import contextlib
     import copy
-
-    from rich.table import Table
+    import time
 
     from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
+    from ..timing import pair_stats_table
+    from ..ui_messages import panel_kv, print_message
 
     config = cp.load_config(Path())
     subprojects = config.get("subprojects") or {}
@@ -114,45 +117,80 @@ def _run_all_subprojects(args, cp, logger) -> None:
         exit_pytexmk(EXIT_ERROR)
 
     original_cwd = Path.cwd()
-    results: list[tuple[str, int, str]] = []
+    records: list[dict] = []
+    first_failure_code: int | None = None
 
-    # 按 `.pytexmkrc` 里 [subprojects] 的书写顺序执行（README 承诺的顺序）；
-    # 0.5 用 sorted() 按字母序，与文档口径不一致，且用户无法通过排序控制先编哪个。
+    print_message(_("开始批量编译子项目"), "additional")
+
+    # 按 `.pytexmkrc` 里 [subprojects] 的书写顺序执行（README 承诺的顺序）。
     for name in subprojects:
         sub_args = copy.copy(args)
         sub_args.subproject = name
         sub_args.all_subprojects = False
+        sub_args._batch_child = True
         # 子项目绝不能继承 -ap 的 watch：否则第一个子项目进入 watch_loop
         # 后不再返回，批量编译永远走不到第二个。
         sub_args.watch = False
         sub_args.document = None
-        # 每个子项目调用前都回到原始 cwd；with 块保证异常/SystemExit 时也能还原，
-        # 不会把下一个子项目留在上一个项目的 Build 目录里。
         with contextlib.chdir(original_cwd):
-            console.print(f"[bold cyan]▶ 子项目: {name}[/bold cyan]")
+            console.print(f"[bold cyan]{_('▶ 子项目: %(name)s') % {'name': name}}[/bold cyan]")
+            started = time.perf_counter()
+            ok = True
+            error = ""
             try:
                 run_workflow(sub_args)
-                results.append((name, 0, _("成功")))
             except SystemExit as exc:
                 code = int(exc.code or 0)
-                results.append((name, code, _("失败（退出码 %(c)s）") % {"c": code}))
-            except Exception as exc:
+                ok = code == 0
+                if not ok and first_failure_code is None:
+                    first_failure_code = code
+            except Exception as exc:  # 子流程异常也继续编其余项目
                 logger.exception("子项目 %s 编译异常", name)
-                results.append((name, EXIT_COMPILE_FAILED, str(exc)))
+                ok = False
+                error = str(exc)
+                if first_failure_code is None:
+                    first_failure_code = EXIT_COMPILE_FAILED
+            elapsed = time.perf_counter() - started
 
-    table = Table(title=_("批量编译汇总"))
-    table.add_column(_("子项目"), style="cyan")
-    table.add_column(_("结果"))
-    table.add_column(_("退出码"))
-    for name, code, status in results:
-        style = "green" if code == 0 else "red"
-        table.add_row(name, f"[{style}]{status}[/{style}]", str(code))
-    console.print(table)
+            log_path = original_cwd / "Auxiliary" / f"{name}.log"
+            log_rel = log_path.relative_to(original_cwd).as_posix() if log_path.exists() else None
+            records.append({
+                "name": name,
+                "ok": ok,
+                "elapsed": elapsed,
+                "log_rel": log_rel,
+                "error": error,
+            })
 
-    failed = [name for name, code, _ in results if code != 0]
+    # 汇总时长表：只列子项目级用时，不进退出码；无“跳过”条目。
+    entries = [(r["name"], f"{r['elapsed']:.4f} s") for r in records]
+    pair_stats_table(
+        _("批量编译汇总"),
+        entries,
+        item_label=_("子项目"),
+        value_label=_("运行时长"),
+    )
+
+    succeeded = [r for r in records if r["ok"]]
+    failed = [r for r in records if not r["ok"]]
+    total = sum(r["elapsed"] for r in records)
+    panel_kv(_("成功"), f"{len(succeeded)} 个")
+    panel_kv(_("失败"), f"{len(failed)} 个", value_style="red" if failed else "green")
+    panel_kv(_("总用时"), f"{total:.4f} s", value_style="dim")
+
+    for r in failed:
+        panel_kv(r["name"], _("编译失败"), value_style="red")
+        if r["log_rel"] is not None:
+            panel_kv(_("诊断日志"), r["log_rel"], value_style="dim")
+        if r["error"]:
+            panel_kv(_("错误"), r["error"], value_style="red")
+
+    console.print()
+    from ..ui_messages import panel_rule
+    panel_rule("=", style="white")
+
     if failed:
-        console.print("[bold red]" + _("失败子项目: ") + ", ".join(failed) + "[/bold red]")
-        # 退出码与首个失败子项目一致（旧实现固定 5，把配置错误 4 也报成编译失败）
-        first_failure = next(code for _name, code, _status in results if code != 0)
-        exit_pytexmk(first_failure)
+        print_message(_("批量编译存在失败子项目"), "error")
+        exit_pytexmk(first_failure_code or EXIT_COMPILE_FAILED)
+    print_message(_("批量编译完成"), "success")
     exit_pytexmk()
