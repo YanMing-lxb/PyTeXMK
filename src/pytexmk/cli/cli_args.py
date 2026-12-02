@@ -36,6 +36,10 @@ from ..version import __version__, script_name
 
 _ = set_language("cli_args")
 
+# `-sp` 家族：当前仅开放 em 预设；后续新增投稿参数在此扩展。
+_SUBMISSION_FLAGS = {"-sp", "--submission-pack"}
+_SUBMISSION_PRESETS = frozenset({"em"})
+
 
 class CustomArgumentParser(argparse.ArgumentParser):
     """自定义 ArgumentParser：帮助页退出时打印魔法注释说明表。"""
@@ -187,7 +191,11 @@ def build_parser():
         "-sp",
         "--submission-pack",
         action="store_true",
-        help=_("生成期刊投稿包 zip（按 .fls 收集依赖，附全部 .bib，不含 .bbl）；单独使用时只打包不编译"),
+        help=_(
+            "生成 LaTeX 投稿 ZIP（按 .fls 收集依赖）；可跟预设 em 启用 "
+            "Editorial Manager 平铺包。单独使用复用已有构建结果打包，不重编译原项目；"
+            "-sp em 会编译平铺投稿副本并在本机验证；先重编译项目再打包用 -f -sp"
+        ),
     )
     g_run.add_argument(
         "-w",
@@ -251,13 +259,13 @@ def build_parser():
         "-s",
         "--subproject",
         metavar="NAME",
-        help=_("编译根配置 \\[subprojects] 中指定的子项目"),
+        help=_("编译根配置 \\[subprojects] 中指定的子项目（标签可用 -ls 查看）"),
     )
     g_sub.add_argument(
         "-ls",
         "--list-subprojects",
         action="store_true",
-        help=_("列出并写回根配置的 \\[subprojects] 清单"),
+        help=_("扫描子项目并列出标签清单，写回根配置的 \\[subprojects] 段"),
     )
     g_conf.add_argument(
         "-i", "--init", action="store_true", help=_("生成项目配置 .pytexmkrc（覆盖已有文件）")
@@ -268,7 +276,7 @@ def build_parser():
         action="store_true",
         help=_("生成用户配置 ~/.pytexmkrc（覆盖已有文件）"),
     )
-    g_doc.add_argument("document", nargs="?", help=_("待编译主文件名"))
+    g_doc.add_argument("document", nargs="?", help=_("待编译主文件名或子项目标签"))
 
     return parser
 
@@ -328,12 +336,46 @@ def _reject_multiple_clean(args, parser) -> None:
         )
 
 
+def _extract_submission_preset(argv, parser) -> str | None:
+    """提取紧跟 -sp/--submission-pack 的投稿预设值（当前仅 em）。
+
+    预设值不是独立开关：单独写成 ``em``（未跟在 -sp 后）必须报参数错误；
+    跟随了未知取值也直接报错，避免被当成主文件名静默吞掉。
+    """
+    preset = None
+    i = 0
+    while i < len(argv):
+        if argv[i] in _SUBMISSION_FLAGS:
+            if i + 1 < len(argv):
+                nxt = argv[i + 1]
+                if nxt in _SUBMISSION_PRESETS:
+                    preset = nxt
+                    del argv[i + 1]
+                elif not nxt.startswith("-"):
+                    parser.error(
+                        _("投稿预设取值未知: %(value)s（当前仅支持 em）") % {"value": nxt}
+                    )
+        i += 1
+    return preset
+
+
+def _reject_standalone_preset(args, parser) -> None:
+    """投稿预设必须跟在 -sp 之后；单独出现的 ``em`` 报参数错误。"""
+    if getattr(args, "submission_preset", None) and not args.submission_pack:
+        parser.error(_("投稿预设 em 必须跟在 -sp/--submission-pack 之后，不能单独使用"))
+    if args.document == "em" and not args.submission_pack:
+        parser.error(_("em 是 -sp 的投稿预设参数，不能单独使用"))
+
+
 def parse_args(argv=None):
     """解析命令行参数，返回 argparse.Namespace。"""
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
     _reject_clustered_short_flags(argv, parser)
+    submission_preset = _extract_submission_preset(argv, parser)
     args = parser.parse_args(argv)
+    args.submission_preset = submission_preset
     _reject_multiple_engines(args, parser)
     _reject_multiple_clean(args, parser)
+    _reject_standalone_preset(args, parser)
     return args

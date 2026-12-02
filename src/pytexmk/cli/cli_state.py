@@ -66,6 +66,7 @@ class WorkflowState:
     submission_reproducible: bool = True       # 打包时固定时间戳/排序，可复现
     submission_output_dir: str = "./Submission/"  # 投稿包输出目录
     submission_keep_preamble: bool = False     # 保留原导言区（不注释 fontspec 等）
+    submission_preset: str = "default"         # default | em（Editorial Manager 平铺包）
 
     # ── 编译前检查（[preflight] 段）──
     preflight_enabled: bool = True

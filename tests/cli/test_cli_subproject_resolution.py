@@ -7,7 +7,11 @@
 
 import pytest
 
-from pytexmk.context import ContextResolver, ProjectNotFoundError
+from pytexmk.context import (
+    ContextResolver,
+    ProjectNotFoundError,
+    SubprojectNoMainError,
+)
 
 
 class _Loader:
@@ -19,8 +23,9 @@ class _Loader:
 
 
 class _Args:
-    def __init__(self, subproject=None):
+    def __init__(self, subproject=None, document=None):
         self.subproject = subproject
+        self.document = document
 
 
 def _make_subproject(root, rel, body="\\documentclass{article}\n\\begin{document}x\\end{document}\n"):
@@ -41,7 +46,7 @@ def test_resolve_by_leaf_dir_name(tmp_path):
 
     ctx = resolver.resolve(_Args(subproject="en02"), cwd=root)
     assert ctx.work_root == (root / "Section" / "en02").resolve()
-    assert ctx.subproject == "Section/en02"
+    assert ctx.subproject == "en02"
 
 
 def test_resolve_is_case_insensitive(tmp_path):
@@ -130,14 +135,15 @@ def test_resolve_tex_entry_sets_work_file(tmp_path):
     assert ctx.work_file == (root / "docs" / "main.tex").resolve()
 
 
-def test_resolve_dir_entry_has_no_work_file(tmp_path):
+def test_resolve_dir_entry_records_discovered_main(tmp_path):
+    """目录条目进入后，扫描记录的主文件 stem 直接接管，不再二次回扫被 default_file 带偏。"""
     root = tmp_path / "root"
     root.mkdir()
     _make_subproject(root, "Review")
     resolver = ContextResolver(_Loader({"subprojects": {"Review": "Review"}}))
 
     ctx = resolver.resolve(_Args(subproject="Review"), cwd=root)
-    assert ctx.work_file is None
+    assert ctx.work_file == (root / "Review" / "main.tex").resolve()
 
 
 # ------------------------------------------------------------ 无 -s 的常规路径
@@ -150,3 +156,58 @@ def test_resolve_without_subproject_uses_root(tmp_path):
     assert ctx.work_root == root.resolve()
     assert ctx.subproject is None
     assert ctx.work_file is None
+
+
+def test_resolve_dir_without_main_raises_no_main(tmp_path):
+    """目录存在但识别不到主 .tex：抛分级异常，由 CLI 以 EXIT_ERROR 退出并引导。"""
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "Empty").mkdir()
+    resolver = ContextResolver(_Loader({"subprojects": {"Empty": "Empty"}}))
+
+    with pytest.raises(SubprojectNoMainError):
+        resolver.resolve(_Args(subproject="Empty"), cwd=root)
+
+
+def test_resolve_document_positional_matches_label(tmp_path):
+    """不带 -s 时，位置参数先按子项目标签/路径命中，再走嵌套 .tex 路径。"""
+    root = tmp_path / "root"
+    root.mkdir()
+    _make_subproject(root, "Review")
+    resolver = ContextResolver(_Loader({}))
+
+    ctx = resolver.resolve(_Args(document="Review"), cwd=root)
+    assert ctx.work_root == (root / "Review").resolve()
+    assert ctx.work_file == (root / "Review" / "main.tex").resolve()
+    assert ctx.subproject is None
+
+
+def test_resolve_grouped_rc_entry_records_main(tmp_path):
+    """分组写法 `[subprojects.Review] path/main = ...` 读入主文件 stem。"""
+    root = tmp_path / "root"
+    root.mkdir()
+    _make_subproject(root, "Review")
+    resolver = ContextResolver(
+        _Loader(
+            {"subprojects": {"Review": {"path": "Review", "main": "main"}}}
+        )
+    )
+
+    ctx = resolver.resolve(_Args(subproject="Review"), cwd=root)
+    assert ctx.work_file == (root / "Review" / "main.tex").resolve()
+    assert ctx.mains["Review"] == "main"
+
+
+def test_resolve_carries_ambiguous_candidates(tmp_path):
+    """歧义目录的全部主文件候选随上下文带出，供 CLI 告警列出。"""
+    root = tmp_path / "root"
+    root.mkdir()
+    _make_subproject(root, "Review")
+    (root / "Review" / "other.tex").write_text(
+        "\\documentclass{article}\n", encoding="utf-8"
+    )
+    resolver = ContextResolver(_Loader({}))
+
+    ctx = resolver.resolve(_Args(subproject="Review"), cwd=root)
+    assert ctx.subproject == "Review"
+    assert ctx.ambiguous_mains["Review"] == ["main", "other"]

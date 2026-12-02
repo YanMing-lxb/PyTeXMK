@@ -38,6 +38,14 @@ class AmbiguousProjectError(ProjectNotFoundError):
         )
 
 
+class SubprojectNoMainError(Exception):
+    """子项目目录存在，但目录内识别不到可编译的主 .tex。"""
+
+    def __init__(self, target: Path):
+        self.target = target
+        super().__init__(_("目录下未识别到主 .tex: ") + str(target))
+
+
 @dataclass
 class ProjectContext:
     """一次 PyTeXMK 运行所需的统一上下文。
@@ -51,6 +59,8 @@ class ProjectContext:
         config     : 纯读取合并后的原始配置 dict（优先级 默认<-用户rc<-项目rc）。
         subprojects: 子项目别名 -> 绝对 Path 映射（来自根 [subprojects]）。
         subproject : 本次 `-s` 选中的别名，None 表示根项目编译。
+        mains      : 别名 -> 配置/扫描记录的主文件 stem（缺失时运行期回扫目录）。
+        ambiguous_mains: 别名 -> 歧义目录的全部主文件候选 stem 清单。
     """
 
     root: Path
@@ -59,6 +69,8 @@ class ProjectContext:
     subprojects: dict[str, Path] = field(default_factory=dict)
     subproject: str | None = None
     work_file: Path | None = None
+    mains: dict[str, str] = field(default_factory=dict)
+    ambiguous_mains: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _extract_path(value) -> str:
@@ -73,15 +85,28 @@ def _extract_path(value) -> str:
     return ""
 
 
+def _extract_main(value) -> str | None:
+    """解析分组写法里可选的 `main` 字段（主文件 stem，不带 .tex）。"""
+    if isinstance(value, dict):
+        v = value.get("main")
+        if isinstance(v, str) and v:
+            return v
+    return None
+
+
 class ContextResolver:
     """根据命令行参数与根配置解析出本次运行的 ProjectContext。"""
 
     def __init__(self, config_loader):
         self.loader = config_loader
+        self.subproject_mains: dict[str, str] = {}
+        self.discovered_mains: dict[str, str] = {}
+        self.discovered_ambiguous: dict[str, list[str]] = {}
 
     def build_subprojects(self, config, root: Path) -> dict[str, Path]:
         """从根配置 [subprojects] 构造 别名->绝对路径 映射；Windows 去重大写不敏感。"""
         subprojects: dict[str, Path] = {}
+        self.subproject_mains: dict[str, str] = {}
         raw = config.get("subprojects") or {}
         if not isinstance(raw, dict):
             return subprojects
@@ -97,6 +122,9 @@ class ContextResolver:
             except ValueError:
                 continue
             subprojects[str(name)] = candidate
+            main = _extract_main(value)
+            if main:
+                self.subproject_mains[str(name)] = main
         return subprojects
 
     def discover_subprojects(self, config, root: Path) -> dict[str, Path]:
@@ -113,13 +141,19 @@ class ContextResolver:
             entries = discover_subprojects(root_resolved, config)
         except OSError:
             return discovered
-        for name, rel in entries:
-            candidate = (root_resolved / rel).resolve()
+        for entry in entries:
+            candidate = (root_resolved / entry.rel).resolve()
             try:
                 candidate.relative_to(root_resolved)
             except ValueError:
                 continue
-            discovered.setdefault(str(name), candidate)
+            discovered.setdefault(str(entry.label), candidate)
+            if entry.main:
+                self.discovered_mains.setdefault(str(entry.label), entry.main)
+            if entry.ambiguous and entry.candidates:
+                self.discovered_ambiguous.setdefault(
+                    str(entry.label), list(entry.candidates)
+                )
         return discovered
 
     @staticmethod
@@ -148,8 +182,50 @@ class ContextResolver:
             raise AmbiguousProjectError(name, matches)
         return matches[0], candidates[matches[0]]
 
+    def _collect_candidates(self, config, root: Path) -> dict[str, Path]:
+        """合并配置条目与兜底扫描条目，供标签/路径/叶子名匹配。"""
+        candidates = dict(self.build_subprojects(config, root))
+        discovered = self.discover_subprojects(config, root)
+        for alias, path in discovered.items():
+            candidates.setdefault(alias, path)
+        return candidates
+
+    def _apply_target(self, alias: str, target: Path) -> tuple[Path, Path | None]:
+        """把命中的子项目目标落到 ``(work_root, work_file)``。
+
+        文件条目：工作目录取父目录并记下主文件；目录条目：进入目录，优先采用
+        配置/扫描记录的主文件 stem，记录缺失时留给进入目录后的二次扫描。目录
+        存在但识别不到主 .tex 时抛 SubprojectNoMainError。
+        """
+        if target.is_file():
+            return target.parent, target
+        if target.is_dir():
+            main_stem = self.subproject_mains.get(alias) or self.discovered_mains.get(alias)
+            work_file = None
+            if main_stem:
+                candidate = target / f"{main_stem}.tex"
+                if candidate.is_file():
+                    work_file = candidate
+            if work_file is None and not self._dir_has_main(target):
+                raise SubprojectNoMainError(target)
+            return target, work_file
+        raise ProjectNotFoundError(alias)
+
+    @staticmethod
+    def _dir_has_main(dir_path: Path) -> bool:
+        """目录内是否存在通过主文件规则判定的 .tex（不递归）。"""
+        from pytexmk.subproject_scanner import has_magic
+
+        try:
+            return any(
+                item.is_file() and item.name.lower().endswith(".tex") and has_magic(item)
+                for item in dir_path.iterdir()
+            )
+        except OSError:
+            return False
+
     def resolve(self, args, cwd: Path | None = None) -> ProjectContext:
-        """解析运行上下文，未命中 `-s` 别名时抛出 ProjectNotFoundError。"""
+        """解析运行上下文；未命中 `-s` 别名时抛出 ProjectNotFoundError。"""
         root = (Path.cwd() if cwd is None else cwd).resolve()
         config = self.loader.load_config(root)
         subprojects = self.build_subprojects(config, root)
@@ -160,32 +236,15 @@ class ContextResolver:
 
         requested = getattr(args, "subproject", None)
         document = getattr(args, "document", None)
+
         if requested:
-            candidates = dict(subprojects)
+            candidates = self._collect_candidates(config, root)
             matched = self._match(requested, candidates)
             if matched is None:
-                # 根配置里没有（或没有这一项）时退回目录扫描，
-                # 让 `-s` 不依赖用户先手动运行 `-ls`
-                discovered = self.discover_subprojects(config, root)
-                for alias, path in discovered.items():
-                    candidates.setdefault(alias, path)
-                matched = self._match(requested, candidates)
-
-            if matched is None:
                 raise ProjectNotFoundError(requested, list(candidates.keys()))
-
             alias, target = matched
             subproject = alias
-            if target.is_file():
-                # 条目直接指向 .tex：工作目录取它的父目录，并记下该主文件
-                work_file = target
-                work_root = target.parent
-            elif target.is_dir():
-                work_root = target
-            else:
-                # 文件型别名指向不存在的文件：必须报“项目未找到”，不能落到
-                # 一个不存在的目录里继续扫描（那样会选错主文件或报无关错误）。
-                raise ProjectNotFoundError(requested, list(candidates.keys()))
+            work_root, work_file = self._apply_target(alias, target)
 
             # `-s Review ./Review/main.tex` 这类重复指定：只有该文件确实落在
             # -s 已选定的目录内才接管，否则视为与 -s 冲突，交给后续流程报错
@@ -194,13 +253,22 @@ class ContextResolver:
                 if nested is not None and nested[1] == work_root:
                     work_file = nested[0]
         else:
-            # 命令行直接给出带子目录的主文件（如 `pytexmk -l ./Review/main.tex`）：
-            # 与 `-s` 指向文件同一套语义——进入该文件所在目录编译，
-            # 让 project_name 保持为短名（无目录成分）。
-            nested = self._resolve_nested_document(document, root)
-            if nested is not None:
-                work_file, work_root = nested
+            # document 先按子项目标签/路径命中（与 -s 同一套匹配），再走嵌套 .tex 路径
+            matched = None
+            if document:
+                candidates = self._collect_candidates(config, root)
+                matched = self._match(document, candidates)
+            if matched is not None:
+                alias, target = matched
+                work_root, work_file = self._apply_target(alias, target)
+            else:
+                nested = self._resolve_nested_document(document, root)
+                if nested is not None:
+                    work_file, work_root = nested
 
+        mains = dict(self.subproject_mains)
+        mains.update(self.discovered_mains)
+        ambiguous_mains = dict(self.discovered_ambiguous)
         return ProjectContext(
             root=root,
             work_root=work_root,
@@ -208,6 +276,8 @@ class ContextResolver:
             subprojects=subprojects,
             subproject=subproject,
             work_file=work_file,
+            mains=mains,
+            ambiguous_mains=ambiguous_mains,
         )
 
     @staticmethod

@@ -9,9 +9,12 @@
 from pathlib import Path
 from typing import Any
 
+from rich.text import Text
+
 from ..compile import effective_interaction
 from ..config import DEFAULT_CONFIG
 from ..language import set_language
+from ..ui_messages import panel_kv, panel_rule, print_message
 from ..ui_theme import console
 
 _ = set_language("cli_workflow")
@@ -25,7 +28,9 @@ def _walk(
         for key, value in current.items():
             if key not in default:
                 if strict:
-                    errors.append(f"{path}.{key}: 未知配置项")
+                    errors.append(
+                        _("%(path)s.%(key)s: 未知配置项") % {"path": path, "key": key}
+                    )
                 continue
             _walk(
                 default[key],
@@ -36,9 +41,15 @@ def _walk(
             )
         return
     if isinstance(default, bool) and not isinstance(current, bool):
-        errors.append(f"{path}: 期望布尔值，实际 {type(current).__name__}")
+        errors.append(
+            _("%(path)s: 期望布尔值，实际 %(type)s")
+            % {"path": path, "type": type(current).__name__}
+        )
     elif isinstance(default, dict) and not isinstance(current, dict):
-        errors.append(f"{path}: 期望配置段（表），实际 {type(current).__name__}")
+        errors.append(
+            _("%(path)s: 期望配置段（表），实际 %(type)s")
+            % {"path": path, "type": type(current).__name__}
+        )
     elif (
         not isinstance(default, bool)
         and isinstance(default, (int, float))
@@ -46,11 +57,20 @@ def _walk(
     ):
         # bool 是 int 的子类：默认值是数字时，`max_extra_compilations = true`
         # 这种"布尔冒充数字"必须报错，否则 int(True)=1 会静默改小轮次上限。
-        errors.append(f"{path}: 期望数字，实际 {type(current).__name__}")
+        errors.append(
+            _("%(path)s: 期望数字，实际 %(type)s")
+            % {"path": path, "type": type(current).__name__}
+        )
     elif isinstance(default, str) and not isinstance(current, str):
-        errors.append(f"{path}: 期望字符串，实际 {type(current).__name__}")
+        errors.append(
+            _("%(path)s: 期望字符串，实际 %(type)s")
+            % {"path": path, "type": type(current).__name__}
+        )
     elif isinstance(default, list) and not isinstance(current, list):
-        errors.append(f"{path}: 期望列表，实际 {type(current).__name__}")
+        errors.append(
+            _("%(path)s: 期望列表，实际 %(type)s")
+            % {"path": path, "type": type(current).__name__}
+        )
 
 
 def show_config(cp, project_root: Path = Path()) -> dict:
@@ -58,8 +78,8 @@ def show_config(cp, project_root: Path = Path()) -> dict:
     config = cp.load_config(project_root)
     console.print("[bold]" + _("配置来源") + "[/bold]")
     if cp.user_config_path:
-        console.print(f"  用户: {cp.user_config_path}")
-    console.print(f"  项目: {(project_root / '.pytexmkrc').resolve()}")
+        console.print("  " + _("用户: ") + str(cp.user_config_path))
+    console.print("  " + _("项目: ") + str((project_root / ".pytexmkrc").resolve()))
     console.print("[bold]" + _("合并后的配置") + "[/bold]")
     import json
 
@@ -82,10 +102,13 @@ def _semantic(config: dict, errors: list[str]) -> None:
         ):
             value = str(build.get(key, "")).lower()
             if value not in allowed:
-                errors.append(f"build.{key}: 不支持取值 {build.get(key)!r}，可选 {sorted(allowed)}")
+                errors.append(
+                    _("build.%(key)s: 不支持取值 %(value)r，可选 %(allowed)s")
+                    % {"key": key, "value": build.get(key), "allowed": sorted(allowed)}
+                )
         extra = build.get("extra_args", [])
         if isinstance(extra, list) and any(not isinstance(item, str) for item in extra):
-            errors.append("build.extra_args: 列表元素必须全部是字符串")
+            errors.append(_("build.extra_args: 列表元素必须全部是字符串"))
     # 段类型错误已由 _walk 报告；这里不再拿空字典补跑语义检查，避免同一个
     # 问题衍生出三条“不支持取值 None”的噪声。
     index_cfg = config.get("index")
@@ -93,21 +116,27 @@ def _semantic(config: dict, errors: list[str]) -> None:
         tool = str(index_cfg.get("glossaries_tool", "makeindex")).lower()
         if tool not in {"makeindex", "makeglossaries"}:
             errors.append(
-                f"index.glossaries_tool: 不支持取值 {index_cfg.get('glossaries_tool')!r}，"
-                "可选 ['makeindex', 'makeglossaries']"
+                _(
+                    "index.glossaries_tool: 不支持取值 %(value)r，"
+                    "可选 ['makeindex', 'makeglossaries']"
+                )
+                % {"value": index_cfg.get("glossaries_tool")}
             )
     # [subprojects] 是动态清单，但每个值的类型仍是契约：字符串路径，或带
     # path/root/dir 的表；写成数字/布尔会在 -s 解析时静默失效，必须在这里拒绝。
     subprojects = config.get("subprojects")
     if subprojects is not None and not isinstance(subprojects, dict):
         errors.append(
-            f"subprojects: 期望配置段（表），实际 {type(subprojects).__name__}"
+            _("subprojects: 期望配置段（表），实际 %(type)s")
+            % {"type": type(subprojects).__name__}
         )
     elif isinstance(subprojects, dict):
         for name, value in subprojects.items():
             if isinstance(value, str):
                 if not value.strip():
-                    errors.append(f"subprojects.{name}: 路径不能为空")
+                    errors.append(
+                        _("subprojects.%(name)s: 路径不能为空") % {"name": name}
+                    )
                 continue
             if isinstance(value, dict) and any(
                 isinstance(value.get(key), str) and value.get(key)
@@ -115,7 +144,11 @@ def _semantic(config: dict, errors: list[str]) -> None:
             ):
                 continue
             errors.append(
-                f"subprojects.{name}: 期望相对路径字符串或带 path 的表，实际 {type(value).__name__}"
+                _(
+                    "subprojects.%(name)s: 期望相对路径字符串或带 path 的表，"
+                    "实际 %(type)s"
+                )
+                % {"name": name, "type": type(value).__name__}
             )
 
 
@@ -129,7 +162,9 @@ def config_errors(
     """
     errors: list[str] = []
     for path, reason in (load_errors or {}).items():
-        errors.append(f"{path}: 配置无法解析（{reason}）")
+        errors.append(
+            _("%(path)s: 配置无法解析（%(reason)s）") % {"path": path, "reason": reason}
+        )
     # [subprojects] 是动态清单（由 -ls / 手写维护），不属于固定配置 schema
     stable = {key: value for key, value in config.items() if key != "subprojects"}
     _walk(DEFAULT_CONFIG, stable, "", errors, strict=strict)
@@ -144,41 +179,71 @@ def print_config_errors(errors: list[str], title: str | None = None) -> None:
         console.print(f"  [red]{error}[/red]")
 
 
+def _explain_relative(path: Path) -> str:
+    """面板路径一律相对项目根显示；项目外路径退回原样。"""
+    root = Path().resolve()
+    try:
+        return path.resolve().relative_to(root).as_posix()
+    except (OSError, ValueError):
+        return str(path)
+
+
+def _explain_dir_label(value: str) -> str:
+    """目录展示去掉尾部分隔符，与另一目录用 `` / `` 并排。"""
+    return value.rstrip("\\/")
+
+
 def explain(state) -> None:
     """解释本次编译的有效参数，不产生任何编译动作。"""
-    from rich.table import Table
-
     output_name = state.output_name or state.project_name
-    pdf_path = (Path(state.outdir) / f"{output_name}.pdf").resolve()
 
-    table = Table(title=_("本次编译的有效配置"))
-    table.add_column(_("项目"), style="cyan")
-    table.add_column(_("取值"))
-    rows = [
-        (_("主文件"), f"{state.project_name}.tex"),
-        (_("输出文件名"), output_name),
-        (_("编译器"), state.compiled_program),
-        (_("构建模式"), _("原生目录构建") if state.native_build else _("两段式搬运")),
-        (_("输出目录"), state.outdir),
-        (_("辅助目录"), state.auxdir),
-        (_("shell-escape"), state.shell_escape),
-        (_("SyncTeX"), _("开启") if state.synctex else _("关闭")),
-        (_("交互模式"), effective_interaction(state.interaction)),
-        (_("额外参数"), " ".join(state.extra_args) or "-"),
-        (_("最大编译轮次"), str(state.max_extra_compilations)),
-        (_("编译前检查"), _("开启") if state.preflight_enabled else _("关闭")),
-        (_("投稿目录"), state.submission_output_dir),
-        (_("草稿模式"), _("是") if getattr(state.args, "draft", False) else _("否")),
-        (_("编译后预览"), _("是") if state.preview_after_compile else _("否")),
-        (_("安静模式"), _("是") if not state.non_quiet else _("否")),
+    print_message(_("有效配置"), "success")
+
+    # ── 文件与引擎 ──
+    main_text = Text(f"{state.project_name}.tex")
+    if output_name and output_name != state.project_name:
+        main_text.append(f" （{_('输出文件名')} {output_name}）", style="dim")
+    panel_kv(_("主文件"), main_text)
+
+    engine_parts = [
+        state.compiled_program,
+        f"{_('shell-escape')} {state.shell_escape}",
+        effective_interaction(state.interaction),
     ]
-    for name, value in rows:
-        table.add_row(name, str(value))
-    console.print(table)
-    # 绝对路径单独一行并禁止折行：放进表格会被 Rich 按终端宽度截断，
-    # 集成方/编辑器复制时拿到的是半条路径。
-    console.print(_("最终 PDF: ") + str(pdf_path), soft_wrap=True)
+    panel_kv(_("编译器"), " · ".join(engine_parts))
+
+    build_mode = _("原生目录构建") if state.native_build else _("两段式搬运")
+    dir_text = Text(
+        f"{_explain_dir_label(state.outdir)} / {_explain_dir_label(state.auxdir)}"
+    )
+    dir_text.append(f" （{build_mode}）", style="dim")
+    panel_kv(_("目录"), dir_text)
+
+    # ── 构建行为 ──
+    panel_kv(_("最大编译轮次"), str(state.max_extra_compilations))
+    panel_kv(_("SyncTeX"), _("开启") if state.synctex else _("关闭"))
+    extra_args = " ".join(state.extra_args)
+    panel_kv(
+        _("额外参数"), extra_args or "-", value_style="dim" if not extra_args else ""
+    )
+    panel_kv(_("编译前检查"), _("开启") if state.preflight_enabled else _("关闭"))
+    panel_kv(_("草稿模式"), _("是") if getattr(state.args, "draft", False) else _("否"))
+    panel_kv(_("编译后预览"), _("是") if state.preview_after_compile else _("否"))
+    panel_kv(_("安静模式"), _("是") if not state.non_quiet else _("否"))
+
+    # ── 投稿 ──
+    preamble = _("保留导言区：%(v)s") % {
+        "v": _("是") if getattr(state, "submission_keep_preamble", False) else _("否")
+    }
+    submission_text = Text(state.submission_output_dir)
+    submission_text.append(f" （{preamble}）", style="dim")
+    panel_kv(_("投稿目录"), submission_text)
+
+    panel_rule("-", style="dim")
+    pdf_path = _explain_relative(Path(state.outdir) / f"{output_name}.pdf")
+    panel_kv(_("最终 PDF"), pdf_path, value_style="dim")
     console.print(
         "[dim]"
-        + _("参数优先级：命令行 > 项目 .pytexmkrc > 用户 ~/.pytexmkrc > 内置默认；主文件魔法注释仅覆盖引擎等少数项")        + "[/dim]"
+        + _("参数优先级：命令行 > 项目 .pytexmkrc > 用户 ~/.pytexmkrc > 内置默认；主文件魔法注释仅覆盖引擎等少数项")
+        + "[/dim]"
     )

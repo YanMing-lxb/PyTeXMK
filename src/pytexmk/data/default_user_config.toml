@@ -34,9 +34,10 @@ glossaries_tool = "makeindex"     # makeindex | makeglossaries（多 glossary �
 
 # ---- 投稿打包（pytexmk -sp）------------------------------------
 [submission]
-reproducible = true      # 固定时间戳/排序，保证可复现
-output_dir = "./Submission/"  # 投稿包输出目录
-keep_preamble = false    # true = 保留原导言区（默认注释 fontspec/unicode-math/ctex）
+reproducible = true
+output_dir = "./Submission/"
+keep_preamble = false
+preset = "default"               # 打包预设：default 保留目录结构；em = Editorial Manager 平铺 ZIP + 上传指南
 
 # ---- 编译前检查 ------------------------------------------------
 [preflight]

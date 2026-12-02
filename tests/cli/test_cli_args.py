@@ -36,6 +36,8 @@ FLAG_CASES = [
     (["--pass-arg=-8bit"], {"extra_args": ["-8bit"]}),
     (["-sp"], {"submission_pack": True}),
     (["--submission-pack"], {"submission_pack": True}),
+    (["-sp", "em"], {"submission_pack": True, "submission_preset": "em"}),
+    (["--submission-pack", "em"], {"submission_pack": True, "submission_preset": "em"}),
     (["-w"], {"watch": True}),
     (["--watch"], {"watch": True}),
     (["-e"], {"explain": True}),
@@ -84,6 +86,7 @@ def test_help_mentions_every_public_flag():
         "-s", "-ls", "-i", "-iu", "-r", "--report",
     ):
         assert flag in help_text, f"帮助页缺少 {flag}"
+    assert "em" in help_text, "帮助页必须说明 -sp 的 em 预设"
 
 
 def test_report_and_pdflatex_do_not_collide_with_pdf_repair():
@@ -130,6 +133,21 @@ def test_multiple_engines_rejected(argv):
 )
 def test_multiple_clean_rejected(argv):
     """清理方式四选一：同时给出多个清理开关时报参数错误（退出码 2）。"""
+    with pytest.raises(SystemExit) as exc:
+        parse_args(argv)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["em"],
+        ["main", "em"],
+        ["-sp", "foo"],
+    ],
+)
+def test_submission_arguments_rejected(argv):
+    """投稿预设写法不合法时必须报参数错误（退出码 2）。"""
     with pytest.raises(SystemExit) as exc:
         parse_args(argv)
     assert exc.value.code == 2

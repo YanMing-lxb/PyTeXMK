@@ -7,6 +7,7 @@ from ..config import ConfigParser
 from ..language import set_language
 from ..lifecycle import (
     EXIT_CONFIG_ERROR,
+    EXIT_ERROR,
     EXIT_PROJECT_NOT_FOUND,
     exit_pytexmk,
 )
@@ -27,20 +28,38 @@ def build(args, cp: ConfigParser, logger) -> WorkflowState:
     依次完成：子项目解析 → 进入工作根目录 → 扫描主文件与魔法注释 →
     合并配置文件参数 → 合并命令行参数 → （可选）单次 PDF 预览后退出。
     """
-    from ..context import ContextResolver, ProjectNotFoundError
+    from ..context import (
+        AmbiguousProjectError,
+        ContextResolver,
+        ProjectNotFoundError,
+        SubprojectNoMainError,
+    )
 
     state = WorkflowState(args=args, logger=logger)
 
     try:
         ctx = ContextResolver(cp).resolve(args)
+    except AmbiguousProjectError as e:
+        logger.error(str(e))
+        logger.warning(_("可运行 pytexmk -ls 查看完整子项目别名"))
+        exit_pytexmk(EXIT_PROJECT_NOT_FOUND)
     except ProjectNotFoundError as e:
         logger.error(str(e))
         logger.warning(_("可运行 pytexmk -ls 写回子项目清单, 或检查根配置 [subprojects] 段"))
         exit_pytexmk(EXIT_PROJECT_NOT_FOUND)
+    except SubprojectNoMainError as e:
+        logger.error(str(e))
+        logger.warning(_("请检查该目录内是否存在含 \\documentclass 的主 .tex 文件"))
+        exit_pytexmk(EXIT_ERROR)
 
     state.config_dict = ctx.config
     if ctx.subproject and args.verbose:
         logger.info(_("子项目调用: 忽略子项目目录下的本地 .pytexmkrc, 以根配置为准"))
+    ambiguous = ctx.ambiguous_mains.get(ctx.subproject) if ctx.subproject else None
+    if ambiguous:
+        logger.warning(
+            _("子项目目录内存在多个主文件候选: ") + ", ".join(ambiguous)
+        )
     _validate_runtime_config(ctx.config, cp)
 
     # 进入工作根目录：用户终端 cwd 不变，编译流程在子项目/根目录内执行
@@ -69,6 +88,7 @@ def build(args, cp: ConfigParser, logger) -> WorkflowState:
     state.all_magic_comments = state.mfo.search_magic_comments(state.main_files_in_root, MAGIC_COMMENT_KEYS)
 
     _apply_config_file(state)
+    _apply_submission_cli_overrides(state)
     _apply_quiet_mode(state, args)
 
     logger.info("-" * 70)
@@ -299,6 +319,22 @@ def _apply_submission_config(state: WorkflowState) -> None:
         state.submission_keep_preamble = _as_bool(
             submission_cfg.get("keep_preamble"), False
         )
+    preset = str(submission_cfg.get("preset") or "default").lower()
+    state.submission_preset = preset if preset in {"default", "em"} else "default"
+    if preset not in {"default", "em"}:
+        state.logger.warning(_("[submission] preset 取值未知，回退 default: ") + preset)
+
+
+def _apply_submission_cli_overrides(state: WorkflowState) -> None:
+    """命令行投稿预设压过配置文件（优先级：命令行 > 项目 > 用户 > 默认）。"""
+    args = state.args
+    preset = getattr(args, "submission_preset", None)
+    if preset:
+        if preset in {"default", "em"}:
+            state.submission_preset = preset
+        else:
+            state.logger.warning(_("[submission] 命令行 preset 取值未知，回退 default: ") + preset)
+            state.submission_preset = "default"
 
 
 def _apply_preflight_config(state: WorkflowState) -> None:

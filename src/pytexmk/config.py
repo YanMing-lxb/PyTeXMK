@@ -33,6 +33,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "reproducible": True,
         "output_dir": "./Submission/",
         "keep_preamble": False,
+        # 打包预设：default = 现有目录结构打包；em = Editorial Manager 平铺 ZIP + 上传指南
+        "preset": "default",
     },
     # 编译前静态检查（缺失的 \end{document}/.bib/图片等）
     "preflight": {
@@ -46,7 +48,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     # 子项目发现规则：仅根配置生效，-ls/-s 不修改该段。
     "project_scan": {
-        "depth": 3,
+        "depth": 5,
         "exclude": [],
     },
 }
