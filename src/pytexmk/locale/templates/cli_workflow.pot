@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-11-28 01:33+0800\n"
+"POT-Creation-Date: 2026-12-02 23:18+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -45,6 +45,9 @@ msgstr ""
 msgid "对应文件夹"
 msgstr ""
 
+msgid "、"
+msgstr ""
+
 #, python-format
 msgid "%(n)s 个（%(names)s）"
 msgstr ""
@@ -57,6 +60,61 @@ msgstr ""
 
 #, python-format
 msgid "（%(n)s 种）"
+msgstr ""
+
+msgid "无法生成投稿包"
+msgstr ""
+
+msgid "主文件"
+msgstr ""
+
+msgid "预期清单"
+msgstr ""
+
+msgid "原因"
+msgstr ""
+
+msgid "可执行命令"
+msgstr ""
+
+msgid "旧包状态"
+msgstr ""
+
+msgid "保留未改动: "
+msgstr ""
+
+msgid "目录下没有可保留的成功 ZIP"
+msgstr ""
+
+msgid "投稿包验证未通过"
+msgstr ""
+
+msgid "诊断日志"
+msgstr ""
+
+msgid "保留的旧包"
+msgstr ""
+
+msgid "本次未发布新包；目录下没有可保留的成功 ZIP"
+msgstr ""
+
+msgid "错误"
+msgstr ""
+
+msgid "缺失文件"
+msgstr ""
+
+msgid "未定义引用"
+msgstr ""
+
+msgid "未定义文献"
+msgstr ""
+
+#, python-format
+msgid " 等 %(n)s 项"
+msgstr ""
+
+msgid "打包告警"
 msgstr ""
 
 msgid "投稿包已生成"
@@ -94,22 +152,33 @@ msgstr ""
 msgid "%(n)s 项（已自动处理）"
 msgstr ""
 
-msgid "诊断日志"
-msgstr ""
-
 msgid "…（完整值见日志）"
 msgstr ""
 
 msgid "打包耗时"
 msgstr ""
 
-msgid "依赖清单"
+#, python-format
+msgid "通过 · %(engine)s · %(pages)s 页"
+msgstr ""
+
+msgid "编译验证"
+msgstr ""
+
+msgid "验证轮数"
 msgstr ""
 
 #, python-format
-msgid ""
-"缺少 %(p)s\n"
-"按后缀兜底收集（可能混入未引用文件），建议先编译一次"
+msgid "%(n)s 轮"
+msgstr ""
+
+msgid "引擎版本"
+msgstr ""
+
+msgid "未通过：已保留上次成功 ZIP，问题详见诊断日志"
+msgstr ""
+
+msgid "上传指南"
 msgstr ""
 
 msgid "PDF 一致性"
@@ -132,7 +201,14 @@ msgstr ""
 msgid "通过：.fls 齐全，PDF 不旧于入包源码"
 msgstr ""
 
+msgid "等"
+msgstr ""
+
 msgid "宏包"
+msgstr ""
+
+#, python-format
+msgid "%(shown)s（已在提交副本中注释，无需手改）"
 msgstr ""
 
 msgid "扫描解析"
@@ -272,34 +348,82 @@ msgstr ""
 msgid "建议先运行 [bold cyan]pytexmk -c[/bold cyan] 清理后再重试。"
 msgstr ""
 
+#, python-format
+msgid "%(path)s.%(key)s: 未知配置项"
+msgstr ""
+
+#, python-format
+msgid "%(path)s: 期望布尔值，实际 %(type)s"
+msgstr ""
+
+#, python-format
+msgid "%(path)s: 期望配置段（表），实际 %(type)s"
+msgstr ""
+
+#, python-format
+msgid "%(path)s: 期望数字，实际 %(type)s"
+msgstr ""
+
+#, python-format
+msgid "%(path)s: 期望字符串，实际 %(type)s"
+msgstr ""
+
+#, python-format
+msgid "%(path)s: 期望列表，实际 %(type)s"
+msgstr ""
+
 msgid "配置来源"
+msgstr ""
+
+msgid "用户: "
+msgstr ""
+
+msgid "项目: "
 msgstr ""
 
 msgid "合并后的配置"
 msgstr ""
 
+#, python-format
+msgid "build.%(key)s: 不支持取值 %(value)r，可选 %(allowed)s"
+msgstr ""
+
+msgid "build.extra_args: 列表元素必须全部是字符串"
+msgstr ""
+
+#, python-format
+msgid "index.glossaries_tool: 不支持取值 %(value)r，可选 ['makeindex', 'makeglossaries']"
+msgstr ""
+
+#, python-format
+msgid "subprojects: 期望配置段（表），实际 %(type)s"
+msgstr ""
+
+#, python-format
+msgid "subprojects.%(name)s: 路径不能为空"
+msgstr ""
+
+#, python-format
+msgid "subprojects.%(name)s: 期望相对路径字符串或带 path 的表，实际 %(type)s"
+msgstr ""
+
+#, python-format
+msgid "%(path)s: 配置无法解析（%(reason)s）"
+msgstr ""
+
 msgid "配置校验失败"
 msgstr ""
 
-msgid "本次编译的有效配置"
-msgstr ""
-
-msgid "项目"
-msgstr ""
-
-msgid "取值"
-msgstr ""
-
-msgid "主文件"
+msgid "有效配置"
 msgstr ""
 
 msgid "输出文件名"
 msgstr ""
 
-msgid "编译器"
+msgid "shell-escape"
 msgstr ""
 
-msgid "构建模式"
+msgid "编译器"
 msgstr ""
 
 msgid "原生目录构建"
@@ -308,13 +432,10 @@ msgstr ""
 msgid "两段式搬运"
 msgstr ""
 
-msgid "输出目录"
+msgid "目录"
 msgstr ""
 
-msgid "辅助目录"
-msgstr ""
-
-msgid "shell-escape"
+msgid "最大编译轮次"
 msgstr ""
 
 msgid "SyncTeX"
@@ -326,19 +447,10 @@ msgstr ""
 msgid "关闭"
 msgstr ""
 
-msgid "交互模式"
-msgstr ""
-
 msgid "额外参数"
 msgstr ""
 
-msgid "最大编译轮次"
-msgstr ""
-
 msgid "编译前检查"
-msgstr ""
-
-msgid "投稿目录"
 msgstr ""
 
 msgid "草稿模式"
@@ -356,16 +468,32 @@ msgstr ""
 msgid "安静模式"
 msgstr ""
 
-msgid "最终 PDF: "
+#, python-format
+msgid "保留导言区：%(v)s"
+msgstr ""
+
+msgid "投稿目录"
+msgstr ""
+
+msgid "最终 PDF"
 msgstr ""
 
 msgid "参数优先级：命令行 > 项目 .pytexmkrc > 用户 ~/.pytexmkrc > 内置默认；主文件魔法注释仅覆盖引擎等少数项"
 msgstr ""
 
+msgid "可运行 pytexmk -ls 查看完整子项目别名"
+msgstr ""
+
 msgid "可运行 pytexmk -ls 写回子项目清单, 或检查根配置 [subprojects] 段"
 msgstr ""
 
+msgid "请检查该目录内是否存在含 \\documentclass 的主 .tex 文件"
+msgstr ""
+
 msgid "子项目调用: 忽略子项目目录下的本地 .pytexmkrc, 以根配置为准"
+msgstr ""
+
+msgid "子项目目录内存在多个主文件候选: "
 msgstr ""
 
 msgid "通过子项目条目指定主文件为: "
@@ -414,19 +542,50 @@ msgstr ""
 msgid "通过配置文件设置投稿包输出目录为: "
 msgstr ""
 
+msgid "[submission] preset 取值未知，回退 default: "
+msgstr ""
+
+msgid "[submission] 命令行 preset 取值未知，回退 default: "
+msgstr ""
+
 msgid "通过配置文件设置索引样式文件为: "
 msgstr ""
 
 msgid "通过配置文件设置 glossaries 工具为: "
 msgstr ""
 
-msgid "[bold green]已生成根项目配置文件 [/bold green]"
+msgid "配置文件类型"
 msgstr ""
 
-msgid "[bold green]已生成用户配置文件 ~/.pytexmkrc[/bold green]"
+msgid "配置文件路径"
+msgstr ""
+
+#, python-format
+msgid "包含 %(n)s 个配置段，重复执行将覆盖已有文件"
+msgstr ""
+
+msgid "重复执行将覆盖已有文件"
+msgstr ""
+
+msgid "配置文件说明"
+msgstr ""
+
+msgid "项目配置已生成"
+msgstr ""
+
+msgid "项目配置"
+msgstr ""
+
+msgid "用户配置已生成"
+msgstr ""
+
+msgid "用户配置"
 msgstr ""
 
 msgid "[bold red]无法创建根配置文件 .pytexmkrc[/bold red]"
+msgstr ""
+
+msgid "[bold green]已生成根项目配置文件 [/bold green]"
 msgstr ""
 
 msgid "[bold green].pytexmkrc 中的 \\[subprojects] 段已是当前清单，未改动[/bold green]"
@@ -448,10 +607,10 @@ msgstr ""
 msgid "诊断报告已生成"
 msgstr ""
 
-msgid "JSON: "
+msgid "JSON 报告"
 msgstr ""
 
-msgid "Markdown: "
+msgid "Markdown 报告"
 msgstr ""
 
 msgid "编译期间检测到新的源文件变化，立即重新编译…"
@@ -476,11 +635,11 @@ msgstr ""
 msgid "根配置里没有 [subprojects] 清单，无法批量编译；可先运行 pytexmk -ls"
 msgstr ""
 
-msgid "成功"
+msgid "开始批量编译子项目"
 msgstr ""
 
 #, python-format
-msgid "失败（退出码 %(c)s）"
+msgid "▶ 子项目: %(name)s"
 msgstr ""
 
 msgid "批量编译汇总"
@@ -489,12 +648,24 @@ msgstr ""
 msgid "子项目"
 msgstr ""
 
-msgid "结果"
+msgid "运行时长"
 msgstr ""
 
-msgid "退出码"
+msgid "成功"
 msgstr ""
 
-msgid "失败子项目: "
+msgid "总用时"
+msgstr ""
+
+msgid "编译失败"
+msgstr ""
+
+msgid "批量编译存在失败子项目"
+msgstr ""
+
+msgid "批量编译完成"
+msgstr ""
+
+msgid "PyTeXMK 已被用户中断"
 msgstr ""
 

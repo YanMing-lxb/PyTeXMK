@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-11-28 01:33+0800\n"
+"POT-Creation-Date: 2026-12-02 23:19+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -20,15 +20,57 @@ msgstr ""
 msgid "project_scan.exclude 只接受目录名，已按 basename 处理: "
 msgstr ""
 
+#, python-format
+msgid "子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: "
+msgstr ""
+
 msgid "写入子项目清单失败: "
 msgstr ""
 
-msgid "扫描到的子项目清单"
+msgid "子项目清单已扫描"
 msgstr ""
 
-msgid "名称"
+msgid "子项目数量"
 msgstr ""
 
-msgid "相对路径"
+msgid "扫描深度"
+msgstr ""
+
+msgid "歧义主文件"
+msgstr ""
+
+msgid "自动新增"
+msgstr ""
+
+msgid "手写保留"
+msgstr ""
+
+msgid "失效淘汰"
+msgstr ""
+
+msgid "配置文件"
+msgstr ""
+
+msgid "保留"
+msgstr ""
+
+msgid "自动"
+msgstr ""
+
+msgid "未识别主文件"
+msgstr ""
+
+msgid "无主文件"
+msgstr ""
+
+msgid "歧义"
+msgstr ""
+
+#, python-format
+msgid "编译示例: pytexmk -s %(label)s"
+msgstr ""
+
+#, python-format
+msgid "已清理 %(n)s 个无效子项目别名: %(items)s"
 msgstr ""
 

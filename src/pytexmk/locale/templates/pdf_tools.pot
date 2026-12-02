@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-11-28 01:33+0800\n"
+"POT-Creation-Date: 2026-12-02 23:19+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -56,12 +56,19 @@ msgstr ""
 msgid "以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:"
 msgstr ""
 
+#, python-format
+msgid "其余 %(n)s 个候选未列出"
+msgstr ""
+
 msgid "当前路径下没有被引用的 PDF 文件"
 msgstr ""
 
 msgid "找到 PDF 文件数目: "
 msgstr ""
 
-msgid "[bold green]修复 PDF 结束[/bold green]"
+msgid "PDF 修复完成"
+msgstr ""
+
+msgid "修复文件"
 msgstr ""
 

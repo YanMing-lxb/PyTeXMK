@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.3.4\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-11-28 01:33+0800\n"
+"POT-Creation-Date: 2026-12-02 23:19+0800\n"
 "PO-Revision-Date: 2026-09-18 16:21+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -21,15 +21,59 @@ msgstr ""
 msgid "project_scan.exclude 只接受目录名，已按 basename 处理: "
 msgstr "project_scan.exclude accepts directory names only; treated as basename: "
 
+#, python-format
+msgid "子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: "
+msgstr ""
+"Subproject label %(name)s conflicts with the scanned path; keeping the "
+"manual alias: "
+
 msgid "写入子项目清单失败: "
 msgstr "Failed to write subproject list: "
 
-msgid "扫描到的子项目清单"
-msgstr "Detected subprojects"
+msgid "子项目清单已扫描"
+msgstr "Subproject list scanned"
 
-msgid "名称"
-msgstr "Name"
+msgid "子项目数量"
+msgstr "Subprojects"
 
-msgid "相对路径"
-msgstr "Relative path"
+msgid "扫描深度"
+msgstr "Scan depth"
+
+msgid "歧义主文件"
+msgstr "Ambiguous main files"
+
+msgid "自动新增"
+msgstr "Auto added"
+
+msgid "手写保留"
+msgstr "Manual kept"
+
+msgid "失效淘汰"
+msgstr "Dropped (stale)"
+
+msgid "配置文件"
+msgstr "Config file"
+
+msgid "保留"
+msgstr "Kept"
+
+msgid "自动"
+msgstr "Auto"
+
+msgid "未识别主文件"
+msgstr "No main file detected"
+
+msgid "无主文件"
+msgstr "No main file"
+
+msgid "歧义"
+msgstr "Ambiguous"
+
+#, python-format
+msgid "编译示例: pytexmk -s %(label)s"
+msgstr "Example: pytexmk -s %(label)s"
+
+#, python-format
+msgid "已清理 %(n)s 个无效子项目别名: %(items)s"
+msgstr "Cleaned %(n)s invalid subproject alias(es): %(items)s"
 

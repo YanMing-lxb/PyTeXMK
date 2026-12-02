@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-11-28 01:33+0800\n"
+"POT-Creation-Date: 2026-12-02 23:18+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -55,13 +55,4 @@ msgstr "Compilation finished"
 #, python-format
 msgid "未能消除：%(args)s"
 msgstr "Unresolved: %(args)s"
-
-#~ msgid "检测辅助文件"
-#~ msgstr "Detecting auxiliary files"
-
-#~ msgid "编译状态检测"
-#~ msgstr "Compile status"
-
-#~ msgid "2 次 %(args1)s 编译"
-#~ msgstr "2 %(args1)s passes"
 

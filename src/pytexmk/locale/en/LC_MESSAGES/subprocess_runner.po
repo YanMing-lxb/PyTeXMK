@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-11-28 01:33+0800\n"
+"POT-Creation-Date: 2026-12-02 23:19+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -40,14 +40,17 @@ msgstr "Failed to redirect output: "
 #, python-format
 msgid "已 %(sec)d 秒没有输出，%(prog)s 仍在运行（加 -nq 可看实时日志）"
 msgstr ""
-"No output for %(sec)d s; %(prog)s is still running (add -nq to see live "
-"logs)"
+"No output for %(sec)d seconds; %(prog)s is still running (add -nq for "
+"live logs)No output for %(sec)d s; %(prog)s is still running (add -nq to "
+"see live logs)"
 
 #, python-format
 msgid "%(prog)s 已结束，但输出管道仍未关闭（可能派生了后台进程），已停止等待；后续输出可能未收集"
 msgstr ""
-"%(prog)s has exited, but its output pipe is still open (a spawned process"
-" may hold it); stopped waiting, later output may be incomplete"
+"%(prog)s exited, but the output pipe did not close (a background process "
+"may have spawned); stopped waiting; later output may be missing%(prog)s "
+"has exited, but its output pipe is still open (a spawned process may hold"
+" it); stopped waiting, later output may be incomplete"
 
 #, python-format
 msgid "[yellow]收到中断信号，正在终止 %(prog)s...[/yellow]"
@@ -60,13 +63,4 @@ msgstr "%(prog)s compilation failed, see the log file for details: %(log)s"
 #, python-format
 msgid "%(prog)s 执行失败 (退出码 %(code)s)"
 msgstr "%(prog)s failed (exit code %(code)s)"
-
-#~ msgid "[bold]运行命令: [/bold]"
-#~ msgstr "[bold]Running command: [/bold]"
-
-#~ msgid "%(prog)s 执行超时: "
-#~ msgstr "%(prog)s execution timed out: "
-
-#~ msgid "执行超时"
-#~ msgstr "Execution timed out"
 

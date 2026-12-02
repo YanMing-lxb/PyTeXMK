@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-11-28 01:33+0800\n"
+"POT-Creation-Date: 2026-12-02 23:18+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -91,7 +91,9 @@ msgstr ""
 msgid "向引擎追加一个参数，可重复（如 -pa=-8bit）"
 msgstr ""
 
-msgid "生成期刊投稿包 zip（按 .fls 收集依赖，附全部 .bib，不含 .bbl）；单独使用时只打包不编译"
+msgid ""
+"生成 LaTeX 投稿 ZIP（按 .fls 收集依赖）；可跟预设 em 启用 Editorial Manager 平铺包。单独使用复用已有构建结果打包，不重编译原项目；-sp em "
+"会编译平铺投稿副本并在本机验证；先重编译项目再打包用 -f -sp"
 msgstr ""
 
 msgid "监视源文件并自动重编（Ctrl+C 退出）"
@@ -118,10 +120,10 @@ msgstr ""
 msgid "编译后打开 PDF 预览。指定 FILE_NAME 时只打开该文件（限输出目录），不再编译；主文件名可写在 document 位置，如 pytexmk main -pv"
 msgstr ""
 
-msgid "编译根配置 \\[subprojects] 中指定的子项目"
+msgid "编译根配置 \\[subprojects] 中指定的子项目（标签可用 -ls 查看）"
 msgstr ""
 
-msgid "列出并写回根配置的 \\[subprojects] 清单"
+msgid "扫描子项目并列出标签清单，写回根配置的 \\[subprojects] 段"
 msgstr ""
 
 msgid "生成项目配置 .pytexmkrc（覆盖已有文件）"
@@ -130,7 +132,7 @@ msgstr ""
 msgid "生成用户配置 ~/.pytexmkrc（覆盖已有文件）"
 msgstr ""
 
-msgid "待编译主文件名"
+msgid "待编译主文件名或子项目标签"
 msgstr ""
 
 #, python-format
@@ -141,5 +143,15 @@ msgid "只能选择一个编译引擎：-p/--pdflatex、-x/--xelatex、-l/--lual
 msgstr ""
 
 msgid "只能选择一种清理方式：-c/--clean、-C/--clean-out、-ca/--clean-recursive、-Ca/--clean-recursive-out 互斥"
+msgstr ""
+
+#, python-format
+msgid "投稿预设取值未知: %(value)s（当前仅支持 em）"
+msgstr ""
+
+msgid "投稿预设 em 必须跟在 -sp/--submission-pack 之后，不能单独使用"
+msgstr ""
+
+msgid "em 是 -sp 的投稿预设参数，不能单独使用"
 msgstr ""
 

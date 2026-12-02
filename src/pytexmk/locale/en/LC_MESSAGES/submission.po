@@ -1,0 +1,500 @@
+# English translations for PyTeXMK.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PyTeXMK project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Report-Msgid-Bugs-To: dev@example.com\n"
+"POT-Creation-Date: 2026-12-02 23:19+0800\n"
+"PO-Revision-Date: 2026-12-02 18:01+0800\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+msgid "pdflatex 不支持 fontspec（只能用 Xe/LuaLaTeX）；注释该宏包后字体回落到 Computer Modern"
+msgstr ""
+"pdflatex does not support fontspec (Xe/LuaLaTeX only); after commenting "
+"it out the font falls back to Computer Modern"
+
+msgid "pdflatex 不支持 unicode-math；注释该宏包后数学符号需改成 ASCII 写法"
+msgstr ""
+"pdflatex does not support unicode-math; after commenting it out math "
+"symbols must be rewritten in ASCII"
+
+msgid "ctex 依赖 xeCJK/fontspec，只能 XeLaTeX/LuaLaTeX 编译；中文正文无法用 pdflatex 处理"
+msgstr ""
+"ctex depends on xeCJK/fontspec and compiles only with XeLaTeX/LuaLaTeX; "
+"CJK body text cannot be processed by pdflatex"
+
+msgid "xeCJK 只能 XeLaTeX 编译；中文正文无法用 pdflatex 处理"
+msgstr ""
+"xeCJK compiles only with XeLaTeX; CJK body text cannot be processed by "
+"pdflatex"
+
+msgid "luacode 只能 LuaLaTeX 编译；相关代码块需手工改写"
+msgstr ""
+"luacode compiles only with LuaLaTeX; the related code block must be "
+"rewritten manually"
+
+msgid "luatexja 只能 LuaLaTeX 编译；日文正文无法用 pdflatex 处理"
+msgstr ""
+"luatexja compiles only with LuaLaTeX; Japanese body text cannot be "
+"processed by pdflatex"
+
+msgid "polyglossia 需 XeLaTeX/LuaLaTeX；pdflatex 请用 babel"
+msgstr "polyglossia needs XeLaTeX/LuaLaTeX; use babel with pdflatex"
+
+msgid "selnolig 需 LuaLaTeX；已注释"
+msgstr "selnolig needs LuaLaTeX; commented out"
+
+msgid "注释不兼容宏包"
+msgstr "Commented out incompatible package"
+
+msgid "注释字体设置"
+msgstr "Commented out font setup"
+
+#, python-brace-format
+msgid "补 \\usepackage[T1]{fontenc}"
+msgstr "Added \\usepackage[T1]{fontenc}"
+
+#, python-brace-format
+msgid "补 \\usepackage[utf8]{inputenc}"
+msgstr "Added \\usepackage[utf8]{inputenc}"
+
+#, python-brace-format
+msgid "补 \\usepackage{textcomp}"
+msgstr "Added \\usepackage{textcomp}"
+
+msgid "未找到可读的 .fls 依赖清单，已取消按后缀兜底收集"
+msgstr "No readable .fls dependency manifest found; suffix fallback collection removed"
+
+msgid ".fls 依赖清单为空，已取消按后缀兜底收集"
+msgstr "The .fls manifest is empty; suffix fallback collection removed"
+
+msgid ".fls 中没有可识别的项目内 INPUT 记录，已取消按后缀兜底收集"
+msgstr "No recognizable in-project INPUT entries in the .fls; suffix fallback collection removed"
+
+msgid ".fls 未覆盖当前主文件，已取消按后缀兜底收集"
+msgstr "The .fls does not cover the current main file; suffix fallback collection removed"
+
+msgid "# PyTeXMK 投稿包说明"
+msgstr "# PyTeXMK Submission Pack Notes"
+
+msgid "项目"
+msgstr "Project"
+
+msgid "字符处理"
+msgstr "Character handling"
+
+msgid "仅报告，未自动转换（正文保持原样）"
+msgstr "Report only; no automatic conversion (body kept as-is)"
+
+msgid "导言区净化"
+msgstr "Preamble sanitization"
+
+msgid "是"
+msgstr "Yes"
+
+msgid "否"
+msgstr "No"
+
+msgid "## 导言区净化"
+msgstr "## Preamble sanitization"
+
+msgid "## pdflatex 兼容性警告"
+msgstr "## pdflatex compatibility warnings"
+
+msgid "- 以下非 ASCII 字符在提交副本里保持原样，pdflatex 无法处理，需手工改："
+msgstr ""
+"- The following non-ASCII characters are kept as-is in the submission "
+"copy and cannot be processed by pdflatex; fix them manually:"
+
+msgid "非 ASCII 字符"
+msgstr "Non-ASCII character"
+
+msgid "- 以下不兼容宏包已在提交副本中注释，无需手工处理："
+msgstr ""
+"- The following incompatible packages have been commented out in the "
+"submission copy; no manual edit needed:"
+
+msgid "- 以下不兼容宏包仍留在提交副本里，pdflatex 无法编译，需手工处理："
+msgstr ""
+"- The following incompatible packages remain in the submission copy; "
+"pdflatex cannot compile them; fix manually:"
+
+msgid "不兼容宏包"
+msgstr "Incompatible package"
+
+msgid "## 提交前检查清单"
+msgstr "## Pre-submission checklist"
+
+msgid "- [ ] 在期刊系统允许的 pdflatex 版本上完整编译一次"
+msgstr ""
+"- [ ] Run a full compile on the pdflatex version allowed by the journal "
+"system"
+
+msgid "- [ ] 确认图片路径/文件名大小写与包内一致"
+msgstr "- [ ] Verify image paths and filename casing match those in the pack"
+
+msgid "- [ ] 包内未附 .bbl：期刊端需运行 bibtex/biber 后重新编译参考文献"
+msgstr ""
+"- [ ] No .bbl is packed: the journal side must run bibtex/biber and "
+"recompile the references"
+
+msgid "- [ ] 检查版权/基金信息是否随投稿系统要求单独填写"
+msgstr ""
+"- [ ] Check whether copyright/funding info must be entered separately in "
+"the submission system"
+
+msgid "## pdflatex 兼容性（正文仅报告；导言区按需净化；注释已跳过）"
+msgstr ""
+"## pdflatex compatibility (body reported only; preamble sanitized as "
+"needed; comments skipped)"
+
+msgid "提交副本已注释，无需手改"
+msgstr "Commented out in the submission copy; no manual edit needed"
+
+msgid "未自动处理，需手改"
+msgstr "Not handled automatically; fix manually"
+
+#, python-format
+msgid "### 不兼容宏包（%(n)s 个，%(state)s）"
+msgstr "### Incompatible packages (%(n)s, %(state)s)"
+
+#, python-format
+msgid "### 非 ASCII 字符（%(n)s 种，共 %(total)s 次）"
+msgstr "### Non-ASCII characters (%(n)s kinds, %(total)s occurrences)"
+
+#, python-format
+msgid "每个字符最多列 %(n)s 处位置；完整计数见上。"
+msgstr "At most %(n)s locations are listed per character; full counts above."
+
+msgid ""
+"说明：注释（行首/行尾）、verbatim/comment 环境、\\url/\\lstinline "
+"参数里的字符不参与统计；条件块（\\iffalse）内的内容按正文统计。"
+msgstr ""
+"Note: characters inside comments (line start/end), verbatim/comment "
+"environments, and \\url/\\lstinline arguments are not counted; content "
+"inside conditional blocks (\\iffalse) is counted as body text."
+
+msgid "这些字符在提交副本里保持原样，需手工改成 ASCII 写法或删除；"
+msgstr ""
+"These characters are kept as-is in the submission copy; change them to "
+"ASCII or remove them manually."
+
+msgid "中文/日文/俄文等非拉丁正文需要 ctex/xeCJK/babel 等方案，pdflatex 无法处理。"
+msgstr ""
+"Non-Latin body text such as Chinese/Japanese/Russian needs "
+"ctex/xeCJK/babel and cannot be processed by pdflatex."
+
+msgid "# PyTeXMK 投稿包诊断日志"
+msgstr "# PyTeXMK submission pack diagnostic log"
+
+msgid "# 生成时间"
+msgstr "# Generated"
+
+msgid "# 包文件"
+msgstr "# Pack file"
+
+msgid "# 包内文件"
+msgstr "# Files in pack"
+
+msgid "# 体积"
+msgstr "# Size"
+
+msgid "字节"
+msgstr "bytes"
+
+msgid "# PDF 页数"
+msgstr "# PDF pages"
+
+msgid "未知"
+msgstr "Unknown"
+
+msgid "# 编译轮数"
+msgstr "# Compile rounds"
+
+msgid "## 结论"
+msgstr "## Conclusion"
+
+msgid "- 未发现 pdflatex 处理不了的非 ASCII 字符或不兼容宏包。"
+msgstr ""
+"- No non-ASCII characters or incompatible packages that pdflatex cannot "
+"handle were found."
+
+#, python-format
+msgid "- 不兼容宏包 %(n)s 个，已在提交副本中注释，无需手工处理。"
+msgstr ""
+"- %(n)s incompatible package(s) commented out in the submission copy; no "
+"manual edit needed."
+
+#, python-format
+msgid "- 不兼容宏包 %(n)s 个，仍留在提交副本里（keep_preamble 保留了导言区），需手工处理。"
+msgstr ""
+"- %(n)s incompatible package(s) remain in the submission copy (preamble "
+"kept by keep_preamble); fix manually."
+
+#, python-format
+msgid "- 非 ASCII 字符 %(n)s 种，共 %(total)s 次，提交副本未做转换。"
+msgstr ""
+"- %(n)s non-ASCII character kind(s), %(total)s occurrence(s) in total; "
+"the submission copy was not converted."
+
+msgid "- 若期刊只接受 pdflatex：把这些字符改成 ASCII 写法或删除，再重新打包。"
+msgstr ""
+"- If the journal accepts only pdflatex: change these characters to ASCII "
+"or remove them, then repack."
+
+msgid "## 产物检查"
+msgstr "## Artifact check"
+
+#, python-format
+msgid "- 依赖清单来自 %(where)s。"
+msgstr "- Dependency list from %(where)s."
+
+msgid "- 未找到构建 PDF，页数未知，无法判断源码与 PDF 是否同版。"
+msgstr ""
+"- No built PDF found; page count unknown, cannot tell whether sources and"
+" PDF match."
+
+msgid "、"
+msgstr ", "
+
+#, python-format
+msgid " 等 %(n)s 个"
+msgstr " and %(n)s more"
+
+#, python-format
+msgid "- PDF 早于 %(names)s%(more)s：建议重新编译后再提交。"
+msgstr "- PDF is older than %(names)s%(more)s; recompile before submitting."
+
+msgid "- PDF 不旧于任何入包源文件。"
+msgstr "- PDF is not older than any packed source file."
+
+msgid "## 解包验证"
+msgstr ""
+
+msgid "- 候选 ZIP 本机编译验证通过。"
+msgstr "- Candidate ZIP passed local compile validation."
+
+msgid "- 引擎"
+msgstr "- Engine"
+
+msgid "- 验证 PDF 页数"
+msgstr "- Validated PDF pages"
+
+msgid "- 验证轮数"
+msgstr "- Verification rounds"
+
+msgid "- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"
+msgstr ""
+"- Candidate ZIP failed local compile validation; the last successful ZIP "
+"is kept."
+
+msgid "- 错误"
+msgstr "- Error"
+
+msgid "- 未定义交叉引用"
+msgstr "- Undefined cross-references"
+
+msgid "- 未定义文献引用"
+msgstr "- Undefined citations"
+
+msgid "- 缺失文件"
+msgstr "- Missing files"
+
+msgid "## 包内文件"
+msgstr "## Files in pack"
+
+msgid "主文件不存在，无法生成投稿包: "
+msgstr "Main file missing; cannot build submission pack: "
+
+msgid "文件不在项目目录内，已跳过: "
+msgstr "File outside project directory, skipped: "
+
+msgid "平铺文件名冲突，无法自动消歧"
+msgstr "Flat filename conflict; cannot disambiguate automatically"
+
+msgid "文件名含 EM/系统不接受的字符: "
+msgstr "Filename contains characters not accepted by EM/OS: "
+
+msgid "文件名是系统保留名: "
+msgstr "Filename is a reserved OS name: "
+
+#, python-format
+msgid "扩展名 %(s)s 不在 EM 常用清单内，上传前请核对期刊是否允许: "
+msgstr ""
+"Suffix %(s)s is not in the common EM list; verify with the journal "
+"whether it allows uploading: "
+
+msgid "动态路径无法自动解析: "
+msgstr "Dynamic path cannot be resolved automatically: "
+
+msgid "（需手工映射到平铺后的文件名）"
+msgstr "(must be mapped manually to the flattened filename)"
+
+msgid "thebibliography（内嵌文献表，无需 .bbl）"
+msgstr "thebibliography (embedded reference list; no .bbl needed)"
+
+msgid "主稿（Manuscript 入口）"
+msgstr "Main manuscript (Manuscript entry)"
+
+msgid "章节/独立源文件"
+msgstr "Chapter / standalone source file"
+
+msgid "参考文献数据库"
+msgstr "Bibliography database"
+
+msgid "本次编译生成的参考文献表"
+msgstr "Reference list generated this round"
+
+msgid "样式或宏包文件"
+msgstr "Style or package file"
+
+msgid "符号表/索引产物（官方指南列举）"
+msgstr "Nomenclature/index artifact (listed in the official guide)"
+
+msgid "索引/术语表产物（官方指南未列举，需核对）"
+msgstr "Index/glossary artifact (not listed in the official guide; verify)"
+
+msgid "插图"
+msgstr "Figure"
+
+msgid "随包资源"
+msgstr "Packaged resource"
+
+msgid "# PyTeXMK · Editorial Manager 上传指南"
+msgstr "# PyTeXMK · Editorial Manager Upload Guide"
+
+msgid "通过"
+msgstr "Passed"
+
+msgid "未通过"
+msgstr "Failed"
+
+msgid "本机编译验证"
+msgstr "Local compile validation"
+
+msgid "运行后端"
+msgstr "Backends detected"
+
+msgid "## 逐文件上传清单（主稿最先，图像最后）"
+msgstr "## Per-file upload list (manuscript first, figures last)"
+
+msgid "顺序 | EM 类型 | 文件 | 用途"
+msgstr "Order | EM type | File | Purpose"
+
+msgid "## 需核对的文件"
+msgstr "## Files to verify"
+
+msgid "- 以下格式未在 EM 官方 LaTeX 指南中列举（含索引/术语表产物），建议先按 Manuscript 归类，并核对期刊是否允许上传:"
+msgstr ""
+"- The following formats are not listed in the official EM LaTeX guide "
+"(including index/glossary artifacts); classify them as Manuscript first "
+"and check whether the journal allows uploading them:"
+
+msgid "## 上传说明"
+msgstr "## Upload notes"
+
+msgid "- .tex 源文件（主稿与章节）属于 LaTeX source files，按 Manuscript 上传，不要归为 Supplemental。"
+msgstr ""
+"- .tex source files (main manuscript and chapters) are LaTeX source "
+"files; upload as Manuscript, not Supplemental."
+
+msgid "- 插图（含作为插图的 PDF）按 Figure 上传；其余源码、文献与样式文件按 Manuscript 上传。"
+msgstr ""
+"- Figures (including PDFs used as figures) upload as Figure; all other "
+"source, bibliography and style files upload as Manuscript."
+
+msgid "## 上传方式 A：期刊允许单独提交稿件 PDF"
+msgstr "## Method A: the journal allows a separate manuscript PDF"
+
+msgid "1. 使用你自己核对过的 PDF 作为 Manuscript 上传。"
+msgstr "1. Upload your own checked PDF as the Manuscript."
+
+msgid "2. 按期刊要求上传本 ZIP 中的源文件归档。"
+msgstr "2. Upload the source archive from this ZIP as required by the journal."
+
+msgid "## 上传方式 B：由 EM 编译"
+msgstr "## Method B: EM compiles the submission"
+
+msgid "1. 按上表顺序逐文件上传，逐项核对类型与顺序。"
+msgstr ""
+"1. Upload files one by one in the order above; verify type and order for "
+"each."
+
+msgid "2. 确认主稿与源文件为 Manuscript，图像为 Figure。"
+msgstr ""
+"2. Confirm the manuscript and sources are Manuscript and images are "
+"Figure."
+
+msgid "TeX Live / 其他"
+msgstr "TeX Live / other"
+
+msgid "未找到引擎"
+msgstr "Engine not found"
+
+msgid "编译进程退出码 "
+msgstr "Compile process exit code "
+
+msgid "验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）"
+msgstr "The verification build produced no PDF (check the log for missing files or compile errors)"
+"Validation build produced no PDF (check missing files or compile errors "
+"in the log)"
+
+msgid "主入口缺失: "
+msgstr "Missing main entry: "
+
+msgid "# PyTeXMK EM 投稿包诊断日志"
+msgstr "# PyTeXMK EM submission pack diagnostic log"
+
+msgid "## 验证结论"
+msgstr "## Validation result"
+
+msgid "- 未执行编译验证。"
+msgstr "- Compile validation was not run."
+
+msgid "- 上传指南"
+msgstr "- Upload guide"
+
+msgid "- 上次成功包指南"
+msgstr "- Guide from last successful pack"
+
+msgid "- 检测到的后端"
+msgstr "- Backends detected"
+
+msgid "## 告警"
+msgstr "## Warnings"
+
+msgid "## 包内文件（按指南顺序）"
+msgstr "## Files in pack (in guide order)"
+
+msgid "主文件不存在，无法生成 EM 投稿包: "
+msgstr "Main file missing; cannot build EM submission pack: "
+
+msgid "存在无法自动解析的动态路径"
+msgstr "Dynamic paths that cannot be resolved automatically"
+
+msgid "EM 打包缺少必备产物"
+msgstr "EM pack missing required artifacts"
+
+msgid "文献/索引"
+msgstr "Bibliography/index"
+
+msgid "缺少可选日志文件: "
+msgstr "Missing optional log file: "
+
+#~ msgid "- 未用上 %(where)s：依赖按后缀白名单兜底收集，包内可能混入未被引用的文件；建议先编译一次再打包。"
+#~ msgstr ""
+#~ "- %(where)s not used; dependencies "
+#~ "collected by suffix whitelist, unreferenced"
+#~ " files may have leaked in; compile"
+#~ " once before packing."
+
