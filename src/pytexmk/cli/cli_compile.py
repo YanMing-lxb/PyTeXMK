@@ -447,6 +447,15 @@ def _submission_pack(args, state: WorkflowState) -> None:
         if verbose:
             version_detail = f"{validation.engine_version or '?'}（{validation.distribution or '?'}）"
             _panel_kv(_("引擎版本"), version_detail, value_style="dim")
+        # 告警级：未定义交叉引用 / 文献引用不阻断发布，黄色提示需投稿前补齐。
+        if validation.undefined_refs:
+            _panel_kv(
+                _("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow"
+            )
+        if validation.undefined_citations:
+            _panel_kv(
+                _("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow"
+            )
     elif validation is not None:
         _panel_kv(
             _("编译验证"),

@@ -111,7 +111,12 @@ class EmEntry:
 
 @dataclass
 class EmValidation:
-    """候选 ZIP 本机编译验证结果。"""
+    """候选 ZIP 本机编译验证结果。
+
+    ``ok`` 只反映**阻断级**检查：编译进程错误、未生成 PDF、缺失文件。
+    未定义交叉引用 / 文献引用属**告警级**，仅记录在 ``undefined_refs`` /
+    ``undefined_citations``，不置 ``ok=False``，候选包照常发布。
+    """
 
     ok: bool = True
     engine: str = ""
@@ -600,6 +605,8 @@ def _diagnostic_log_text(result: PackResult) -> str:
                 lines.append(f"{_('- 验证 PDF 页数')}: {validation.pdf_pages}")
             if validation.rounds is not None:
                 lines.append(f"{_('- 验证轮数')}: {validation.rounds}")
+            for label, names in _validation_warning_items(validation):
+                lines.append(f"- {label}: {', '.join(names)}")
         else:
             lines.append(_("- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"))
             if validation.error:
@@ -759,8 +766,10 @@ def build_pack(
     默认预设只带源 ``.bib``，不附编译产物 ``.bbl``；``preset="em"`` 走
     Editorial Manager 平铺包分支：所有条目落在 ZIP 根层级，收录本轮文献/索引
     产物（含 BibTeX/Biber 的 ``.bbl`` 与 ``.bst``），并生成逐文件标注 EM 类型
-    与顺序的上传指南。两种预设都把候选 ZIP 解包到临时目录用本机引擎编译验证一次，
-    通过后才落最终包；验证失败保留上次成功的 ZIP，不覆盖发布目录。
+    与顺序的上传指南。两种预设都把候选 ZIP 解包到临时目录用本机引擎编译验证一次。
+    验证分两级：阻断级（编译进程错误、未生成 PDF、缺失文件）保留上次成功的
+    ZIP，不覆盖发布目录；告警级（未定义交叉引用、文献引用）照常发布，仅在面板
+    与诊断日志中黄色提示。
     """
     if str(preset).lower() == EM_PRESET:
         return build_pack_em(
@@ -888,6 +897,10 @@ def build_pack(
             stale_sources=stale,
             em_validation=validation,
             em_ok=True,
+            warnings=[
+                f"{label}: {', '.join(names)}"
+                for label, names in _validation_warning_items(validation)
+            ],
         )
         # 与 zip 同目录的 <包名>.log：终端只提示路径，明细全部落盘。
         result.log_path = _write_diagnostic_log(result, zip_path.with_suffix(".log"))
@@ -1499,6 +1512,19 @@ def _probe_engine(engine: str) -> tuple[str, str]:
     return version, distribution
 
 
+def _validation_warning_items(validation: EmValidation) -> list[tuple[str, list[str]]]:
+    """告警级验证信号：未定义交叉引用 / 文献引用；不阻断候选包发布。
+
+    返回 ``(标签, 名称清单)`` 列表，供面板黄色告警与诊断日志复用同一口径。
+    """
+    items: list[tuple[str, list[str]]] = []
+    if validation.undefined_refs:
+        items.append((_("未定义交叉引用"), validation.undefined_refs))
+    if validation.undefined_citations:
+        items.append((_("未定义文献引用"), validation.undefined_citations))
+    return items
+
+
 def _default_em_validator(
     unpacked: Path,
     project_name: str,
@@ -1579,7 +1605,8 @@ def _default_em_validator(
         validation.ok = False
         if not validation.error:
             validation.error = _("验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）")
-    if validation.undefined_refs or validation.undefined_citations or validation.missing_files:
+    # 阻断级：缺失文件。未定义交叉引用 / 文献引用属告警级，只记录不阻断发布。
+    if validation.missing_files:
         validation.ok = False
     validation.engine_version, validation.distribution = _probe_engine(engine)
     return validation
@@ -1644,6 +1671,8 @@ def _em_diagnostic_text(
             lines.append(f"{_('- 验证 PDF 页数')}: {validation.pdf_pages}")
         if result.notes_path is not None:
             lines.append(f"{_('- 上传指南')}: {result.notes_path}")
+        for label, names in _validation_warning_items(validation):
+            lines.append(f"- {label}: {', '.join(names)}")
     else:
         lines.append(_("- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"))
         if result.notes_path is not None:
@@ -1875,7 +1904,11 @@ def build_pack_em(
             em_validation=validation,
             em_ok=True,
             notes_path=notes_path,
-            warnings=warnings,
+            warnings=warnings
+            + [
+                f"{label}: {', '.join(names)}"
+                for label, names in _validation_warning_items(validation)
+            ],
         )
         result.log_path = result.zip_path.with_suffix(".log")
         result.log_path.write_text(

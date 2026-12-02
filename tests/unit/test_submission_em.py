@@ -540,6 +540,68 @@ def test_delivery_dir_contains_only_zip_log_and_guide_on_success(tmp_path):
     ]
 
 
+def _warning_validator():
+    """验证构建通过，但留有未定义交叉引用 / 文献引用（告警级，不阻断发布）。"""
+
+    def validator(unpacked, project_name, engine, *, shell_escape, interaction, extra_args, max_extra):
+        return EmValidation(
+            ok=True,
+            engine=engine,
+            pdf_pages=5,
+            undefined_refs=["sec:intro"],
+            undefined_citations=["missing-key"],
+        )
+
+    return validator
+
+
+def test_undefined_refs_and_citations_are_warnings_not_blockers(tmp_path):
+    """未定义引用 / 文献只记告警，候选包照常发布，面板与日志按告警口径列出。"""
+    body = "\\documentclass{article}\\begin{document}x\\end{document}\n"
+    root, aux, out = _layout(tmp_path, body)
+    result = _pack(root, aux, out, validator=_warning_validator())
+
+    assert result.em_ok is True
+    assert result.zip_path.exists()
+    assert any("sec:intro" in warning for warning in result.warnings)
+    assert any("missing-key" in warning for warning in result.warnings)
+
+    log = result.log_path.read_text(encoding="utf-8")
+    assert "候选 ZIP 本机编译验证通过" in log
+    assert "未定义交叉引用: sec:intro" in log
+    assert "未定义文献引用: missing-key" in log
+    # 指南结论仍是“通过”：告警级信号不翻转发布结论。
+    guide = result.notes_path.read_text(encoding="utf-8")
+    assert "本机编译验证: 通过" in guide
+
+
+def _missing_file_validator():
+    def validator(unpacked, project_name, engine, *, shell_escape, interaction, extra_args, max_extra):
+        return EmValidation(ok=False, engine=engine, missing_files=["figs/chart.png"])
+
+    return validator
+
+
+def test_missing_files_still_blocks_release(tmp_path):
+    """阻断级：缺失文件仍保留上次成功 ZIP，候选包不落发布目录。"""
+    body = "\\documentclass{article}\\begin{document}x\\end{document}\n"
+    root, aux, out = _layout(tmp_path, body)
+    submit = root / "Submission"
+    submit.mkdir()
+    previous = submit / "main-em-submission.zip"
+    previous.write_bytes(b"previous successful archive")
+    previous_notes = submit / "main-em-submission-notes.md"
+    previous_notes.write_text("old guide", encoding="utf-8")
+
+    result = _pack(root, aux, out, validator=_missing_file_validator())
+
+    assert result.em_ok is False
+    assert previous.read_bytes() == b"previous successful archive"
+    log = result.log_path.read_text(encoding="utf-8")
+    assert "未通过" in log
+    assert "figs/chart.png" in log
+
+
 # ── 动态路径阻断 ───────────────────────────────────────────────────────
 
 

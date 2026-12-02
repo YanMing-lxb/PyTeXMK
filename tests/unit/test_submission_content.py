@@ -398,6 +398,36 @@ def test_pack_reports_pdf_older_than_sources(tmp_path):
     assert "建议重新编译后再提交" in log
 
 
+def test_undefined_citations_in_default_pack_are_warnings(tmp_path):
+    """默认预设下未定义文献引用属告警级：包照常发布，日志按告警口径列出。"""
+    root = tmp_path
+    (root / "main.tex").write_text(
+        "\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8"
+    )
+    aux = root / "Auxiliary"
+    aux.mkdir()
+    out = root / "Build"
+    out.mkdir()
+    (out / "main.pdf").write_bytes(b"%PDF-1.4 fake")
+    (aux / "main.fls").write_text(
+        f"INPUT {(root / 'main.tex').as_posix()}\n", encoding="utf-8"
+    )
+
+    def validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
+        return EmValidation(ok=True, engine=engine, undefined_citations=["missing-key"])
+
+    result = build_pack(
+        root, "main", out, aux, submit_dir=root / "Submission", validator=validator
+    )
+
+    assert result.em_ok is True
+    assert result.zip_path.exists()
+    assert any("missing-key" in warning for warning in result.warnings)
+    log = result.log_path.read_text(encoding="utf-8")
+    assert "验证通过" in log
+    assert "missing-key" in log
+
+
 # ── 多语言 ──────────────────────────────────────────────────────────────
 
 
