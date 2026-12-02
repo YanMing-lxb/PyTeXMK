@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-02 23:19+0800\n"
+"POT-Creation-Date: 2026-12-03 03:18+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -376,6 +376,12 @@ msgid "TeX Live / 其他"
 msgstr ""
 
 msgid "未找到引擎"
+msgstr ""
+
+msgid "未定义交叉引用"
+msgstr ""
+
+msgid "未定义文献引用"
 msgstr ""
 
 msgid "编译进程退出码 "
