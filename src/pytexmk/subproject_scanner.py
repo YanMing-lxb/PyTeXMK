@@ -317,23 +317,6 @@ def _subproject_rel(base: Path, root: Path, filenames: list[str]) -> str | None:
     return None
 
 
-def _as_entries(entries: list[Any]) -> list[SubprojectEntry]:
-    """兼容旧调用传入的 ``(标签, 路径)`` 二元组，归一化为条目清单。"""
-    result: list[SubprojectEntry] = []
-    for item in entries:
-        if isinstance(item, SubprojectEntry):
-            result.append(item)
-        else:
-            label, rel = item[0], item[1]
-            result.append(SubprojectEntry(label=label, rel=rel))
-    return result
-
-
-def entries_to_subprojects(entries: list[Any]) -> dict[str, str]:
-    """扫描结果 -> [subprojects] flat 映射（标签 -> 相对路径）。"""
-    return {entry.label: entry.rel for entry in _as_entries(entries)}
-
-
 def _escape_toml(text: str) -> str:
     return text.replace("\\", "\\\\").replace('"', '\\"')
 
@@ -551,7 +534,7 @@ def _path_key(root: Path, path: str) -> Path:
 
 
 def _merge_manual_entries(
-    root: Path, entries: list[Any], existing: list[dict[str, Any]]
+    root: Path, entries: list[SubprojectEntry], existing: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """合并扫描结果与现有条目：保留手写条目与原有次序，新条目追加在末尾。
 
@@ -564,9 +547,8 @@ def _merge_manual_entries(
 
     返回 ``(merged, stats)``，stats 含 ``kept_manual / added_auto / dropped`` 计数。
     """
-    discovered = _as_entries(entries)
-    by_label: dict[str, SubprojectEntry] = {entry.label: entry for entry in discovered}
-    by_rel: dict[str, SubprojectEntry] = {entry.rel: entry for entry in discovered}
+    by_label: dict[str, SubprojectEntry] = {entry.label: entry for entry in entries}
+    by_rel: dict[str, SubprojectEntry] = {entry.rel: entry for entry in entries}
     merged: list[dict[str, Any]] = []
     seen_names: set[str] = set()
     seen_paths: set[Path] = set()
@@ -628,7 +610,7 @@ def _merge_manual_entries(
         )
 
     added_auto = 0
-    for entry in discovered:
+    for entry in entries:
         key = _path_key(root, entry.rel)
         if entry.label in seen_names or key in seen_paths:
             continue
@@ -717,7 +699,7 @@ def load_existing_entries(rc_path: Path) -> list[dict[str, Any]]:
 
 
 def merge_entries(
-    root: Path, entries: list[Any], existing: list[dict[str, Any]]
+    root: Path, entries: list[SubprojectEntry], existing: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """对外暴露的合并入口：返回写回条目清单与保留/新增/淘汰计数。"""
     return _merge_manual_entries(root, entries, existing)
@@ -725,7 +707,7 @@ def merge_entries(
 
 def write_subprojects_to_rc(
     rc_path: Path,
-    entries: list[Any],
+    entries: list[SubprojectEntry],
     *,
     merged: list[dict[str, Any]] | None = None,
 ) -> bool:

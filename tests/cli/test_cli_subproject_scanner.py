@@ -3,7 +3,6 @@ from pytexmk.subproject_scanner import (
     SubprojectEntry,
     _detect_main,
     discover_subprojects,
-    entries_to_subprojects,
     merge_entries,
     print_subproject_panel,
     write_subprojects_to_rc,
@@ -129,11 +128,7 @@ def test_write_subprojects_idempotent_and_sections_preserved(tmp_path):
     rc = tmp_path / ".pytexmkrc"
     rc.write_text(_sample_rc(), encoding="utf-8")
 
-    entries = [("chap1", "chap1"), ("b", "b")]
-
-    # 往返结果必须是 str，不能是 Path
-    mapping = entries_to_subprojects(entries)
-    assert all(isinstance(k, str) and isinstance(v, str) for k, v in mapping.items())
+    entries = [SubprojectEntry("chap1", "chap1"), SubprojectEntry("b", "b")]
 
     assert write_subprojects_to_rc(rc, entries) is True
     text = rc.read_text(encoding="utf-8")
@@ -174,7 +169,7 @@ def test_write_subprojects_returns_false_on_write_error(monkeypatch, tmp_path):
 
 def test_write_subprojects_missing_rc_returns_false(tmp_path):
     missing = tmp_path / "no_such" / ".pytexmkrc"
-    assert write_subprojects_to_rc(missing, [("a", "a")]) is False
+    assert write_subprojects_to_rc(missing, [SubprojectEntry("a", "a")]) is False
     assert not missing.exists()
 
 
@@ -187,7 +182,7 @@ def test_write_subprojects_drops_manual_alias_without_main(tmp_path):
         '[subprojects]\n"manual" = "manual_dir"\n',
         encoding="utf-8",
     )
-    assert write_subprojects_to_rc(rc, [("auto", "auto")]) is True
+    assert write_subprojects_to_rc(rc, [SubprojectEntry("auto", "auto")]) is True
     text = rc.read_text(encoding="utf-8")
     assert '"manual" = "manual_dir"' not in text
     assert 'auto = "auto"' in text
@@ -236,11 +231,11 @@ def test_write_subprojects_prefers_manual_alias_over_same_discovered_dir(tmp_pat
     rc = tmp_path / ".pytexmkrc"
     rc.write_text('[subprojects]\nalias = "chap1"\n', encoding="utf-8")
 
-    assert write_subprojects_to_rc(rc, [("chap1", "chap1")]) is True
+    assert write_subprojects_to_rc(rc, [SubprojectEntry("chap1", "chap1")]) is True
     text = rc.read_text(encoding="utf-8")
     assert 'alias = "chap1"' in text
     assert "\nchap1 = " not in text
-    assert write_subprojects_to_rc(rc, [("chap1", "chap1")]) is True
+    assert write_subprojects_to_rc(rc, [SubprojectEntry("chap1", "chap1")]) is True
     assert rc.read_text(encoding="utf-8") == text
 
 
@@ -253,11 +248,11 @@ def test_write_subprojects_dedupes_same_dir_with_dot_slash(tmp_path):
     rc = tmp_path / ".pytexmkrc"
     rc.write_text('[subprojects]\nalias = "./chap1"\n', encoding="utf-8")
 
-    assert write_subprojects_to_rc(rc, [("chap1", "chap1")]) is True
+    assert write_subprojects_to_rc(rc, [SubprojectEntry("chap1", "chap1")]) is True
     text = rc.read_text(encoding="utf-8")
     assert 'alias = "./chap1"' in text
     assert "\nchap1 = " not in text
-    assert write_subprojects_to_rc(rc, [("chap1", "chap1")]) is True
+    assert write_subprojects_to_rc(rc, [SubprojectEntry("chap1", "chap1")]) is True
     assert rc.read_text(encoding="utf-8") == text
 
 
@@ -296,7 +291,7 @@ def test_write_subprojects_preserves_order_and_raw_key_style(tmp_path):
     )
 
     # 扫描结果按名称排序：a、b；但写回后必须保持 alias、b、a 的原次序
-    assert write_subprojects_to_rc(rc, [("a", "a"), ("b", "b")]) is True
+    assert write_subprojects_to_rc(rc, [SubprojectEntry("a", "a"), SubprojectEntry("b", "b")]) is True
     text = rc.read_text(encoding="utf-8")
     order = [
         line.split("=")[0].strip().strip('"')
@@ -320,7 +315,7 @@ def test_write_subprojects_appends_new_entries_in_scan_order(tmp_path):
     rc = tmp_path / ".pytexmkrc"
     rc.write_text('[subprojects]\nalias = "manual"\n', encoding="utf-8")
 
-    assert write_subprojects_to_rc(rc, [("a", "a"), ("b", "b")]) is True
+    assert write_subprojects_to_rc(rc, [SubprojectEntry("a", "a"), SubprojectEntry("b", "b")]) is True
     text = rc.read_text(encoding="utf-8")
     assert text.count("alias") == 1
     assert text.index('alias = "manual"') < text.index('a = "a"')
