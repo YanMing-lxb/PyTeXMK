@@ -74,7 +74,7 @@ class MainFileOperation:
         self.logger.error(_("未找到主文件 %(args)s") % {"args": f"[bold cyan]{check_project_name}{suffix}[/bold cyan]"})
         exit_pytexmk(EXIT_ERROR)
 
-    def get_suffix_files_in_dir(self, dir: str, suffix: str) -> list:
+    def get_suffix_files_in_dir(self, dir: str, suffix: str, *, required: bool = True) -> list:
         suffix_files_in_dir = []
         current_path = Path(dir)
         try:
@@ -85,7 +85,7 @@ class MainFileOperation:
 
             if suffix_files_in_dir:
                 self.logger.info(f"{suffix}" + _("文件数目: ") + str(len(suffix_files_in_dir)))
-            else:
+            elif required:
                 self.logger.error(_("文件不存在于当前路径下, 请检查终端显示路径是否是项目路径"))
                 self.logger.warning(_("当前终端路径: ") + str(current_path))
                 exit_pytexmk(EXIT_ERROR)

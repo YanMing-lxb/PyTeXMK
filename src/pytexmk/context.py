@@ -182,9 +182,9 @@ class ContextResolver:
             raise AmbiguousProjectError(name, matches)
         return matches[0], candidates[matches[0]]
 
-    def _collect_candidates(self, config, root: Path) -> dict[str, Path]:
+    def _collect_candidates(self, config, root: Path, configured: dict[str, Path]) -> dict[str, Path]:
         """合并配置条目与兜底扫描条目，供标签/路径/叶子名匹配。"""
-        candidates = dict(self.build_subprojects(config, root))
+        candidates = dict(configured)
         discovered = self.discover_subprojects(config, root)
         for alias, path in discovered.items():
             candidates.setdefault(alias, path)
@@ -238,7 +238,11 @@ class ContextResolver:
         document = getattr(args, "document", None)
 
         if requested:
-            candidates = self._collect_candidates(config, root)
+            candidates = subprojects
+            if requested not in self.subproject_mains and not (
+                requested in candidates and candidates[requested].is_file()
+            ):
+                candidates = self._collect_candidates(config, root, subprojects)
             matched = self._match(requested, candidates)
             if matched is None:
                 raise ProjectNotFoundError(requested, list(candidates.keys()))
@@ -256,7 +260,11 @@ class ContextResolver:
             # document 先按子项目标签/路径命中（与 -s 同一套匹配），再走嵌套 .tex 路径
             matched = None
             if document:
-                candidates = self._collect_candidates(config, root)
+                candidates = subprojects
+                if document not in self.subproject_mains and not (
+                    document in candidates and candidates[document].is_file()
+                ):
+                    candidates = self._collect_candidates(config, root, subprojects)
                 matched = self._match(document, candidates)
             if matched is not None:
                 alias, target = matched

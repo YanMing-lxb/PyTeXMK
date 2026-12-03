@@ -53,6 +53,7 @@ def build(args, cp: ConfigParser, logger) -> WorkflowState:
         exit_pytexmk(EXIT_ERROR)
 
     state.config_dict = ctx.config
+    state.work_root = ctx.work_root
     if ctx.subproject and args.verbose:
         logger.info(_("子项目调用: 忽略子项目目录下的本地 .pytexmkrc, 以根配置为准"))
     ambiguous = ctx.ambiguous_mains.get(ctx.subproject) if ctx.subproject else None
@@ -75,13 +76,13 @@ def build(args, cp: ConfigParser, logger) -> WorkflowState:
             logger.info(_("通过命令行指定子目录主文件为: ") + f"[bold cyan]{state.default_file}[/bold cyan]")
 
     logger.info("-" * 70)
-    tex_files_in_root = state.mfo.get_suffix_files_in_dir(".", ".tex")
     # -ca/-Ca 只清理产物，不应因为“根目录下有多个主文件/没有主文件”而退出。
     # 没有可用主文件时返回空清单，后续清理按后缀匹配递归执行。
     clean_any = bool(
         getattr(args, "clean_recursive", False)
         or getattr(args, "clean_recursive_out", False)
     )
+    tex_files_in_root = state.mfo.get_suffix_files_in_dir(".", ".tex", required=not clean_any)
     state.main_files_in_root = state.mfo.find_tex_commands(
         tex_files_in_root, required=not clean_any
     )
