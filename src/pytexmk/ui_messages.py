@@ -13,10 +13,13 @@ logger = logging.getLogger(__name__)
 _ = set_language("ui_messages")
 
 # 各状态对应的样式配置：(装饰字符, 装饰样式, 外围分隔线样式, 消息样式)
+# 阶段开始/进行中用 X；成功用绿色 ▓；警告黄色 !；错误红色 ✕。
 _STATE_STYLES: dict[str, tuple[str, str, str, str]] = {
     "additional": ("X", "red on white", "blue bold",    "red on white bold"),
     "running":    ("X", "red on white", "yellow bold",  "red on white bold"),
-    "success":    ("▓", "red on white", "green bold",   "bold red on white"),
+    "success":    ("▓", "green",        "green bold",  "bold green"),
+    "warning":    ("!", "yellow",       "yellow bold", "bold yellow"),
+    "error":      ("✕", "red",          "red bold",    "bold red"),
 }
 
 
@@ -60,6 +63,21 @@ PANEL_VALUE_COL = 2 + PANEL_LABEL_W + 1 + len(PANEL_DOTS) + 1
 def panel_rule(char: str = "=", *, style: str = "bold green") -> None:
     """打印满宽分隔线；宽度固定 ``total_len``，不跟随终端拉伸。"""
     console.print(char * total_len, style=style)
+
+
+def category_header(label: str, detail: str = "") -> None:
+    """``+-- [分类] · 计数`` 分类头；``+--`` 与填充线琥珀，分类名 bold，补充说明 dim。"""
+    detail_part = f" · {detail}" if detail else ""
+    prefix = f"+-- [{label}]{detail_part} "
+    dashes = max(0, total_len - get_text_len(prefix))
+    console.print(
+        Text.assemble(
+            ("+-- ", "bold #d79921"),
+            (f"[{label}]", "bold"),
+            (detail_part, "dim"),
+            (" " + "-" * dashes, "bold #d79921"),
+        )
+    )
 
 
 def _wrap_segment(text: str, width: int) -> list[str]:

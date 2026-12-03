@@ -3,7 +3,10 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from pytexmk.cli import cli_compile
+from pytexmk.submission import MissingFlsError
 
 
 def _make_pack(tmp_path: Path) -> Path:
@@ -240,3 +243,85 @@ def test_panel_warns_on_stale_pdf(tmp_path, monkeypatch, capsys):
     assert "PDF 一致性" in out
     assert "PDF 早于 1 个包内文件" in flat
     assert "main-submission.zip" in out  # 面板正常收尾，说明流程未被打断
+
+
+def _validation(**overrides):
+    fields = {
+        "ok": True,
+        "engine": "XeLaTeX",
+        "pdf_pages": 3,
+        "rounds": 2,
+        "engine_version": "?",
+        "distribution": "?",
+        "undefined_refs": [],
+        "undefined_citations": [],
+    }
+    fields.update(overrides)
+    return SimpleNamespace(**fields)
+
+
+def test_panel_groups_stages_with_category_headers(tmp_path, monkeypatch, capsys):
+    """成功面板按 收集依赖 / 编译验证 / 产物检查 分段，分类头用 ``+--`` 样式。"""
+    pack = _make_pack(tmp_path)
+    result = _result(pack, em_validation=_validation(), em_ok=True)
+    _run(tmp_path, monkeypatch, result)
+
+    out = capsys.readouterr().out
+    assert "+-- [收集依赖]" in out
+    assert "+-- [编译验证]" in out
+    assert "+-- [产物检查]" in out
+
+
+def test_validation_failure_panel_three_sections(tmp_path, monkeypatch, capsys):
+    """验证失败面板统一为 失败阶段 / 缺失项·定位信息 / 旧包状态 三段。"""
+    pack = _make_pack(tmp_path)
+    validation = _validation(
+        ok=False,
+        error="编译进程退出码 5",
+        missing_files=["figs/chart.png"],
+        undefined_citations=["missing-key"],
+    )
+    result = _result(pack, em_validation=validation, em_ok=False, notes_path=None)
+
+    with pytest.raises(SystemExit):
+        _run(tmp_path, monkeypatch, result)
+
+    out = capsys.readouterr().out
+    assert "+-- [失败阶段]" in out
+    assert "+-- [缺失项/定位信息]" in out
+    assert "+-- [旧包状态]" in out
+    assert "编译进程退出码 5" in out
+    assert "figs/chart.png" in out
+
+
+def test_missing_fls_panel_three_sections(tmp_path, monkeypatch, capsys):
+    """缺 .fls 阻断面板同样按三段排布，并给出可执行命令建议。"""
+    from pytexmk import submission
+
+    def _raise(*_a, **_k):
+        raise MissingFlsError(
+            ".fls 未覆盖当前主文件",
+            main_file=tmp_path / "main.tex",
+            fls_path=tmp_path / "Auxiliary/main.fls",
+        )
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(submission, "build_pack", _raise)
+    state = SimpleNamespace(
+        project_name="main",
+        outdir="Build",
+        auxdir="Auxiliary",
+        output_name="main",
+        submission_reproducible=True,
+        submission_output_dir="./Submission/",
+        submission_keep_preamble=False,
+    )
+
+    with pytest.raises(SystemExit):
+        cli_compile._submission_pack(SimpleNamespace(verbose=False), state)
+
+    out = capsys.readouterr().out
+    assert "+-- [失败阶段]" in out
+    assert "+-- [缺失项/定位信息]" in out
+    assert "+-- [旧包状态]" in out
+    assert "pytexmk -f main.tex" in out

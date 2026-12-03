@@ -19,6 +19,9 @@ from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
 from ..pdf_tools import inspect_pdf
 from ..timing import get_text_len, time_count, time_print, total_len
 from ..ui_messages import (
+    category_header as _category_header,
+)
+from ..ui_messages import (
     panel_kv as _panel_kv,
 )
 from ..ui_messages import (
@@ -135,6 +138,7 @@ def _print_clean_report(args, result: _CleanResult, *, state: WorkflowState) -> 
         _category_header(_("失败"), f"{len(result.failed)}")
         for path, reason in result.failed:
             _print_clean_failure(path, reason)
+    console.print()
     _panel_rule("=", style="white")
 
 
@@ -308,20 +312,6 @@ def _pack_issue_lines(compat, *, sanitize: bool, verbose: bool = False) -> list[
     return issues
 
 
-def _category_header(label: str, detail: str) -> None:
-    """``+-- [分类] · 计数`` 分类头，配色与 ``警告汇总`` 的分类行一致。"""
-    prefix = f"+-- [{label}] · {detail} "
-    dashes = max(0, total_len - get_text_len(prefix))
-    console.print(
-        Text.assemble(
-            ("+-- ", "bold #d79921"),
-            (f"[{label}]", "bold"),
-            (f" · {detail}", "dim"),
-            (" " + "-" * dashes, "bold #d79921"),
-        )
-    )
-
-
 def _submission_pack(args, state: WorkflowState) -> None:
     """生成投稿 zip，打印摘要；正文不做自动转换，问题在面板下方逐条报出。"""
     from ..submission import MissingFlsError, build_pack
@@ -331,6 +321,8 @@ def _submission_pack(args, state: WorkflowState) -> None:
     root = Path().resolve()
     verbose = bool(getattr(args, "verbose", False))
     started = time.perf_counter()
+    # 打包三阶段短进度：收集依赖 → 准备候选包 → 解包验证；阶段用时仅 -vb 附在面板。
+    _category_header(_("收集依赖"))
     try:
         result = build_pack(
             Path(),
@@ -352,17 +344,23 @@ def _submission_pack(args, state: WorkflowState) -> None:
     except MissingFlsError as exc:
         # 缺 .fls 硬前置：不兜底出包，点名主文件 / 预期清单 / 建议命令，旧包保留不动。
         print_message(_("无法生成投稿包"), "error")
+
+        _category_header(_("失败阶段"))
         _panel_kv(_("主文件"), _relative(exc.main_file, root))
         _panel_kv(_("预期清单"), _relative(exc.fls_path, root))
         _panel_kv(_("原因"), str(exc), value_style="red")
+
+        _category_header(_("缺失项/定位信息"))
         _panel_kv(
             _("可执行命令"),
             f"pytexmk -f {state.project_name}.tex",
             value_style="dim",
         )
+
         old_pack = (root / submit_dir) / f"{state.project_name}-submission.zip"
         if getattr(state, "submission_preset", "default") == "em":
             old_pack = old_pack.with_name(f"{state.project_name}-em-submission.zip")
+        _category_header(_("旧包状态"))
         if old_pack.exists():
             _panel_kv(_("旧包状态"), _("保留未改动: ") + _relative(old_pack, root))
         else:
@@ -378,29 +376,37 @@ def _submission_pack(args, state: WorkflowState) -> None:
         # 验证失败：先打印本次诊断与旧包状态，再以非零退出；不对尚未发布的
         # 最终 ZIP 调 .stat()，也不在此时宣称“投稿包已生成”。
         validation = result.em_validation
-        print_message(_("投稿包验证未通过"), "additional")
+        print_message(_("投稿包验证未通过"), "error")
+
+        _category_header(_("失败阶段"))
         if result.log_path is not None:
             _panel_kv(_("诊断日志"), _relative(result.log_path, root), value_style="dim")
-        previous = result.zip_path
-        if previous is not None and previous.exists():
-            _panel_kv(_("保留的旧包"), _relative(previous, root))
-        else:
-            _panel_kv(_("旧包状态"), _("本次未发布新包；目录下没有可保留的成功 ZIP"), value_style="yellow")
-        if result.notes_path is not None:
-            _panel_kv(_("保留的旧指南"), _relative(result.notes_path, root))
+
+        _category_header(_("缺失项/定位信息"))
         if validation is not None:
             if validation.error:
                 _panel_kv(_("错误"), validation.error, value_style="red")
             if validation.missing_files:
                 _panel_kv(_("缺失文件"), ", ".join(validation.missing_files), value_style="red")
             if validation.undefined_refs:
-                _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="red")
+                _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
             if validation.undefined_citations:
-                _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="red")
+                _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
         if result.warnings:
             first = result.warnings[0]
             extra = "" if len(result.warnings) == 1 else _(" 等 %(n)s 项") % {"n": len(result.warnings)}
             _panel_kv(_("打包告警"), f"{first}{extra}", value_style="yellow")
+
+        previous = result.zip_path
+        _category_header(_("旧包状态"))
+        if previous is not None and previous.exists():
+            _panel_kv(_("保留的旧包"), _relative(previous, root))
+        else:
+            _panel_kv(_("旧包状态"), _("本次未发布新包；目录下没有可保留的成功 ZIP"), value_style="yellow")
+        if result.notes_path is not None:
+            _panel_kv(_("保留的旧指南"), _relative(result.notes_path, root))
+        console.print()
+        _panel_rule("=", style="white")
         exit_pytexmk(EXIT_ERROR)
 
     size_mb = result.zip_path.stat().st_size / 1024 / 1024
@@ -441,6 +447,8 @@ def _submission_pack(args, state: WorkflowState) -> None:
 
     # 候选 ZIP 本机编译验证结论；两种预设都验证一次，失败时保留上次成功包。
     validation = result.em_validation
+    if validation is not None:
+        _category_header(_("编译验证"))
     if result.em_ok and validation is not None:
         pages = validation.pdf_pages if validation.pdf_pages is not None else "?"
         detail = _("通过 · %(engine)s · %(pages)s 页") % {
@@ -484,6 +492,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
     # 产物检查只提示不拦截：PDF 旧于源码时，用户核对的版式与包内源码不同版。
     # 告警都同步落诊断日志。
     console.print()
+    _category_header(_("产物检查"))
     dirty = False
     if result.stale_sources:
         first = result.stale_sources[0]
@@ -563,7 +572,8 @@ def finalize(state: WorkflowState) -> None:
         state.pfo.pdf_preview(state.output_name, state.outdir)
         # 不再在这里 exit：耗时统计与成功摘要还没打印（U3）
 
-    if state.runtime_dict:
+    # 批次子项目不出整张时长统计表：子项目用时由批次侧 perf_counter 记录。
+    if state.runtime_dict and not getattr(getattr(state, "args", None), "_batch_child", False):
         time_print(
             state.start_time,
             state.runtime_dict,
@@ -641,7 +651,9 @@ def _compile(args, state: WorkflowState) -> bool:
     不再返回一个被调用方忽略的 False。
     """
     _apply_build_overrides(args, state)
-    print_message(_("开始预处理"), "additional")
+    batch_child = bool(getattr(args, "_batch_child", False))
+    if not batch_child:
+        print_message(_("开始预处理"), "additional")
 
     if state.preflight_enabled:
         preflight_report = _run_preflight(state)
@@ -659,7 +671,8 @@ def _compile(args, state: WorkflowState) -> bool:
     before = capture_engine_outputs(state)
     _run_latex(state, args)
 
-    print_message(_("开始后处理"), "additional")
+    if not batch_child:
+        print_message(_("开始后处理"), "additional")
     publish_compiled_outputs(state, before)
     _finish_compile(state)
     return True
@@ -717,7 +730,7 @@ def _prepare_project_state(state: WorkflowState) -> None:
 
 
 def _run_latex(state: WorkflowState, args) -> None:
-    """调用主编译入口 RUN。"""
+    """调用主编译入口 RUN；批次子项目（``_batch_child``）下静默内部横幅与报告。"""
     RUN(
         state.runtime_dict,
         state.project_name,
@@ -735,6 +748,7 @@ def _run_latex(state: WorkflowState, args) -> None:
         interaction=state.interaction or None,
         jobname=state.output_name,
         max_extra=state.max_extra_compilations,
+        quiet=bool(getattr(args, "_batch_child", False)),
     )
 
 
@@ -938,9 +952,11 @@ def _finish_compile(state: WorkflowState, *, status: str = "ok") -> None:
         _record_output_digests(state)
     if not summary.available:
         return
-    if summary.errors:
+    batch_child = bool(getattr(getattr(state, "args", None), "_batch_child", False))
+    if summary.errors and not batch_child:
         # 错误分组只在上面的失败摘要里展开；成功路径也必须让计数可见，
         # 否则“0 退出码 + 有错误”会被当成完全没问题。
+        # 批次子项目下不在子流程里重复打印，错误收拢到批次条幅/汇总块。
         console.print(
             "[dim]" + _("检测到 %(e)s 个错误，详见编译日志中的 ERROR 条目。") % {"e": summary.errors} + "[/dim]"
         )

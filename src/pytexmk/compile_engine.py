@@ -166,16 +166,17 @@ def _convergence_stop_reason(
 # --------------------------------------------------------------------------------
 # 整体进行编译
 # --------------------------------------------------------------------------------
-def _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict) -> None:
+def _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict, *, quiet=False) -> None:
     """XeLaTeX 传统两段式：**非 native** 时才需要 dvipdfmx 把 `.xdv` 转 PDF。
 
     判断集中在这一处：漏过 `not native` 时，native 构建（xelatex 直接输出 PDF、
     根本没有 `.xdv`）仍会调用 `dvipdfmx Auxiliary\\xxx.xdv`，得到“编译成功却以
-    退出码 5 结束”。
+    退出码 5 结束”。``quiet`` 下抑制阶段横幅。
     """
     if compiled_program != "XeLaTeX" or native:
         return
-    print_message(_("DVIPDFMX 编译"), "running")
+    if not quiet:
+        print_message(_("DVIPDFMX 编译"), "running")
     runtime_dict["dvipdfmx"] = time_count(compile_model.compile_xdv).seconds
 
 
@@ -197,6 +198,7 @@ def RUN(
     interaction=None,
     jobname=None,
     max_extra=None,
+    quiet=False,
 ):
     # 草稿模式函数启用
     """主编译流程：草稿模式、多轮 LaTeX/Bib/Index 编译、统计时长。"""
@@ -243,6 +245,7 @@ def RUN(
             native=native,
             interaction=interaction,
             max_extra=max_extra_value,
+            quiet=quiet,
         )
     finally:
         # C3：草稿模式必须自愈。无论是正常结束、编译失败调用 exit_pytexmk，
@@ -250,18 +253,20 @@ def RUN(
         MFO.restore_draft()
 
 
-def _run_pythontex_if_present(compile_model, runtime_dict, compiled_program) -> bool:
+def _run_pythontex_if_present(compile_model, runtime_dict, compiled_program, *, quiet=False) -> bool:
     """若首轮 LaTeX 生成了 ``.pytxcode``，先跑 pythontex，再补一轮 LaTeX。
 
     pythontex 是「LaTeX → pythontex → LaTeX」的三段式流程；不补最后一轮
     LaTeX，用户只会看到代码块未展开的 PDF。这里不新增收敛维度，补跑后
-    仍交给正常检测循环判断是否还需要更多轮。
+    仍交给正常检测循环判断是否还需要更多轮。``quiet`` 下抑制阶段横幅。
     """
     if not compile_model.has_pythontex_code():
         return False
-    print_message(_("pythontex 处理代码块"), "running")
+    if not quiet:
+        print_message(_("pythontex 处理代码块"), "running")
     runtime_dict["pythontex"] = time_count(compile_model.compile_pythontex).seconds
-    print_message(_("pythontex 后重新编译 LaTeX"), "running")
+    if not quiet:
+        print_message(_("pythontex 后重新编译 LaTeX"), "running")
     runtime_dict["latex_after_pythontex"] = time_count(compile_model.compile_tex).seconds
     return True
 
@@ -280,8 +285,13 @@ def _run_impl(
     interaction,
     *,
     max_extra,
+    quiet=False,
 ):
-    """RUN 的实际主体（拆出来才能用 try/finally 包住草稿模式自愈）。"""
+    """RUN 的实际主体（拆出来才能用 try/finally 包住草稿模式自愈）。
+
+    ``quiet`` 用于批量子项目：抑制阶段横幅、每轮检测报告与收尾横幅，
+    不影响编译行为、计时落盘与退出码。
+    """
     build_options = _build_options(
         compiled_program,
         compile_model,
@@ -308,7 +318,8 @@ def _run_impl(
     build_state = BuildState(auxdir, compile_model.jobname)
 
     # 首次编译 LaTeX 文档
-    print_message(_("1 次 %(args)s 编译") % {"args": compiled_program}, "running")
+    if not quiet:
+        print_message(_("1 次 %(args)s 编译") % {"args": compiled_program}, "running")
     runtime_Latex = time_count(
         compile_model.compile_tex,
     ).seconds
@@ -318,7 +329,7 @@ def _run_impl(
 
     # PythonTeX 的中间代码只会在首轮 LaTeX 后出现；先处理并补一轮 LaTeX，
     # 再进入常规六维检测，避免用户拿到代码块未展开的 PDF。
-    _run_pythontex_if_present(compile_model, runtime_dict, compiled_program)
+    _run_pythontex_if_present(compile_model, runtime_dict, compiled_program, quiet=quiet)
     detector.invalidate_cache()
 
     # 首次编译后：run_full_detection 聚合 6 维检测 + 返回子步骤 schedule 所需值
@@ -371,12 +382,14 @@ def _run_impl(
         if signature == bib_signature_done and not needs_bib2gls:
             return
         if needs_bib:
-            print_message(_("%(args)s 编译文献") % {"args": det.bib_engine}, "running")
+            if not quiet:
+                print_message(_("%(args)s 编译文献") % {"args": det.bib_engine}, "running")
             runtime_bib = time_count(compile_model.compile_bib, det.bib_engine).seconds
             _record_tool_time("bib", det.bib_engine, runtime_bib)
             tools_pending = True
         if needs_bib2gls:
-            print_message(_("bib2gls 编译术语表"), "running")
+            if not quiet:
+                print_message(_("bib2gls 编译术语表"), "running")
             runtime_b2g = time_count(compile_model.compile_bib2gls).seconds
             runtime_dict["bib2gls"] = round(runtime_dict.get("bib2gls", 0.0) + runtime_b2g, 4)
             bib2gls_done = True
@@ -394,7 +407,8 @@ def _run_impl(
         if signature == index_signature_done:
             return
         for cmd in det.index_run_cmds:
-            print_message(_("%(args)s 编译") % {"args": cmd[0]}, "running")
+            if not quiet:
+                print_message(_("%(args)s 编译") % {"args": cmd[0]}, "running")
             runtime_index = time_count(compile_model.compile_index, cmd).seconds
             _record_tool_time("index", cmd[0], runtime_index)
             tools_pending = True
@@ -415,17 +429,18 @@ def _run_impl(
     # .bbl/.ind，就不能算稳定——必须再跑一轮 LaTeX 把它读进来。
     stop_reason = _first_round_stop_reason(dims, tools_pending)
 
-    print_compile_separator()
-    print_compile_report(
-        round_index=1,
-        next_extra_compilations=latex_compilation_times,
-        total_compilations=1,
-        dims=dims,
-        compiled_program=standardize_name(compiled_program),
-        reached_limit=False,
-        stop_reason=stop_reason,
-        max_extra=max_extra,
-    )
+    if not quiet:
+        print_compile_separator()
+        print_compile_report(
+            round_index=1,
+            next_extra_compilations=latex_compilation_times,
+            total_compilations=1,
+            dims=dims,
+            compiled_program=standardize_name(compiled_program),
+            reached_limit=False,
+            stop_reason=stop_reason,
+            max_extra=max_extra,
+        )
 
     # 进行额外的 LaTeX 编译（迭代收敛直到状态不再变化，或达到安全上限）
     while not stop_reason and latex_compilation_times > 0 and (current_times - 1) < max_extra:
@@ -441,10 +456,11 @@ def _run_impl(
         runtime_dict["detect_aux"] = round(runtime_dict.get("detect_aux", 0.0) + runtime_snap, 4)
 
         # 执行本轮 LaTeX 编译
-        print_message(
-            _("%(args1)s 次 %(args2)s 编译") % {"args1": str(current_times), "args2": compiled_program},
-            "running",
-        )
+        if not quiet:
+            print_message(
+                _("%(args1)s 次 %(args2)s 编译") % {"args1": str(current_times), "args2": compiled_program},
+                "running",
+            )
         tools_pending = False  # 本轮 TeX 会消费掉上一轮工具写出的产物
         runtime_Latex = time_count(
             compile_model.compile_tex,
@@ -483,22 +499,23 @@ def _run_impl(
         if not stop_reason and reached_limit:
             stop_reason = "limit"
 
-        print_compile_separator()
-        print_compile_report(
-            round_index=current_times,
-            next_extra_compilations=latex_compilation_times,
-            total_compilations=total_compilations,
-            dims=dims,
-            compiled_program=standardize_name(compiled_program),
-            reached_limit=reached_limit,
-            stop_reason=stop_reason,
-            max_extra=max_extra,
-        )
+        if not quiet:
+            print_compile_separator()
+            print_compile_report(
+                round_index=current_times,
+                next_extra_compilations=latex_compilation_times,
+                total_compilations=total_compilations,
+                dims=dims,
+                compiled_program=standardize_name(compiled_program),
+                reached_limit=reached_limit,
+                stop_reason=stop_reason,
+                max_extra=max_extra,
+            )
         if stop_reason:
             break
 
     # 编译完成, 开始判断编译 XDV 文件
-    _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict)
+    _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict, quiet=quiet)
     detector.invalidate_cache()
 
     # 停止原因的最终归一化：空串绝不能落到“stable”。
@@ -516,14 +533,16 @@ def _run_impl(
         stop_reason = "tool-pending"
 
     if not compile_model.verify_pdf_exists():
-        print_message(_("未检测到编译输出的 PDF，请检查日志"), "warning")
+        if not quiet:
+            print_message(_("未检测到编译输出的 PDF，请检查日志"), "warning")
 
     # 显示编译过程中关键信息
-    print_message(_("完成所有编译"), "success")
+    if not quiet:
+        print_message(_("完成所有编译"), "success")
 
     # 收尾提示：把"再编译也消不掉"的警告明确告诉用户，避免用户以为是编译流程的问题
     residual_notes = detector.residual_warnings()
-    if residual_notes:
+    if residual_notes and not quiet:
         for note in residual_notes:
             print_message(_("未能消除：%(args)s") % {"args": note}, "additional")
 

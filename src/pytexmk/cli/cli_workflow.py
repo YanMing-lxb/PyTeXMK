@@ -100,6 +100,36 @@ def run_workflow(
     cli_compile.finalize(state)
 
 
+def _print_subproject_panel(record: dict, path: str | None) -> None:
+    """单个子项目的结果条幅：分步分类头 + KV 结果行，收尾白线。
+
+    主文件/引擎由子流程内部解析，批次侧不重复定位；拿不到的行整行不显示。
+    """
+    from ..ui_messages import category_header, panel_kv, panel_rule
+
+    category_header(_("预检"))
+    if path:
+        panel_kv(_("路径"), path, value_style="dim")
+
+    category_header(_("编译"))
+    panel_kv(_("用时"), f"{record['elapsed']:.2f} s", value_style="dim")
+
+    category_header(_("产物归位"))
+    if record["ok"]:
+        panel_kv(_("结果"), _("成功"), value_style="green")
+    else:
+        panel_kv(_("结果"), _("编译失败"), value_style="red")
+    if record["log_rel"] is not None:
+        panel_kv(_("诊断日志"), record["log_rel"], value_style="dim")
+
+    if record["error"]:
+        category_header(_("错误"))
+        panel_kv(_("错误"), record["error"], value_style="red")
+
+    console.print()
+    panel_rule("=", style="white")
+
+
 def _run_all_subprojects(args, cp, logger) -> None:
     """``-ap/--all-subprojects``：逐个编译子项目，任一失败不中断其余项目。"""
     import contextlib
@@ -108,7 +138,7 @@ def _run_all_subprojects(args, cp, logger) -> None:
 
     from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
     from ..timing import pair_stats_table
-    from ..ui_messages import panel_kv, print_message
+    from ..ui_messages import category_header, panel_kv, panel_rule, print_message
 
     config = cp.load_config(Path())
     subprojects = config.get("subprojects") or {}
@@ -120,10 +150,12 @@ def _run_all_subprojects(args, cp, logger) -> None:
     records: list[dict] = []
     first_failure_code: int | None = None
 
-    print_message(_("开始批量编译子项目"), "additional")
+    print_message(
+        _("开始批量编译子项目 · %(n)s 项") % {"n": len(subprojects)}, "additional"
+    )
 
     # 按 `.pytexmkrc` 里 [subprojects] 的书写顺序执行（README 承诺的顺序）。
-    for name in subprojects:
+    for name, rel in subprojects.items():
         sub_args = copy.copy(args)
         sub_args.subproject = name
         sub_args.all_subprojects = False
@@ -132,8 +164,10 @@ def _run_all_subprojects(args, cp, logger) -> None:
         # 后不再返回，批量编译永远走不到第二个。
         sub_args.watch = False
         sub_args.document = None
+
+        print_message(_("子项目 · %(name)s") % {"name": name}, "additional")
+
         with contextlib.chdir(original_cwd):
-            console.print(f"[bold cyan]{_('▶ 子项目: %(name)s') % {'name': name}}[/bold cyan]")
             started = time.perf_counter()
             ok = True
             error = ""
@@ -154,16 +188,19 @@ def _run_all_subprojects(args, cp, logger) -> None:
 
             log_path = original_cwd / "Auxiliary" / f"{name}.log"
             log_rel = log_path.relative_to(original_cwd).as_posix() if log_path.exists() else None
-            records.append({
+            record = {
                 "name": name,
                 "ok": ok,
                 "elapsed": elapsed,
                 "log_rel": log_rel,
                 "error": error,
-            })
+                "path": str(rel) if rel else None,
+            }
+            records.append(record)
+            _print_subproject_panel(record, record["path"])
 
     # 汇总时长表：只列子项目级用时，不进退出码；无“跳过”条目。
-    entries = [(r["name"], f"{r['elapsed']:.4f} s") for r in records]
+    entries = [(r["name"], f"{r['elapsed']:.2f} s") for r in records]
     pair_stats_table(
         _("批量编译汇总"),
         entries,
@@ -176,17 +213,18 @@ def _run_all_subprojects(args, cp, logger) -> None:
     total = sum(r["elapsed"] for r in records)
     panel_kv(_("成功"), f"{len(succeeded)} 个")
     panel_kv(_("失败"), f"{len(failed)} 个", value_style="red" if failed else "green")
-    panel_kv(_("总用时"), f"{total:.4f} s", value_style="dim")
+    panel_kv(_("总用时"), f"{total:.2f} s", value_style="dim")
 
-    for r in failed:
-        panel_kv(r["name"], _("编译失败"), value_style="red")
-        if r["log_rel"] is not None:
-            panel_kv(_("诊断日志"), r["log_rel"], value_style="dim")
-        if r["error"]:
-            panel_kv(_("错误"), r["error"], value_style="red")
+    if failed:
+        category_header(_("失败"), f"{len(failed)}")
+        for r in failed:
+            panel_kv(r["name"], _("编译失败"), value_style="red")
+            if r["log_rel"] is not None:
+                panel_kv(_("诊断日志"), r["log_rel"], value_style="dim")
+            if r["error"]:
+                panel_kv(_("错误"), r["error"], value_style="red")
 
     console.print()
-    from ..ui_messages import panel_rule
     panel_rule("=", style="white")
 
     if failed:

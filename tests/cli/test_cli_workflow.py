@@ -152,6 +152,48 @@ def test_no_project_name_skips_run_but_finalizes(wired):
     assert calls == ["early", "build", "resolve_target", "magic", "finalize"]
 
 
+def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, capsys):
+    """``-ap``：子项目条幅按 预检/编译/产物归位 分步，汇总失败项进 ``+-- [失败]`` 块。"""
+    from pytexmk import lifecycle
+    from pytexmk.config import ConfigParser
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".pytexmkrc").write_text(
+        '[subprojects]\none = "one/paper.tex"\ntwo = "two/paper.tex"\n',
+        encoding="utf-8",
+    )
+    cp = ConfigParser()
+    cp.user_config_path = tmp_path / "user.toml"
+
+    outcomes = iter([None, SystemExit(1)])
+
+    def fake_run(sub_args):
+        outcome = next(outcomes)
+        if outcome is not None:
+            raise outcome
+
+    monkeypatch.setattr(cli_workflow, "run_workflow", fake_run)
+    monkeypatch.setattr(
+        lifecycle, "exit_pytexmk", lambda code=0: (_ for _ in ()).throw(SystemExit(code))
+    )
+
+    args = SimpleNamespace(
+        watch=False, subproject=None, all_subprojects=True, document=None
+    )
+    logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
+
+    with pytest.raises(SystemExit):
+        cli_workflow._run_all_subprojects(args, cp, logger)
+
+    out = capsys.readouterr().out
+    assert "开始批量编译子项目 · 2 项" in out
+    assert "+-- [预检]" in out
+    assert "+-- [编译]" in out
+    assert "+-- [产物归位]" in out
+    assert "+-- [失败]" in out
+    assert "two" in out
+
+
 def test_before_build_hook_runs_before_dispatch(wired):
     calls, _ = wired
 

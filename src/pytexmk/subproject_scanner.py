@@ -862,6 +862,7 @@ def print_subproject_panel(
             value.append(badge_text, style=badge_style)
         panel_kv(label, value)
 
+    console.print()
     panel_rule("=", style="white")
     compilable = [item for item in entries if _panel_fields(item)[2]]
     if compilable:
