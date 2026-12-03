@@ -310,7 +310,7 @@ CI 建议直接使用退出码：编译成功为 `0`，编译失败为 `5`；需
 | `[submission] keep_preamble` | `false` | `true` = 保留原导言区（默认注释 fontspec/unicode-math/ctex） |
 | `[submission] preset` | `"default"` | `default` = 保留目录结构打包；`em` = Editorial Manager 平铺 ZIP，上传指南置于 ZIP 旁 |
 
-EM 平铺包按后缀自动归类，无需配置：主稿/章节 `.tex`、`.bib`、`.bbl`、`.bst`、样式宏包与索引/术语表产物归 **Manuscript**；插图后缀（`.png/.jpg/.jpeg/.eps/.pdf/.svg/.tif/.tiff/.gif` 等）归 **Figure**；`.nlo/.nls/.ilg` 属官方指南列举的 Manuscript，其余官方未列举的索引/术语表产物（`.idx/.ind/.glstex` 等）在指南中标「需核对」。各平台/流程的官方要求、链接与人工核对记录见 [docs/submission-presets.md](docs/submission-presets.md)。
+EM 平铺包按后缀自动归类，无需配置：主稿/章节 `.tex`、`.bib`、`.bbl`、`.bst`、样式宏包与索引/术语表产物归 **Manuscript**；插图后缀（`.png/.jpg/.jpeg/.eps/.pdf/.svg/.tif/.tiff/.gif` 等）归 **Figure**；`.nlo/.nls/.ilg` 属官方指南列举的 Manuscript，其余官方未列举的索引/术语表产物（`.idx/.ind/.glstex` 等）在指南中标「需核对」。命中 EM/系统非法字符或 Windows 保留名（`CON/PRN/AUX/NUL/COMx/LPTx`）的文件名会在落盘前阻断并列出，不自动改名；原始 `.log` 推断出的构建引擎与本次打包验证引擎不一致时给出告警（不阻断）。各平台/流程的官方要求、链接与人工核对记录见 [docs/submission-presets.md](docs/submission-presets.md)。
 
 > 期刊只支持 pdflatex 时，`-sp` 会注释 fontspec/unicode-math/ctex 等不兼容
 > 宏包并补 `fontenc`/`inputenc`/`textcomp`，但**不转换正文里的 Unicode 字符**：
