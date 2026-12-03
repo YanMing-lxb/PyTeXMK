@@ -62,6 +62,11 @@ jobs:
           See \ref{sec:intro}. Unicode: α ≤ β, 25°C, café.
           \end{document}
           TEX
+          # 无头 CI 没有 PDF 阅读器：项目级配置显式关闭编译后预览，避免拉起外部程序
+          cat > .pytexmkrc <<'RC'
+          [pdf]
+          pdf_preview_status = false
+          RC
           uv run --project "$GITHUB_WORKSPACE" pytexmk main -f
           test -f Build/main.pdf
           test ! -e main.aux
@@ -70,6 +75,7 @@ jobs:
           UNPACKED="$(mktemp -d)"
           unzip -q Submission/main-submission.zip -d "$UNPACKED"
           cd "$UNPACKED"
+          cp "$WORK/.pytexmkrc" .
           grep -Fq '\ensuremath{\alpha}' main.tex
           uv run --project "$GITHUB_WORKSPACE" pytexmk main -p -f
           test -s Build/main.pdf
