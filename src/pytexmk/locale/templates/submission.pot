@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 03:34+0800\n"
+"POT-Creation-Date: 2026-12-03 11:19+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -69,6 +69,10 @@ msgid ".fls 中没有可识别的项目内 INPUT 记录，已取消按后缀兜�
 msgstr ""
 
 msgid ".fls 未覆盖当前主文件，已取消按后缀兜底收集"
+msgstr ""
+
+#, python-format
+msgid "原始构建使用 %(log_engine)s，本次打包验证使用 %(engine)s，请确认引擎一致: "
 msgstr ""
 
 msgid "# PyTeXMK 投稿包说明"
@@ -269,20 +273,23 @@ msgstr ""
 msgid "主文件不存在，无法生成投稿包: "
 msgstr ""
 
+msgid "含 EM/系统不接受的字符"
+msgstr ""
+
+msgid "系统保留名"
+msgstr ""
+
 msgid "文件不在项目目录内，已跳过: "
 msgstr ""
 
 msgid "平铺文件名冲突，无法自动消歧"
 msgstr ""
 
-msgid "文件名含 EM/系统不接受的字符: "
-msgstr ""
-
-msgid "文件名是系统保留名: "
-msgstr ""
-
 #, python-format
 msgid "扩展名 %(s)s 不在 EM 常用清单内，上传前请核对期刊是否允许: "
+msgstr ""
+
+msgid "文件名非法或为系统保留名，未自动改名"
 msgstr ""
 
 msgid "动态路径无法自动解析: "

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 03:34+0800\n"
+"POT-Creation-Date: 2026-12-03 11:19+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -98,6 +98,9 @@ msgstr "Previous successful pack"
 
 msgid "本次未发布新包；目录下没有可保留的成功 ZIP"
 msgstr "No new pack published; no successful ZIP kept in the directory"
+
+msgid "保留的旧指南"
+msgstr "Previous successful guide"
 
 msgid "错误"
 msgstr "Error"
@@ -193,7 +196,9 @@ msgstr "PDF freshness"
 
 #, python-format
 msgid "PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。"
-msgstr "PDF is older than %(n)s packed file(s) (e.g. %(f)s); recompile before repackaging."
+msgstr ""
+"PDF is older than %(n)s packed file(s) (e.g. %(f)s); recompile before "
+"repackaging."
 
 msgid "PDF 产物"
 msgstr "PDF output"

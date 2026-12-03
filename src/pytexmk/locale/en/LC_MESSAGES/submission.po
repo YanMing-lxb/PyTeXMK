@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 03:34+0800\n"
+"POT-Creation-Date: 2026-12-03 11:19+0800\n"
 "PO-Revision-Date: 2026-12-02 18:01+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -89,6 +89,10 @@ msgid ".fls 未覆盖当前主文件，已取消按后缀兜底收集"
 msgstr ""
 "The .fls does not cover the current main file; suffix fallback collection"
 " removed"
+
+#, python-format
+msgid "原始构建使用 %(log_engine)s，本次打包验证使用 %(engine)s，请确认引擎一致: "
+msgstr "Original build used %(log_engine)s; this pack validation uses %(engine)s. Please confirm the engines match: "
 
 msgid "# PyTeXMK 投稿包说明"
 msgstr "# PyTeXMK Submission Pack Notes"
@@ -320,10 +324,18 @@ msgid "## 包内文件"
 msgstr "## Files in pack"
 
 msgid "未被当前主稿引用，未打入投稿包: "
-msgstr "Not referenced by the current main manuscript; excluded from the submission pack: "
+msgstr ""
+"Not referenced by the current main manuscript; excluded from the "
+"submission pack: "
 
 msgid "主文件不存在，无法生成投稿包: "
 msgstr "Main file missing; cannot build submission pack: "
+
+msgid "含 EM/系统不接受的字符"
+msgstr "Characters not accepted by EM/OS"
+
+msgid "系统保留名"
+msgstr "Reserved OS name"
 
 msgid "文件不在项目目录内，已跳过: "
 msgstr "File outside project directory, skipped: "
@@ -331,17 +343,14 @@ msgstr "File outside project directory, skipped: "
 msgid "平铺文件名冲突，无法自动消歧"
 msgstr "Flat filename conflict; cannot disambiguate automatically"
 
-msgid "文件名含 EM/系统不接受的字符: "
-msgstr "Filename contains characters not accepted by EM/OS: "
-
-msgid "文件名是系统保留名: "
-msgstr "Filename is a reserved OS name: "
-
 #, python-format
 msgid "扩展名 %(s)s 不在 EM 常用清单内，上传前请核对期刊是否允许: "
 msgstr ""
 "Suffix %(s)s is not in the common EM list; verify with the journal "
 "whether it allows uploading: "
+
+msgid "文件名非法或为系统保留名，未自动改名"
+msgstr "Filename is illegal or a reserved OS name; not renamed automatically"
 
 msgid "动态路径无法自动解析: "
 msgstr "Dynamic path cannot be resolved automatically: "
@@ -512,4 +521,10 @@ msgstr "Missing optional log file: "
 #~ "collected by suffix whitelist, unreferenced"
 #~ " files may have leaked in; compile"
 #~ " once before packing."
+
+#~ msgid "文件名含 EM/系统不接受的字符: "
+#~ msgstr "Filename contains characters not accepted by EM/OS: "
+
+#~ msgid "文件名是系统保留名: "
+#~ msgstr "Filename is a reserved OS name: "
 
