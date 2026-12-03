@@ -28,12 +28,15 @@ from ..ui_messages import (
     panel_rule as _panel_rule,
 )
 from ..ui_messages import (
+    phase_header,
     print_message,
+    suppressed_output,
 )
 from ..ui_messages import (
     wrap_display as _wrap_display,
 )
-from ..ui_theme import console
+from ..ui_theme import console, presenter
+from .cli_panel import CuratedPanel, is_curated, print_compile_round
 from .cli_state import WorkflowState
 
 _ = set_language("cli_workflow")
@@ -41,7 +44,7 @@ _ = set_language("cli_workflow")
 
 @dataclass
 class _CleanResult:
-    """清理结果：仍可按 ``removed, failed = ...`` 解包，另带分组计数。"""
+    """清理结果及分组计数。"""
 
     removed: list[Path]
     failed: list[tuple[Path, str]]
@@ -49,10 +52,6 @@ class _CleanResult:
     build_count: int
     build_paths: list[Path]
     folder_count: int = 0
-
-    def __iter__(self):
-        yield self.removed
-        yield self.failed
 
 
 def _clean_elapsed(state: WorkflowState) -> float:
@@ -157,11 +156,10 @@ def clean_main(args, state: WorkflowState) -> None:
 def clean_recursive(args, state: WorkflowState) -> None:
     """处理 ``-ca/-Ca``：按后缀递归清理全项目辅助文件。
 
-    ``-Ca`` 在能确定主文件时额外删除 ``Build/`` 里的 PDF/SyncTeX；``-ca``
-    永远只删辅助文件。不再保留“可能属于作者”的文件清单。
+    ``-Ca`` 额外删除根主文件和各子项目的 PDF/SyncTeX。
     """
-    targets = _recursive_clean_targets(args, state)
     build_paths = _recursive_build_targets(args, state)
+    targets = _recursive_clean_targets(args, state, build_paths=build_paths)
     build_set = set(build_paths)
     removed, failed = state.mro.remove_paths(targets)
     state.runtime_dict["clear_all_aux_auxdir"] = 0
@@ -184,33 +182,72 @@ def clean_recursive(args, state: WorkflowState) -> None:
         exit_pytexmk(EXIT_ERROR)
 
 
-def _recursive_clean_targets(args, state: WorkflowState) -> list[Path]:
+def _recursive_clean_targets(
+    args, state: WorkflowState, *, build_paths: list[Path] | None = None,
+) -> list[Path]:
     """递归清理的实际目标清单（后缀匹配，无保护清单）。
 
     ``-Ca`` 额外把 outdir 里的主输出文件（PDF / SyncTeX）纳入同一清单；
     ``-ca`` 不删任何输出。主文件名未确定时 ``state.output_name`` 为空，
     此时不会加入 ``.pdf``/``.synctex.gz`` 这类无主名称。
     """
-    targets: list[Path] = []
-    for path in iter_matched_files(".", state.aux_regex_files):
-        targets.append(path)
-
-    for candidate in _recursive_build_targets(args, state):
-        if candidate not in targets:
-            targets.append(candidate)
-    return targets
+    if build_paths is None:
+        build_paths = _recursive_build_targets(args, state)
+    return list(dict.fromkeys([*iter_matched_files(".", state.aux_regex_files), *build_paths]))
 
 
 def _recursive_build_targets(args, state: WorkflowState) -> list[Path]:
     """``-Ca`` 额外要删的输出文件（PDF/SyncTeX 等）；``-ca`` 返回空清单。"""
-    if not getattr(args, "clean_recursive_out", False) or not state.output_name:
+    if not getattr(args, "clean_recursive_out", False):
         return []
     outdir = Path(state.outdir)
-    return [
+    targets = [
         candidate
         for name in state.out_files
-        if (candidate := outdir / name).exists()
+        if state.output_name and (candidate := outdir / name).is_file()
     ]
+    if getattr(state, "config_dict", None) is not None:
+        targets.extend(_subproject_output_targets(state))
+    return list(dict.fromkeys(targets))
+
+
+def _subproject_output_targets(state: WorkflowState) -> list[Path]:
+    from ..context import ContextResolver
+    from ..layout import OUT_SUFFIXES
+    from ..subproject_scanner import discover_subprojects, has_magic
+
+    root = Path.cwd().resolve()
+    resolver = ContextResolver(None)
+    config = state.config_dict
+    sources = {
+        root / entry.rel / f"{name}.tex"
+        for entry in discover_subprojects(root, config)
+        for name in entry.candidates or ([entry.main] if entry.main else [])
+    }
+    for alias, target in resolver.build_subprojects(config, root).items():
+        if target.is_file() and target.suffix.lower() == ".tex":
+            sources.add(target)
+        elif target.is_dir() and target != root:
+            if main := resolver.subproject_mains.get(alias):
+                sources.add(target / f"{main}.tex")
+            sources.update(
+                path for path in target.glob("*.tex") if path.is_file() and has_magic(path)
+            )
+
+    default_outdir = (config.get("folder") or {}).get("outdir") or "./Build/"
+    targets = []
+    for source in sorted(sources):
+        if not source.is_file() or not source.resolve().is_relative_to(root):
+            continue
+        magic = state.mfo.search_magic_comments([source], ["outdir"])
+        outdir = (source.parent / magic.get("outdir", {}).get(source, default_outdir)).resolve()
+        if not outdir.is_relative_to(root):
+            continue
+        for suffix in OUT_SUFFIXES:
+            candidate = outdir / f"{source.stem}{suffix}"
+            if candidate.is_file() and candidate.resolve().is_relative_to(root):
+                targets.append(candidate.relative_to(root))
+    return targets
 
 
 def _pack_only(args) -> bool:
@@ -246,10 +283,17 @@ def run(args, state: WorkflowState) -> None:
         if not repair.value:
             exit_pytexmk(EXIT_ERROR)
         return
+    if getattr(args, "submission_pack", False):
+        _submission_header(args, state)
     if _pack_only(args):
         _submission_pack(args, state)
         return
-    compiled = _compile(args, state)
+    # 投稿包流程（含 -f -sp）的编译流水账默认收拢进打包面板；-vb 恢复完整回显。
+    quiet = getattr(args, "submission_pack", False) and not bool(
+        getattr(args, "verbose", False)
+    )
+    with suppressed_output(quiet):
+        compiled = _compile(args, state)
     if compiled and getattr(args, "submission_pack", False):
         _submission_pack(args, state)
 
@@ -260,6 +304,16 @@ def _relative(path: Path, root: Path) -> str:
         return path.resolve().relative_to(root).as_posix()
     except (OSError, ValueError):
         return str(path)
+
+
+def _link_label(path: Path, root: Path) -> Text:
+    """可点击路径标签：相对路径显示，链接指向绝对 ``file://`` URI（VSCode 可跳转）。"""
+    rel = _relative(path, root)
+    try:
+        uri = path.resolve().as_uri()
+        return Text.from_markup(f"[dim][link={uri}]{rel}[/link][/dim]")
+    except (OSError, ValueError):
+        return Text(rel, style="dim")
 
 
 def _char_file_count(compat) -> int:
@@ -312,45 +366,141 @@ def _pack_issue_lines(compat, *, sanitize: bool, verbose: bool = False) -> list[
     return issues
 
 
+def _submission_header(args, state: WorkflowState) -> None:
+    print_message(_("开始投稿包处理"), "additional")
+    em = getattr(state, "submission_preset", "default") == "em"
+    _panel_kv(_("处理类型"), _("EM 投稿包") if em else _("普通投稿包"))
+    if _pack_only(args):
+        if getattr(state, "project_name", ""):
+            _panel_kv(_("主文件名"), f"{state.project_name}.tex")
+        if getattr(state, "compiled_program", ""):
+            _panel_kv(_("编译程序"), state.compiled_program)
+
+
+def _print_pack_issues(compat, *, sanitize: bool, verbose: bool) -> None:
+    issues = _pack_issue_lines(compat, sanitize=sanitize, verbose=verbose)
+    pkg_pending = 0 if sanitize else len(compat.incompatible_packages)
+
+    # 问题块：分类头给出“字符数/文件数”，条目只列前 5 项（-vb 时全列），
+    # 其余指向诊断日志；块内提示已并入标题。
+    if issues:
+        console.print()
+        chars = len(compat.non_ascii_chars)
+        counts = [f"{chars}c", f"{_char_file_count(compat)}f"]
+        if pkg_pending:
+            counts.append(f"{pkg_pending}p")
+        counts = [item for item in counts if item[:-1] != "0"]
+        _category_header(_("扫描解析"), "/".join(counts))
+        if verbose:
+            console.print(
+                Text("  " + _("计数：c 字符 / f 文件 / p 宏包"), style="dim")
+            )
+        if not verbose and len(issues) <= 5:
+            console.print(
+                Text(
+                    "  " + _("pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"),
+                    style="bold red",
+                )
+            )
+        limit = len(issues) if verbose else 5
+        for issue in issues[:limit]:
+            for line in _wrap_display(issue, total_len - 4):
+                console.print(Text("    " + line, style="red"))
+        if len(issues) > limit:
+            console.print(
+                Text("    " + _("其余 %(n)s 项见诊断日志") % {"n": len(issues) - limit}, style="dim")
+            )
+
+def _print_pack_warnings(warnings: list[str]) -> None:
+    if warnings:
+        extra = "" if len(warnings) == 1 else _(" 等 %(n)s 项") % {"n": len(warnings)}
+        _panel_kv(_("打包告警"), warnings[0] + extra, value_style="yellow")
+
+
+def _print_validation_summary(validation, *, verbose: bool) -> None:
+    console.print()
+    phase_header(_("编译结束"))
+    engine = validation.engine or "?"
+    detail = _("通过 · %(engine)s") % {"engine": engine}
+    if validation.pdf_pages is not None:
+        detail = _("通过 · %(engine)s · %(pages)s 页") % {
+            "engine": engine,
+            "pages": validation.pdf_pages,
+        }
+    _panel_kv(_("验证复编"), detail, value_style="green")
+    if validation.rounds is not None:
+        _panel_kv(_("复编轮数"), _("%(n)s 轮") % {"n": validation.rounds}, value_style="dim")
+    if verbose and validation.engine_version and validation.engine_version != "?":
+        version = validation.engine_version
+        if validation.distribution and validation.distribution != "?":
+            version += f"（{validation.distribution}）"
+        _panel_kv(_("引擎版本"), version, value_style="dim")
+
+    if validation.summary_available:
+        warnings = validation.summary_warnings + validation.summary_typesetting
+        errors = validation.summary_errors
+        _panel_kv(_("警告问题"), _("%(n)s 个") % {"n": warnings}, value_style="yellow" if warnings else "")
+        _panel_kv(_("报错问题"), _("%(n)s 个") % {"n": errors}, value_style="red" if errors else "")
+    if validation.undefined_refs:
+        _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
+    if validation.undefined_citations:
+        _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
+    if verbose and validation.warning_block:
+        console.print()
+        for line in validation.warning_block.splitlines():
+            console.print(Text(line))
+
+
 def _submission_pack(args, state: WorkflowState) -> None:
     """生成投稿 zip，打印摘要；正文不做自动转换，问题在面板下方逐条报出。"""
-    from ..submission import MissingFlsError, build_pack
+    from ..submission import (
+        MissingFlsError,
+        _validation_warning_items,
+        build_pack,
+        count_submission_files,
+    )
 
     submit_dir = state.submission_output_dir
     sanitize = not state.submission_keep_preamble
     root = Path().resolve()
     verbose = bool(getattr(args, "verbose", False))
+    # 打包期内部的 EM 验证构建（解包复编）流水账默认收拢：命令行 / 逐轮横幅 /
+    # 检测报告 / 收尾横幅不直出，结论以面板 KV 回填；-vb 恢复完整回显。
+    quiet = not verbose
+
+    def on_validation_start() -> None:
+        print_message(_("开始验证复编"), "running", output=presenter)
+
     started = time.perf_counter()
-    # 打包三阶段短进度：收集依赖 → 准备候选包 → 解包验证；阶段用时仅 -vb 附在面板。
-    _category_header(_("收集依赖"))
     try:
-        result = build_pack(
-            Path(),
-            state.project_name,
-            state.outdir,
-            state.auxdir,
-            pdf_name=state.output_name,
-            submit_dir=submit_dir,
-            # 开关全部来自配置文件 [submission]；命令行不再暴露 include-bib / pack-verify。
-            sanitize=sanitize,
-            reproducible=state.submission_reproducible,
-            preset=getattr(state, "submission_preset", "default"),
-            engine=getattr(state, "compiled_program", None),
-            shell_escape=getattr(state, "shell_escape", "true"),
-            interaction=getattr(state, "interaction", None) or None,
-            extra_args=getattr(args, "extra_args", None),
-            max_extra=getattr(state, "max_extra_compilations", 8),
-        )
+        with suppressed_output(quiet):
+            result = build_pack(
+                Path(),
+                state.project_name,
+                state.outdir,
+                state.auxdir,
+                pdf_name=state.output_name,
+                submit_dir=submit_dir,
+                # 开关全部来自配置文件 [submission]；命令行不再暴露 include-bib / pack-verify。
+                sanitize=sanitize,
+                reproducible=state.submission_reproducible,
+                preset=getattr(state, "submission_preset", "default"),
+                engine=getattr(state, "compiled_program", None),
+                shell_escape=getattr(state, "shell_escape", "true"),
+                interaction=getattr(state, "interaction", None) or None,
+                extra_args=getattr(args, "extra_args", None),
+                max_extra=getattr(state, "max_extra_compilations", 8),
+                on_validation_start=on_validation_start,
+                on_validation_round=print_compile_round,
+            )
     except MissingFlsError as exc:
         # 缺 .fls 硬前置：不兜底出包，点名主文件 / 预期清单 / 建议命令，旧包保留不动。
         print_message(_("无法生成投稿包"), "error")
 
-        _category_header(_("失败阶段"))
+        _category_header(_("失败"))
         _panel_kv(_("主文件"), _relative(exc.main_file, root))
         _panel_kv(_("预期清单"), _relative(exc.fls_path, root))
         _panel_kv(_("原因"), str(exc), value_style="red")
-
-        _category_header(_("缺失项/定位信息"))
         _panel_kv(
             _("可执行命令"),
             f"pytexmk -f {state.project_name}.tex",
@@ -360,7 +510,6 @@ def _submission_pack(args, state: WorkflowState) -> None:
         old_pack = (root / submit_dir) / f"{state.project_name}-submission.zip"
         if getattr(state, "submission_preset", "default") == "em":
             old_pack = old_pack.with_name(f"{state.project_name}-em-submission.zip")
-        _category_header(_("旧包状态"))
         if old_pack.exists():
             _panel_kv(_("旧包状态"), _("保留未改动: ") + _relative(old_pack, root))
         else:
@@ -370,35 +519,28 @@ def _submission_pack(args, state: WorkflowState) -> None:
         exit_pytexmk(EXIT_ERROR)
     elapsed = time.perf_counter() - started
 
-    validation_failed = result.em_validation is not None and not result.em_ok
+    validation = result.em_validation
 
-    if validation_failed:
+    if validation is not None and not result.em_ok:
         # 验证失败：先打印本次诊断与旧包状态，再以非零退出；不对尚未发布的
         # 最终 ZIP 调 .stat()，也不在此时宣称“投稿包已生成”。
-        validation = result.em_validation
-        print_message(_("投稿包验证未通过"), "error")
+        print_message(_("验证复编未通过"), "error")
 
-        _category_header(_("失败阶段"))
+        _category_header(_("失败"))
         if result.log_path is not None:
-            _panel_kv(_("诊断日志"), _relative(result.log_path, root), value_style="dim")
+            _panel_kv(_("诊断日志"), _link_label(result.log_path, root))
 
-        _category_header(_("缺失项/定位信息"))
-        if validation is not None:
-            if validation.error:
-                _panel_kv(_("错误"), validation.error, value_style="red")
-            if validation.missing_files:
-                _panel_kv(_("缺失文件"), ", ".join(validation.missing_files), value_style="red")
-            if validation.undefined_refs:
-                _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
-            if validation.undefined_citations:
-                _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
-        if result.warnings:
-            first = result.warnings[0]
-            extra = "" if len(result.warnings) == 1 else _(" 等 %(n)s 项") % {"n": len(result.warnings)}
-            _panel_kv(_("打包告警"), f"{first}{extra}", value_style="yellow")
+        if validation.error:
+            _panel_kv(_("错误"), validation.error, value_style="red")
+        if validation.missing_files:
+            _panel_kv(_("缺失文件"), ", ".join(validation.missing_files), value_style="red")
+        if validation.undefined_refs:
+            _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
+        if validation.undefined_citations:
+            _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
+        _print_pack_warnings(result.warnings)
 
         previous = result.zip_path
-        _category_header(_("旧包状态"))
         if previous is not None and previous.exists():
             _panel_kv(_("保留的旧包"), _relative(previous, root))
         else:
@@ -411,101 +553,52 @@ def _submission_pack(args, state: WorkflowState) -> None:
 
     size_mb = result.zip_path.stat().st_size / 1024 / 1024
 
+    preset = getattr(state, "submission_preset", "default")
+    em_preset = preset == "em"
+
+    if validation is not None:
+        _print_validation_summary(validation, verbose=verbose)
+
+    # ── 绿横幅 · 完成：包产物 / 日志 / 产物检查 ──
+    banner = _("EM 投稿包已生成") if em_preset else _("投稿包已生成")
     # 成功/完毕横幅用 ▓ 底纹（同“完成所有编译”），绿色粗分隔线。
-    print_message(_("投稿包已生成"), "success")
+    print_message(banner, "success")
 
     _panel_kv(_("包路径"), _relative(result.zip_path, root))
 
-    # 体积/文件数/页数/轮数合成一行“包信息”，不再各占一行。
-    from ..submission import count_submission_files
-
+    # 体积/文件数/页数合成一行“包信息”，不再各占一行；轮次归到验证复编段。
     parts = [_("%(n)s 个文件") % {"n": count_submission_files(result.files)}]
-    if result.pdf_pages is not None:
+    if not em_preset and result.pdf_pages is not None:
         parts.append(_("PDF %(n)s 页") % {"n": result.pdf_pages})
-    if result.rounds is not None:
-        parts.append(_("编译 %(n)s 轮") % {"n": result.rounds})
-    else:
-        parts.append(_("轮数未知"))
     _panel_kv(
         _("包信息"),
         _("体积 %(size)s MB (%(detail)s)")
         % {"size": f"{size_mb:.2f}", "detail": _("，").join(parts)},
     )
-    if result.sanitized:
-        _panel_kv(
-            _("导言区"),
-            _("%(n)s 项（已自动处理）") % {"n": len(result.sanitized)},
-            value_style="yellow",
-        )
-    if result.log_path is not None:
-        _panel_kv(_("诊断日志"), _relative(result.log_path, root), value_style="dim")
-    if result.sha256:
-        digest = result.sha256 if verbose else result.sha256[:16] + _("…（完整值见日志）")
-        _panel_kv("SHA-256", digest, value_style="dim")
-    if verbose:
-        _panel_kv(_("打包耗时"), f"{elapsed:.2f} s", value_style="dim")
 
-    # 候选 ZIP 本机编译验证结论；两种预设都验证一次，失败时保留上次成功包。
-    validation = result.em_validation
-    if validation is not None:
-        _category_header(_("编译验证"))
-    if result.em_ok and validation is not None:
-        pages = validation.pdf_pages if validation.pdf_pages is not None else "?"
-        detail = _("通过 · %(engine)s · %(pages)s 页") % {
-            "engine": validation.engine or "?",
-            "pages": pages,
-        }
-        _panel_kv(_("编译验证"), detail, value_style="green")
-        if validation.rounds is not None:
-            _panel_kv(_("验证轮数"), _("%(n)s 轮") % {"n": validation.rounds}, value_style="dim")
-        else:
-            _panel_kv(_("验证轮数"), _("未知"), value_style="dim")
-        if verbose:
-            version_detail = f"{validation.engine_version or '?'}（{validation.distribution or '?'}）"
-            _panel_kv(_("引擎版本"), version_detail, value_style="dim")
-        # 告警级：未定义交叉引用 / 文献引用不阻断发布，黄色提示需投稿前补齐。
-        if validation.undefined_refs:
-            _panel_kv(
-                _("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow"
-            )
-        if validation.undefined_citations:
-            _panel_kv(
-                _("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow"
-            )
-    elif validation is not None:
-        _panel_kv(
-            _("编译验证"),
-            _("未通过：已保留上次成功 ZIP，问题详见诊断日志"),
-            value_style="red",
-        )
     if getattr(result, "notes_path", None) is not None:
         _panel_kv(
             _("上传指南"),
             _relative(result.notes_path, root),
             value_style="dim",
         )
-    if result.warnings:
-        first = result.warnings[0]
-        extra = "" if len(result.warnings) == 1 else _(" 等 %(n)s 项") % {"n": len(result.warnings)}
-        _panel_kv(_("打包告警"), f"{first}{extra}", value_style="yellow")
+    if result.sha256:
+        digest = result.sha256 if verbose else result.sha256[:16] + _("…（完整值见日志）")
+        _panel_kv("SHA-256", digest, value_style="dim")
+    warnings = result.warnings
+    if validation is not None:
+        validation_warnings = {
+            f"{label}: {', '.join(names)}"
+            for label, names in _validation_warning_items(validation)
+        }
+        warnings = [warning for warning in warnings if warning not in validation_warnings]
+    _print_pack_warnings(warnings)
+    if result.log_path is not None:
+        _panel_kv(_("诊断日志"), _link_label(result.log_path, root))
 
-    # 产物检查只提示不拦截：PDF 旧于源码时，用户核对的版式与包内源码不同版。
-    # 告警都同步落诊断日志。
-    console.print()
-    _category_header(_("产物检查"))
-    dirty = False
-    if result.stale_sources:
-        first = result.stale_sources[0]
-        _panel_kv(
-            _("PDF 一致性"),
-            _("PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。")
-            % {"n": len(result.stale_sources), "f": first},
-            value_style="yellow",
-        )
-        dirty = True
-    if result.pdf_bytes is None:
-        # 没有 PDF 就没有“PDF 不旧于源码”这回事：诊断日志已写“未找到构建 PDF”，
-        # 面板不能再用绿色“通过”把这一项吞掉。
+    if em_preset:
+        _panel_kv(_("PDF 产物"), _("源码包不附编译 PDF"), value_style="dim")
+    elif result.pdf_bytes is None:
         pdf_rel = _relative(
             Path(state.outdir) / f"{state.output_name or state.project_name}.pdf",
             root,
@@ -515,53 +608,35 @@ def _submission_pack(args, state: WorkflowState) -> None:
             _("未找到 %(p)s，包内不带 PDF；建议先编译再打包") % {"p": pdf_rel},
             value_style="yellow",
         )
-        dirty = True
-    if not dirty:
+    elif result.stale_sources:
+        _panel_kv(
+            _("PDF 一致性"),
+            _("PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。")
+            % {"n": len(result.stale_sources), "f": result.stale_sources[0]},
+            value_style="yellow",
+        )
+    else:
         _panel_kv(
             _("产物检查"),
             _("通过：.fls 齐全，PDF 不旧于入包源码"),
             value_style="green",
         )
 
+    preamble = []
+    if result.sanitized:
+        preamble.append(_("%(n)s 项（已自动处理）") % {"n": len(result.sanitized)})
     if sanitize and result.compat.incompatible_packages:
         names = list(result.compat.incompatible_packages)
-        shown = _("、").join(names[:3]) + (_("等") if len(names) > 3 else "")
-        _panel_kv(
-            _("宏包"),
-            _("%(shown)s（已在提交副本中注释，无需手改）") % {"shown": shown},
-            value_style="yellow",
-        )
+        shown = _("、").join(names if verbose else names[:3])
+        if not verbose and len(names) > 3:
+            shown += _("等")
+        preamble.append(_("%(shown)s（已在提交副本中注释，无需手改）") % {"shown": shown})
+    if preamble:
+        _panel_kv(_("导言区"), " · ".join(preamble), value_style="yellow")
 
-    issues = _pack_issue_lines(result.compat, sanitize=sanitize, verbose=verbose)
-    pkg_pending = 0 if sanitize else len(result.compat.incompatible_packages)
+    _panel_kv(_("打包耗时"), f"{elapsed:.2f} s", value_style="dim")
+    _print_pack_issues(result.compat, sanitize=sanitize, verbose=verbose)
 
-    # 问题块：分类头给出“字符数/文件数”，条目只列前 5 项（-vb 时全列），
-    # 其余指向诊断日志；块内提示已并入标题，块尾用白线收尾。
-    if issues:
-        console.print()
-        chars = len(result.compat.non_ascii_chars)
-        counts = [f"{chars}c", f"{_char_file_count(result.compat)}f"]
-        if pkg_pending:
-            counts.append(f"{pkg_pending}p")
-        counts = [item for item in counts if item[:-1] != "0"]
-        _category_header(_("扫描解析"), "/".join(counts))
-        if verbose:
-            console.print(
-                Text("  " + _("计数：c 字符 / f 文件 / p 宏包"), style="dim")
-            )
-        console.print(
-            Text(
-                "  " + _("pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"),
-                style="bold red",
-            )
-        )
-        limit = len(issues) if verbose else 5
-        for line in issues[:limit]:
-            console.print(Text("    " + line, style="red"))
-        if len(issues) > limit:
-            console.print(
-                Text("    " + _("其余 %(n)s 项见诊断日志") % {"n": len(issues) - limit}, style="dim")
-            )
     console.print()
     _panel_rule("=", style="white")
 
@@ -572,8 +647,8 @@ def finalize(state: WorkflowState) -> None:
         state.pfo.pdf_preview(state.output_name, state.outdir)
         # 不再在这里 exit：耗时统计与成功摘要还没打印（U3）
 
-    # 批次子项目不出整张时长统计表：子项目用时由批次侧 perf_counter 记录。
-    if state.runtime_dict and not getattr(getattr(state, "args", None), "_batch_child", False):
+    # 批次子项目 / 投稿包编译段不出整张时长统计表：用时由面板逐轮回填记录。
+    if state.runtime_dict and not is_curated(state.args):
         time_print(
             state.start_time,
             state.runtime_dict,
@@ -585,7 +660,7 @@ def finalize(state: WorkflowState) -> None:
 def _clean(args, state: WorkflowState) -> tuple[list[Path], list[tuple[Path, str]]]:
     """-c / -C：清理主文件的辅助文件（-C 额外清理输出文件）。
 
-    返回 ``_CleanResult``（可按 ``removed, failed = ...`` 解包）；干跑不删除
+    返回 ``_CleanResult``；干跑不删除
     任何文件，计数因此为 0。
     """
     # 命名索引（author.idx/ind）与多套 glossary 产物不在静态列表里，先补齐
@@ -652,7 +727,15 @@ def _compile(args, state: WorkflowState) -> bool:
     """
     _apply_build_overrides(args, state)
     batch_child = bool(getattr(args, "_batch_child", False))
-    if not batch_child:
+    panel: CuratedPanel | None = None
+    if is_curated(args):
+        panel = CuratedPanel(state, Path.cwd())
+        state.round_callback = panel.round
+        if getattr(args, "submission_pack", False):
+            print_message(_("开始强制编译"), "running", output=presenter)
+        panel.preprocess()
+        panel.compile_header()
+    elif not batch_child:
         print_message(_("开始预处理"), "additional")
 
     if state.preflight_enabled:
@@ -662,19 +745,26 @@ def _compile(args, state: WorkflowState) -> bool:
             exit_pytexmk(EXIT_COMPILE_FAILED)
 
     if _can_skip_compile(args, state):
-        _report_skipped_compile(state)
+        if panel is None:
+            _report_skipped_compile(state)
+        else:
+            presenter.print("  " + _("源文件未变，复用上次编译产物"), style="dim")
         # 跳过编译不等于跳过诊断：日志分析照常执行，终端仍显示警告 / 错误。
         _finish_compile(state, status="skipped")
+        if panel is not None:
+            panel.postprocess()
         return True
 
     _prepare_project_state(state)
     before = capture_engine_outputs(state)
     _run_latex(state, args)
 
-    if not batch_child:
+    if not batch_child and panel is None:
         print_message(_("开始后处理"), "additional")
     publish_compiled_outputs(state, before)
     _finish_compile(state)
+    if panel is not None:
+        panel.postprocess()
     return True
 
 
@@ -730,7 +820,16 @@ def _prepare_project_state(state: WorkflowState) -> None:
 
 
 def _run_latex(state: WorkflowState, args) -> None:
-    """调用主编译入口 RUN；批次子项目（``_batch_child``）下静默内部横幅与报告。"""
+    """调用主编译入口 RUN。
+
+    批次子项目（``_batch_child``）与投稿包编译段（``submission_pack``）同属分段
+    面板子流程：静默 RUN 内部阶段横幅 / 每轮检测报告 / 收尾横幅，分步结论由
+    CuratedPanel 回填，口径与 ``-ap`` 批量子项目一致。
+    """
+    curated_child = bool(
+        getattr(args, "_batch_child", False)
+        or getattr(args, "submission_pack", False)
+    )
     RUN(
         state.runtime_dict,
         state.project_name,
@@ -748,7 +847,8 @@ def _run_latex(state: WorkflowState, args) -> None:
         interaction=state.interaction or None,
         jobname=state.output_name,
         max_extra=state.max_extra_compilations,
-        quiet=bool(getattr(args, "_batch_child", False)),
+        quiet=curated_child,
+        round_callback=state.round_callback,
     )
 
 
@@ -942,21 +1042,24 @@ def _finish_compile(state: WorkflowState, *, status: str = "ok") -> None:
     现有 .log 并按原格式展示警告 / 错误。末尾的下一步提示由 pytexlogs
     摘要的页脚统一给出，这里不再自己拼计数或第二个出口。
     """
+    curated = is_curated(getattr(state, "args", None))
     summary = report_summary(
         state.output_name,
         state.auxdir,
         root_file=f"{state.project_name}.tex",
         translate_fn=set_language("diagnostics"),
+        capture=curated,
     )
+    state.last_summary = summary
+    state.warning_block = summary.warning_block
     if status != "skipped":
         _record_output_digests(state)
     if not summary.available:
         return
-    batch_child = bool(getattr(getattr(state, "args", None), "_batch_child", False))
-    if summary.errors and not batch_child:
+    if summary.errors and not curated:
         # 错误分组只在上面的失败摘要里展开；成功路径也必须让计数可见，
         # 否则“0 退出码 + 有错误”会被当成完全没问题。
-        # 批次子项目下不在子流程里重复打印，错误收拢到批次条幅/汇总块。
+        # 批次子项目 / 投稿包编译段下不在子流程里重复打印，错误收拢到面板块。
         console.print(
             "[dim]" + _("检测到 %(e)s 个错误，详见编译日志中的 ERROR 条目。") % {"e": summary.errors} + "[/dim]"
         )

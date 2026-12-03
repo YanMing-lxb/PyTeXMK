@@ -23,7 +23,7 @@ import shutil
 import tempfile
 import time
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,7 +56,6 @@ PDFLATEX_INCOMPATIBLE = {
 _PACKAGE_RE = re.compile(r"\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{([^}]*)\}")
 
 #: 诊断日志里每个字符最多记录多少处 ``文件:行号``
-_MAX_CHAR_LOCATIONS = 10
 
 _PACKAGE_LINE_RE = re.compile(
     r"^\s*\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{([^}]*)\}(?P<rest>.*)$"
@@ -130,6 +129,15 @@ class EmValidation:
     error: str = ""
     #: 本次解包验证构建跑了几轮（读验证目录的共享状态；缺失为 None）
     rounds: int | None = None
+    #: 逐轮 LaTeX 耗时（秒），顺序与编译轮次一致；无回调时为空
+    round_times: list[float] = field(default_factory=list)
+    #: 验证日志的诊断计数；日志不可用时 ``summary_available=False``
+    summary_available: bool = True
+    summary_errors: int = 0
+    summary_warnings: int = 0
+    summary_typesetting: int = 0
+    #: 捕获的警告分组展开文本（面板在后处理段日志路径下方渲染）
+    warning_block: str = ""
 
 
 #: 默认预设包内随附的作者说明清单（README）；不计入面板“投稿文件数”。
@@ -223,8 +231,9 @@ def scan_compat(root: Path, sources: Iterable[Path]) -> CompatReport:
                     continue
                 report.non_ascii_chars[char] = report.non_ascii_chars.get(char, 0) + 1
                 slots = report.char_locations.setdefault(char, [])
-                if len(slots) < _MAX_CHAR_LOCATIONS:
-                    slots.append(f"{relative}:{line_no}")
+                spot = f"{relative}:{line_no}"
+                if not slots or slots[-1] != spot:
+                    slots.append(spot)
     return report
 
 
@@ -352,7 +361,7 @@ def _fls_files(root: Path, fls: Path) -> list[Path]:
 
 
 class MissingFlsError(Exception):
-    """缺少可读的 ``.fls`` 依赖清单：不再按后缀兜底收集，阻断打包。
+    """缺少可读的 ``.fls`` 依赖清单：无法确定编译依赖，阻断打包。
 
     携带主文件与预期清单路径，供 CLI 失败面板点名“缺哪份清单 / 建议先编译”。
     """
@@ -376,17 +385,17 @@ def _require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) -
     fls = aux_path / f"{build_name}.fls"
     reason: str | None = None
     if not fls.is_file():
-        reason = _("未找到可读的 .fls 依赖清单，已取消按后缀兜底收集")
+        reason = _("未找到 .fls 依赖清单")
     elif fls.stat().st_size == 0:
-        reason = _(".fls 依赖清单为空，已取消按后缀兜底收集")
+        reason = _(".fls 依赖清单为空")
     else:
         candidates = _fls_files(root, fls)
         if not candidates:
-            reason = _(".fls 中没有可识别的项目内 INPUT 记录，已取消按后缀兜底收集")
+            reason = _(".fls 中没有可识别的项目内 INPUT 记录")
         else:
             main_resolved = main_source.resolve()
             if not any(path.resolve() == main_resolved for path in candidates):
-                reason = _(".fls 未覆盖当前主文件，已取消按后缀兜底收集")
+                reason = _(".fls 未覆盖当前主文件")
     if reason is not None:
         raise MissingFlsError(reason, main_file=main_source, fls_path=fls)
     return fls
@@ -587,7 +596,6 @@ def _compat_log_lines(compat: CompatReport, sanitize: bool) -> list[str]:
             where = f"：{', '.join(spots)}" if spots else ""
             lines.append(f"- {char} (U+{ord(char):04X}) × {count}{where}")
         lines.append("")
-        lines.append(_("每个字符最多列 %(n)s 处位置；完整计数见上。") % {"n": _MAX_CHAR_LOCATIONS})
         lines.append(
             _(
                 "说明：注释（行首/行尾）、verbatim/comment 环境、\\url/\\lstinline 参数里的"
@@ -831,6 +839,8 @@ def build_pack(
     interaction: str | None = None,
     extra_args: list[str] | None = None,
     max_extra: int = 8,
+    on_validation_start: Callable[[], None] | None = None,
+    on_validation_round: Callable[[str, int, float], None] | None = None,
 ) -> PackResult:
     """生成投稿 zip：正文原样复制，只做导言区净化与兼容性报告。
 
@@ -858,6 +868,8 @@ def build_pack(
             interaction=interaction,
             extra_args=extra_args,
             max_extra=max_extra,
+            on_validation_start=on_validation_start,
+            on_validation_round=on_validation_round,
         )
 
     root = Path(root).resolve()
@@ -947,6 +959,8 @@ def build_pack(
             interaction=interaction,
             extra_args=extra_args,
             max_extra=max_extra,
+            on_validation_start=on_validation_start,
+            on_validation_round=on_validation_round,
         )
 
         if not validation.ok:
@@ -1652,6 +1666,7 @@ def _default_em_validator(
     interaction: str | None,
     extra_args: list[str] | None,
     max_extra: int,
+    on_validation_round: Callable[[str, int, float], None] | None = None,
 ) -> EmValidation:
     """在解包目录里复用现有引擎选择与编译流程做一次验证构建。"""
     import contextlib
@@ -1662,6 +1677,12 @@ def _default_em_validator(
     runtime: dict = {}
     out_files = [f"{project_name}{suffix}" for suffix in OUT_SUFFIXES]
     aux_files = [f"{project_name}{suffix}" for suffix in AUX_SUFFIXES]
+    round_times: list[float] = []
+
+    def _on_round(round_no: int, seconds: float) -> None:
+        round_times.append(seconds)
+        if on_validation_round is not None:
+            on_validation_round(engine, round_no, seconds)
 
     try:
         with contextlib.chdir(unpacked):
@@ -1682,6 +1703,8 @@ def _default_em_validator(
                 interaction=interaction,
                 jobname=project_name,
                 max_extra=max_extra,
+                quiet=True,
+                round_callback=_on_round,
             )
     except SystemExit as exc:
         validation.ok = False
@@ -1709,6 +1732,24 @@ def _default_em_validator(
         {m.group(1) for m in _MISSING_FILE_RE.finditer(log_content)}
         | {m.group(1) for m in _NO_FILE_RE.finditer(log_content)}
     )
+
+    from .diagnostics import report_summary
+
+    with contextlib.chdir(unpacked):
+        summary = report_summary(
+            project_name,
+            str(log_path.parent if log_path is not None else aux_dir),
+            root_file=f"{project_name}.tex",
+            translate_fn=set_language("diagnostics"),
+            capture=True,
+            include_summary_command=False,
+        )
+    validation.round_times = round_times
+    validation.summary_available = summary.available
+    validation.summary_errors = summary.errors
+    validation.summary_warnings = summary.warnings
+    validation.summary_typesetting = summary.typesetting
+    validation.warning_block = summary.warning_block
 
     pdf_path: Path | None = None
     for base in (out_dir, unpacked):
@@ -1741,23 +1782,32 @@ def _run_validation(
     interaction: str | None,
     extra_args: list[str] | None,
     max_extra: int,
+    on_validation_start: Callable[[], None] | None,
+    on_validation_round: Callable[[str, int, float], None] | None,
 ) -> EmValidation:
     """解包候选 ZIP 并用本机引擎编译验证一次；``validator`` 缺省走默认验证器。"""
-    validator_fn = validator or _default_em_validator
+    if on_validation_start is not None:
+        on_validation_start()
     unpacked = unpack_parent / "verify"
     unpacked.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(candidate_zip) as zf:
         zf.extractall(unpacked)
     if not (unpacked / f"{project_name}.tex").exists():
         return EmValidation(ok=False, engine=engine, error=_("主入口缺失: ") + f"{project_name}.tex")
-    return validator_fn(
+    options = {
+        "shell_escape": shell_escape,
+        "interaction": interaction,
+        "extra_args": extra_args,
+        "max_extra": max_extra,
+    }
+    if validator is not None:
+        return validator(unpacked, project_name, engine, **options)
+    return _default_em_validator(
         unpacked,
         project_name,
         engine,
-        shell_escape=shell_escape,
-        interaction=interaction,
-        extra_args=extra_args,
-        max_extra=max_extra,
+        on_validation_round=on_validation_round,
+        **options,
     )
 
 
@@ -1835,6 +1885,8 @@ def build_pack_em(
     interaction: str | None,
     extra_args: list[str] | None,
     max_extra: int,
+    on_validation_start: Callable[[], None] | None = None,
+    on_validation_round: Callable[[str, int, float], None] | None = None,
 ) -> PackResult:
     """EM 平铺包：收集依赖 → 平铺改写 → 从原项目 auxdir 收本轮产物 → 解包验证 ZIP → 落最终包。"""
     root = Path(root).resolve()
@@ -1981,6 +2033,8 @@ def build_pack_em(
             interaction=interaction,
             extra_args=extra_args,
             max_extra=max_extra,
+            on_validation_start=on_validation_start,
+            on_validation_round=on_validation_round,
         )
         validation.backends = backends
 

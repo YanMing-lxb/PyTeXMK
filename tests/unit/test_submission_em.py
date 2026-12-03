@@ -679,3 +679,28 @@ def test_em_guide_english_locale_uses_translations(en_submission_locale, tmp_pat
     log = result.log_path.read_text(encoding="utf-8")
     assert "Upload guide" in log
     assert "上传指南" not in log
+
+
+def test_default_validator_runs_validation_build_quiet(monkeypatch, tmp_path):
+    """EM 验证构建复用主编译流程，但须静默内部横幅 / 检测报告 / 收尾横幅。"""
+    from pytexmk import compile_engine
+
+    captured: dict = {}
+
+    def fake_run(runtime, name, engine, out_files, aux_files, outdir, auxdir, non_quiet, draft, **kwargs):
+        captured.update(kwargs)
+        return None
+
+    monkeypatch.setattr(compile_engine, "RUN", fake_run)
+    unpacked = tmp_path / "unpacked"
+    unpacked.mkdir()
+    sub._default_em_validator(
+        unpacked,
+        "main",
+        "PdfLaTeX",
+        shell_escape="true",
+        interaction=None,
+        extra_args=None,
+        max_extra=8,
+    )
+    assert captured["quiet"] is True

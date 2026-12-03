@@ -4,9 +4,12 @@ import argparse
 import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 
+from ..diagnostics import LogSummary
 from ..file_ops import FileMoveRemoveManager
 from ..layout import AUX_SUFFIXES, OUT_SUFFIXES, SYNCTEX_SUFFIXES
 from ..pdf_tools import PdfFileOperation
@@ -39,6 +42,11 @@ class WorkflowState:
     # ── 输入 ──
     args: argparse.Namespace
     logger: logging.Logger
+
+    #: 解析出的实际工作目录（子项目目录或项目根）；批次侧定位日志/产物用。
+    work_root: Path | None = None
+    #: 进入 work_root 之前的原始终端目录；面板相对路径 / 日志链接的基准。
+    root_cwd: Path | None = None
 
     # ── 三层合并后的运行时参数 ──
     config_dict: dict = field(default_factory=dict)
@@ -106,6 +114,12 @@ class WorkflowState:
     start_perf: float = field(default_factory=time.perf_counter)
     runtime_dict: dict = field(default_factory=dict)
     preview_after_compile: bool = False
+    #: 本轮日志诊断计数（警告/报错/可用性）；批次子项目回传批次侧回填面板。
+    last_summary: LogSummary | None = None
+    #: 捕获的警告分组展开文本（curated 面板在后处理段日志路径下方渲染）。
+    warning_block: str = ""
+    #: 每轮 LaTeX 结束后的回调 ``(轮次, 耗时秒)``；仅 curated 面板模式挂接。
+    round_callback: Callable[[int, float], None] | None = None
 
     # ── 工具实例（全流程单例复用）──
     mfo: MainFileOperation = field(default_factory=MainFileOperation)

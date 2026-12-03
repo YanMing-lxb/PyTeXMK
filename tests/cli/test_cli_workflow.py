@@ -153,7 +153,7 @@ def test_no_project_name_skips_run_but_finalizes(wired):
 
 
 def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, capsys):
-    """``-ap``：子项目条幅按 预检/编译/产物归位 分步，汇总失败项进 ``+-- [失败]`` 块。"""
+    """``-ap``：子项目条幅按 预处理/编译/后处理 三阶段分步，失败项进 ``+-- [失败]`` 块。"""
     from pytexmk import lifecycle
     from pytexmk.config import ConfigParser
 
@@ -165,9 +165,12 @@ def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, c
     cp = ConfigParser()
     cp.user_config_path = tmp_path / "user.toml"
 
-    outcomes = iter([None, SystemExit(1)])
+    (tmp_path / "main.tex").write_text(r"\documentclass{article}", encoding="utf-8")
+    calls = []
+    outcomes = iter([None, None, SystemExit(1)])
 
     def fake_run(sub_args):
+        calls.append(sub_args.subproject)
         outcome = next(outcomes)
         if outcome is not None:
             raise outcome
@@ -186,12 +189,114 @@ def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, c
         cli_workflow._run_all_subprojects(args, cp, logger)
 
     out = capsys.readouterr().out
-    assert "开始批量编译子项目 · 2 项" in out
-    assert "+-- [预检]" in out
-    assert "+-- [编译]" in out
-    assert "+-- [产物归位]" in out
+    assert calls == [None, "one", "two"]
+    assert "开始批量编译 · 3 项" in out
+    assert "PyTeXMK 批量编译汇总" in out
+    assert "PyTeXMK 运行时长:" in out
+    assert "总用时" not in out
     assert "+-- [失败]" in out
     assert "two" in out
+
+
+def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
+    """批量编译保留实时面板的主文件、逐轮耗时和诊断计数。"""
+    from pytexmk import lifecycle
+    from pytexmk.cli.cli_panel import CuratedPanel
+    from pytexmk.config import ConfigParser
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".pytexmkrc").write_text(
+        '[subprojects]\none = { path = "one", main = "paper" }\n',
+        encoding="utf-8",
+    )
+    cp = ConfigParser()
+    cp.user_config_path = tmp_path / "user.toml"
+
+    fake_summary = SimpleNamespace(warnings=3, typesetting=0, errors=0, available=True)
+    fake_state = SimpleNamespace(
+        output_name="paper",
+        compiled_program="LuaLaTeX",
+        synctex=True,
+        runtime_dict={"latex_1": 2.4528, "latex_2": 2.3232, "latex_after_pythontex": 0.1},
+        last_summary=fake_summary,
+        work_root=tmp_path / "one",
+        auxdir="Auxiliary",
+        warning_block="",
+    )
+
+    def fake_run(sub_args):
+        panel = CuratedPanel(fake_state, tmp_path)
+        panel.preprocess()
+        panel.compile_header()
+        panel.round(1, 2.4528)
+        panel.round(2, 2.3232)
+        panel.postprocess()
+
+    monkeypatch.setattr(cli_workflow, "run_workflow", fake_run)
+    monkeypatch.setattr(
+        lifecycle, "exit_pytexmk", lambda code=0: (_ for _ in ()).throw(SystemExit(code))
+    )
+
+    args = SimpleNamespace(
+        watch=False, subproject=None, all_subprojects=True, document=None
+    )
+    logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
+
+    with pytest.raises(SystemExit):
+        cli_workflow._run_all_subprojects(args, cp, logger)
+
+    out = capsys.readouterr().out
+    assert "项目路径" in out
+    assert "one" in out
+    assert "{'path'" not in out
+    assert "主文件名" in out
+    assert "paper.tex" in out
+    assert "编译程序" in out
+    assert "LuaLaTeX" in out
+    assert "警告问题" in out
+    assert "3 个" in out
+    assert "报错问题" in out
+    assert "运行 1 次 LuaLaTeX 成功" in out
+    assert "2.4528s" in out
+    assert "运行 2 次 LuaLaTeX 成功" in out
+    # pythontex 派生键不计入逐轮行
+    assert "0.1000s" not in out
+
+
+def test_all_subprojects_suppress_child_chatter_by_default(tmp_path, monkeypatch, capsys):
+    """``-ap`` 默认收拢子流程回显；``-vb`` 恢复完整命令/逐轮回显。"""
+    from pytexmk import lifecycle
+    from pytexmk.config import ConfigParser
+    from pytexmk.ui_theme import console
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".pytexmkrc").write_text('[subprojects]\none = "one"\n', encoding="utf-8")
+    cp = ConfigParser()
+    cp.user_config_path = tmp_path / "user.toml"
+
+    def fake_run(sub_args):
+        console.print("CHATTER_LINE")
+
+    monkeypatch.setattr(cli_workflow, "run_workflow", fake_run)
+    monkeypatch.setattr(
+        lifecycle, "exit_pytexmk", lambda code=0: (_ for _ in ()).throw(SystemExit(code))
+    )
+
+    def _args(verbose: bool):
+        return SimpleNamespace(
+            watch=False, subproject=None, all_subprojects=True, document=None,
+            verbose=verbose,
+        )
+
+    logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
+
+    with pytest.raises(SystemExit):
+        cli_workflow._run_all_subprojects(_args(False), cp, logger)
+    assert "CHATTER_LINE" not in capsys.readouterr().out
+
+    with pytest.raises(SystemExit):
+        cli_workflow._run_all_subprojects(_args(True), cp, logger)
+    assert "CHATTER_LINE" in capsys.readouterr().out
 
 
 def test_before_build_hook_runs_before_dispatch(wired):
@@ -244,3 +349,28 @@ def test_sp_with_force_compiles_then_packs(pack_spy):
 
     cli_compile.run(_run_args(force_rebuild=True), SimpleNamespace())
     assert pack_spy == ["compile", "pack"]
+
+
+def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
+    """``-sp`` 编译流水账默认隐藏；``-vb`` 恢复回显。"""
+    from pytexmk.cli import cli_compile
+    from pytexmk.ui_theme import console
+
+    calls: list[str] = []
+
+    def fake_compile(a, s):
+        console.print("SP_CHATTER")
+        calls.append("compile")
+        return True
+
+    monkeypatch.setattr(cli_compile, "_compile", fake_compile)
+    monkeypatch.setattr(cli_compile, "_submission_pack", lambda a, s: calls.append("pack"))
+
+    base = dict(pdf_repair=None, submission_pack=True, force_rebuild=True)
+
+    cli_compile.run(SimpleNamespace(**base, verbose=False), SimpleNamespace())
+    assert calls == ["compile", "pack"]
+    assert "SP_CHATTER" not in capsys.readouterr().out
+
+    cli_compile.run(SimpleNamespace(**base, verbose=True), SimpleNamespace())
+    assert "SP_CHATTER" in capsys.readouterr().out

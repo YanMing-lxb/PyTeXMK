@@ -13,11 +13,9 @@
 
 ``--json`` 模式复用同一次解析结果：``LogSummary.issues`` 带上 ``file``/``line``/
 ``text``，供编辑器插件或 CI 直接跳到出错行，不必再解析人类可读输出。
-
-PyTeXMK 依赖 ``pytexlogs>=0.6.4``；0.6.4 新增 ``hint_style`` / ``format_footer``，
-这里用运行时探测兼容仍装着 0.6.3 的环境（只影响展示，不影响解析）。
 """
 
+import io
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -168,32 +166,27 @@ def _parsed_logs(entries) -> list:
     return logs
 
 
-def _print_groups(
+def _render_groups(
     entries,
     *,
     jobname: str,
     root_file: str | None,
     max_entries: int | None = None,
-) -> None:
-    """用 PyTeXLogs 的 ``==== 汇总 ====`` + ``+-- [分类]`` 版式打印条目。
+    stream=None,
+) -> str:
+    """用 PyTeXLogs 的 ``==== 汇总 ====`` + ``+-- [分类]`` 版式渲染条目。
 
     宽度显式传 ``total_len``（PyTeXMK 自己的横幅宽度）：0.6.3 起摘要版式支持
     ``width=``，不传就退回库默认的 74 列，会和本程序 78 列的分隔线错位。
     ``max_entries`` 是**每个「等级 × 类别」分组**的上限（库的口径），``None``
     表示全量；折叠行与“还有 N 条”都由库自己排版，调用方不要再手写一份。
+
+    ``stream`` 传入缓冲时渲染进缓冲并返回拼接文本（curated 面板归位用）；
+    缺省写到共享 console。
     """
     from pytexlogs import print_summary
 
-    # 0.6.4 起 hint 默认 brief（一行说明，不带命令）；旧版没有该参数，
-    # 仍按原文案输出，避免为了一个展示细节把依赖锁死。
-    summary_kwargs: dict[str, Any] = {}
-    has_footer = _has_pytexlogs_footer()
-    if has_footer:
-        summary_kwargs["hint_style"] = "brief"
-        # 页脚由本模块统一打印：库返回的是中文 msgid，需经 PyTeXMK 的
-        # 翻译目录才能在 ``--lang en`` 下正确显示，因此关掉库内打印。
-        summary_kwargs["show_footer"] = False
-    print_summary(
+    return print_summary(
         _parsed_logs(entries),
         use_logger=False,
         non_quiet=True,
@@ -204,17 +197,26 @@ def _print_groups(
         language=_hint_language(),
         width=total_len,
         max_entries=max_entries,
-        **summary_kwargs,
+        stream=stream,
+        hint_style="brief",
+        show_footer=False,
     )
 
 
-def _has_pytexlogs_footer() -> bool:
-    """0.6.4 才导出 ``format_footer``；旧版返回 False，调用方退回原行为。"""
-    try:
-        from pytexlogs import format_footer  # noqa: F401
-    except ImportError:
-        return False
-    return True
+def _print_groups(
+    entries,
+    *,
+    jobname: str,
+    root_file: str | None,
+    max_entries: int | None = None,
+) -> None:
+    """成功/失败摘要的分组直打控制台（standalone 既有版式）。"""
+    _render_groups(
+        entries,
+        jobname=jobname,
+        root_file=root_file,
+        max_entries=max_entries,
+    )
 
 
 def _print_footer(*, has_errors: bool) -> None:
@@ -360,7 +362,7 @@ def report_failure(
         + _pytexlogs_command("check", log_path, "--open")
         + "[/dim]"
     )
-    if entries and _has_pytexlogs_footer():
+    if entries:
         _print_footer(has_errors=True)
     return summary
 
@@ -400,6 +402,8 @@ class LogSummary:
     available: bool = True
     #: 诊断来源：``log`` = 现场解析；``unavailable`` = 日志不可用；``none`` = 未请求。
     source: str = "log"
+    #: 捕获的警告分组展开文本（curated 面板在后处理段渲染）；standalone 不填充。
+    warning_block: str = ""
 
     @property
     def warn_total(self) -> int:
@@ -488,6 +492,8 @@ def report_summary(
     *,
     write_report: bool = False,
     report_path: str | None = None,
+    capture: bool = False,
+    include_summary_command: bool = True,
 ) -> LogSummary:
     """编译成功后用 PyTeXLogs 的分组版式报警告；返回按级别统计的条目数量。
 
@@ -531,30 +537,51 @@ def report_summary(
     if not counts.warn_total:
         return counts
     log_path = Path(auxdir) / f"{jobname}.log"
+    block: list[str] = []
     if warnings:
-        _print_groups(
-            warnings,
-            jobname=jobname,
-            root_file=root_file,
-            max_entries=MAX_SUCCESS_WARNINGS,
-        )
-        if len(warnings) > MAX_SUCCESS_WARNINGS:
-            # 折叠行由库按分组给出“还有 N 条”，这里只补一条可直接复制执行的命令：
-            # 库的提示是 ``--max-entries 0``，不带上 ``pytexlogs summary <log>``
-            # 用户并不知道该对哪份日志执行。
-            console.print(
-                "  [dim]"
-                + _("完整摘要: %(cmd)s")
-                % {"cmd": _pytexlogs_command("summary", log_path, "--max-entries", "0")}
-                + "[/dim]"
+        if capture:
+            buf = io.StringIO()
+            rendered = _render_groups(
+                warnings,
+                jobname=jobname,
+                root_file=root_file,
+                max_entries=MAX_SUCCESS_WARNINGS,
+                stream=buf,
             )
+            block.append(rendered.strip("\n"))
+            if include_summary_command and len(warnings) > MAX_SUCCESS_WARNINGS:
+                # 折叠行由库按分组给出“还有 N 条”，这里只补一条可直接复制执行的命令：
+                # 库的提示是 ``--max-entries 0``，不带上 ``pytexlogs summary <log>``
+                # 用户并不知道该对哪份日志执行。capture 走纯文本（面板侧原样落位）。
+                block.append(
+                    _("完整摘要: %(cmd)s")
+                    % {"cmd": _pytexlogs_command("summary", log_path, "--max-entries", "0")}
+                )
+        else:
+            _print_groups(
+                warnings,
+                jobname=jobname,
+                root_file=root_file,
+                max_entries=MAX_SUCCESS_WARNINGS,
+            )
+            if include_summary_command and len(warnings) > MAX_SUCCESS_WARNINGS:
+                console.print(
+                    "  [dim]"
+                    + _("完整摘要: %(cmd)s")
+                    % {"cmd": _pytexlogs_command("summary", log_path, "--max-entries", "0")}
+                    + "[/dim]"
+                )
     if typesetting:
-        console.print(
-            "  [dim]"
-            + _("另有 %(n)s 条排版提示（多为 Overfull/Underfull box）") % {"n": len(typesetting)}
-            + "[/dim]"
-        )
-    if _has_pytexlogs_footer():
+        line = _("另有 %(n)s 条排版提示（多为 Overfull/Underfull box）") % {
+            "n": len(typesetting)
+        }
+        if capture:
+            block.append(line)
+        else:
+            console.print("  [dim]" + line + "[/dim]")
+    if not capture:
         # 页脚必须排在所有分组/折叠命令之后，作为整段摘要的最后一句。
         _print_footer(has_errors=False)
+    if capture:
+        counts.warning_block = "\n".join(b for b in block if b)
     return counts

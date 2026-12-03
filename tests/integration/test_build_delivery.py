@@ -163,7 +163,12 @@ def test_watch_ignores_generated_pdf_but_not_edited_figure(tmp_path, monkeypatch
     out = Path(state.outdir)
     fig = out / "figure.pdf"
     fig.write_bytes(b"initial figure")
-    builds, sleeps = [], []
+    builds, sleeps, scans = [], [], []
+    original_snapshot = cli_watch._snapshot
+
+    def snapshot(root, excluded=frozenset()):
+        scans.append(root)
+        return original_snapshot(root, excluded)
 
     def workflow(args, *, before_build):
         before_build(state)
@@ -180,9 +185,11 @@ def test_watch_ignores_generated_pdf_but_not_edited_figure(tmp_path, monkeypatch
 
     monkeypatch.setattr(cli_workflow, "run_workflow", workflow)
     monkeypatch.setattr(cli_watch.time, "sleep", sleep)
+    monkeypatch.setattr(cli_watch, "_snapshot", snapshot)
     cli_watch.watch_loop(SimpleNamespace(watch=True, force_rebuild=True))
     assert builds == [0, 1]
     assert sleeps == [1, 0.4, 1]
+    assert len(scans) == 6
 
 
 def test_ambiguous_leaf_requires_full_subproject_alias(tmp_path):
@@ -273,3 +280,18 @@ def test_subprocess_cannot_report_success_if_redirected_publish_fails(tmp_path, 
         )
     assert target.read_bytes() == b"original"
     assert not list(tmp_path.glob(".diff.tex.*.tmp"))
+def test_recursive_out_cleans_subproject_with_no_tex_at_root(tmp_path, run_cli):
+    child = tmp_path / "cover"
+    build = child / "Build"
+    build.mkdir(parents=True)
+    (child / "letter.tex").write_text(r"\documentclass{article}", encoding="utf-8")
+    output = build / "letter.pdf"
+    output.write_bytes(b"generated")
+    figure = build / "figure.pdf"
+    figure.write_bytes(b"figure")
+
+    result = run_cli(tmp_path, "-Ca")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not output.exists()
+    assert figure.is_file()

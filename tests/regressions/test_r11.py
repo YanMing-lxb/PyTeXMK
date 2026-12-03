@@ -1,5 +1,6 @@
 """第十一轮缺陷修复的回归：预检退出码、跳过路径诊断、draft 编码、原子写。"""
 
+import os
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -14,9 +15,14 @@ from pytexmk.tex_project import MainFileOperation
 
 def _run_cli(tmp_path, *argv):
     """在临时项目里跑一次 CLI，返回 (退出码, stdout, stderr)。"""
+    env = os.environ.copy()
+    # 隔离真实用户配置，避免家目录下的 .pytexmkrc 干扰
+    env["HOME"] = str(tmp_path)
+    env["USERPROFILE"] = str(tmp_path)
     proc = subprocess.run(
         [sys.executable, "-m", "pytexmk.cli", *argv],
         cwd=tmp_path,
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",

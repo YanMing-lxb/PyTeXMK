@@ -1,10 +1,12 @@
 """``-c/-C/-ca/-Ca`` 完成面板：数量、分组、用时，失败逐条列出；不再打时长表。"""
 
 import datetime
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
 from pytexmk.cli import cli_compile
+from pytexmk.cli.cli_state import WorkflowState
 
 
 def _args(**flags):
@@ -70,7 +72,7 @@ def test_recursive_build_row_counts_only_deleted_outputs(tmp_path, capsys, monke
     synctex = Path("Build/main.synctex.gz")
     aux = Path("Auxiliary/main.aux")
     monkeypatch.setattr(
-        cli_compile, "_recursive_clean_targets", lambda args, state: [aux, pdf, synctex]
+        cli_compile, "_recursive_clean_targets", lambda args, state, **kwargs: [aux, pdf, synctex]
     )
     monkeypatch.setattr(
         cli_compile, "_recursive_build_targets", lambda args, state: [pdf, synctex]
@@ -152,12 +154,6 @@ def test_failures_are_listed_in_full_only_when_present(tmp_path, capsys):
     assert "失败" not in capsys.readouterr().out
 
 
-def test_clean_result_still_unpacks_as_two_values(tmp_path):
-    result = _result(tmp_path, files=2)
-    removed, failed = result
-    assert len(removed) == 2 and failed == []
-
-
 def test_long_failure_reason_wraps_and_aligns(tmp_path, capsys):
     """超宽原因不截断：换行并缩进到原因列，仍是“一处一块”。"""
     from pytexmk.timing import get_text_len
@@ -191,3 +187,29 @@ def test_old_green_sentence_is_gone(tmp_path, capsys):
     cli_compile._print_clean_report(_args(clean=True), _result(tmp_path), state=_state(tmp_path))
     out = capsys.readouterr().out
     assert "的指令" not in out
+def test_recursive_out_cleans_named_and_discovered_projects(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    args = _args(clean_recursive_out=True)
+    state = WorkflowState(args=args, logger=logging.getLogger(__name__))
+    state.config_dict = {"subprojects": {"named": "named/paper.tex"}}
+    state.output_name = "main"
+    state.refresh_file_lists()
+    files = {
+        "Build/main.pdf": "output",
+        "named/paper.tex": "% !TEX outdir = dist\n\\documentclass{article}",
+        "named/dist/paper.pdf": "output",
+        "named/dist/figure.pdf": "figure",
+        "discovered/work.tex": "\\documentclass{article}",
+        "discovered/Build/work.pdf": "output",
+        "discovered/Build/work.synctex.gz": "output",
+    }
+    for name, content in files.items():
+        path = Path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    cli_compile.clean_recursive(args, state)
+
+    assert Path("named/dist/figure.pdf").is_file()
+    assert Path("named/paper.tex").is_file()
+    assert all(not Path(name).exists() for name, content in files.items() if content == "output")

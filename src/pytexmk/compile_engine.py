@@ -199,6 +199,7 @@ def RUN(
     jobname=None,
     max_extra=None,
     quiet=False,
+    round_callback=None,
 ):
     # 草稿模式函数启用
     """主编译流程：草稿模式、多轮 LaTeX/Bib/Index 编译、统计时长。"""
@@ -246,6 +247,7 @@ def RUN(
             interaction=interaction,
             max_extra=max_extra_value,
             quiet=quiet,
+            round_callback=round_callback,
         )
     finally:
         # C3：草稿模式必须自愈。无论是正常结束、编译失败调用 exit_pytexmk，
@@ -286,6 +288,7 @@ def _run_impl(
     *,
     max_extra,
     quiet=False,
+    round_callback=None,
 ):
     """RUN 的实际主体（拆出来才能用 try/finally 包住草稿模式自愈）。
 
@@ -324,6 +327,8 @@ def _run_impl(
         compile_model.compile_tex,
     ).seconds
     runtime_dict["latex_1"] = runtime_Latex
+    if round_callback is not None:
+        round_callback(1, runtime_Latex)
     # 子进程刚重写了 .aux/.log/.toc…：本轮开始前缓存的派生结果全部作废
     detector.invalidate_cache()
 
@@ -466,6 +471,8 @@ def _run_impl(
             compile_model.compile_tex,
         ).seconds
         runtime_dict[f"latex_{current_times}"] = runtime_Latex
+        if round_callback is not None:
+            round_callback(current_times, runtime_Latex)
         detector.invalidate_cache()
 
         runtime_detect, return_detect, _err = time_count(

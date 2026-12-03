@@ -1,4 +1,6 @@
+import contextlib
 import logging
+import os
 
 from rich import box
 from rich.table import Table
@@ -6,7 +8,7 @@ from rich.text import Text
 
 from pytexmk.language import set_language
 from pytexmk.timing import get_text_len, total_len
-from pytexmk.ui_theme import console
+from pytexmk.ui_theme import console, console_stream
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +25,11 @@ _STATE_STYLES: dict[str, tuple[str, str, str, str]] = {
 }
 
 
-def print_message(message, state=None):
+def print_message(message, state=None, *, output=None):
+    if output is None:
+        output = console
     if state is None:
-        console.print(message)
+        output.print(message)
         return
 
     in_dec_chars, in_dec_chars_style, out_dec_chars_style, message_style = _STATE_STYLES.get(
@@ -49,9 +53,38 @@ def print_message(message, state=None):
         + f"[{in_dec_chars_style}]{right_banner}[/{in_dec_chars_style}]"
     )
 
-    console.print("\n" + out_dec_chars * total_len, style=f"{out_dec_chars_style}")
-    console.print(banner)
-    console.print(out_dec_chars * total_len + "\n", style=f"{out_dec_chars_style}")
+    output.print("\n" + out_dec_chars * total_len, style=f"{out_dec_chars_style}")
+    output.print(banner)
+    output.print(out_dec_chars * total_len + "\n", style=f"{out_dec_chars_style}")
+
+
+def phase_header(title: str, *, output=None) -> None:
+    """单行 ``=`` 居中阶段头（``-ap`` / ``-sp`` 面板版式；不铺 X 三行横幅）。"""
+    if output is None:
+        output = console
+    pad = total_len - get_text_len(title) - 2
+    left = pad // 2
+    right = pad - left
+    output.print("=" * left + f" {title} " + "=" * right)
+    output.print()
+
+
+@contextlib.contextmanager
+def suppressed_output(quiet: bool):
+    """批次子流程 / 打包流程静默：把共享 console 与日志处理器的流切到 devnull。
+
+    ``quiet=False``（如 ``-vb`` 详细模式）时原样放行；退出后恢复跟随 ``sys.stdout``。
+    """
+    if not quiet:
+        yield
+        return
+    devnull = open(os.devnull, "w", encoding="utf-8")
+    console_stream.switch_to(devnull)
+    try:
+        yield
+    finally:
+        console_stream.restore()
+        devnull.close()
 
 
 #: 面板 KV 列布局：标签宽 14，冒号对齐，值列缩进固定。
@@ -120,19 +153,22 @@ def panel_kv(
     *,
     value_style: str = "",
     label_style: str = "bold cyan",
+    output=None,
 ) -> None:
     """一行「标签 ······ 值」；值超宽时续行缩进到值列对齐。
 
     ``value`` 可为纯字符串（按宽度折行）或预构建的 ``Text``（分段样式原样保留，
     不再解析行内 ``[style]`` 标记，避免徽标标签原样泄漏到终端）。
     """
+    if output is None:
+        output = console
     label_pad = " " * max(0, PANEL_LABEL_W - get_text_len(label))
     if isinstance(value, Text):
         line = Text("  ")
         line.append(label + label_pad, style=label_style)
         line.append(" " + PANEL_DOTS + " ", style="dim")
         line.append(value)
-        console.print(line)
+        output.print(line)
         return
 
     value_width = total_len - PANEL_VALUE_COL
@@ -142,9 +178,9 @@ def panel_kv(
     line.append(label + label_pad, style=label_style)
     line.append(" " + PANEL_DOTS + " ", style="dim")
     line.append(rows[0], style=value_style or None)
-    console.print(line)
+    output.print(line)
     for cont in rows[1:]:
-        console.print(Text(" " * PANEL_VALUE_COL).append(cont, style=value_style or None))
+        output.print(Text(" " * PANEL_VALUE_COL).append(cont, style=value_style or None))
 
 
 def magic_comment_desc_table():

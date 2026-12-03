@@ -40,6 +40,12 @@ def test_em_cli_bibtex_publishes_bbl_and_bib(tmp_path, run_cli):
     result = run_cli(project, "-f", "-sp", "-p", timeout=180)
 
     assert result.returncode == 0, result.stdout + result.stderr
+    output = result.stdout
+    start = "开始验证复编" if "开始验证复编" in output else "Start validation rebuild"
+    _, heading, validation_output = output.partition(start)
+    assert heading, output
+    assert "警告问题" in validation_output or "Warnings" in validation_output, output
+    assert "报错问题" in validation_output or "Errors" in validation_output, output
     zip_path = _pack_zip(project)
     assert zip_path.exists(), "验证通过后必须发布最终 ZIP"
 

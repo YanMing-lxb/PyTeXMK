@@ -17,21 +17,43 @@ def _make_pack(tmp_path: Path) -> Path:
     return pack
 
 
-def _run(tmp_path, monkeypatch, result, *, keep_preamble: bool = False, verbose: bool = False):
+def _run(
+    tmp_path, monkeypatch, result, *, keep_preamble: bool = False,
+    verbose: bool = False, preset: str = "default", pack_only: bool = False,
+):
     from pytexmk import submission
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(submission, "build_pack", lambda *a, **k: result)
+
+    def fake_build_pack(*args, on_validation_start, on_validation_round, **kwargs):
+        if result.em_validation is not None:
+            on_validation_start()
+            for round_no, seconds in enumerate(result.em_validation.round_times, start=1):
+                on_validation_round(result.em_validation.engine, round_no, seconds)
+        return result
+
+    monkeypatch.setattr(submission, "build_pack", fake_build_pack)
     state = SimpleNamespace(
         project_name="main",
         outdir="Build",
         auxdir="Auxiliary",
         output_name="main",
+        compiled_program="PdfLaTeX",
         submission_reproducible=True,
         submission_output_dir="./Submission/",
         submission_keep_preamble=keep_preamble,
+        submission_preset=preset,
     )
-    cli_compile._submission_pack(SimpleNamespace(verbose=verbose), state)
+    args = SimpleNamespace(
+        verbose=verbose,
+        submission_pack=pack_only,
+        force_rebuild=False,
+        pdf_repair=None,
+    )
+    if not pack_only:
+        monkeypatch.setattr(cli_compile, "_compile", lambda *_: True)
+        args.submission_pack = args.force_rebuild = True
+    cli_compile.run(args, state)
 
 
 def _compat(**overrides):
@@ -90,19 +112,15 @@ def test_panel_reports_issues_below_last_rule(tmp_path, monkeypatch, capsys):
     # 已净化的宏包只面板提示“无需手改”，不进红字错误清单
     assert "已在提交副本中注释，无需手改" in out
     assert "ctex:" not in out
-    # 字符问题逐条报在面板收尾线与问题块收尾线之间
-    lines = out.splitlines()
-    rule_idx = [i for i, line in enumerate(lines) if line.strip().startswith("=")]
-    block = "\n".join(lines[rule_idx[-2] : rule_idx[-1]])
     assert "未自动转换" not in out
     # 同一 文件:行号 的多个字符合并成一行，重复出现才写 ×N（不再显示 U+ 码）
     assert "main.tex:9  板×2 式（2 种）" in out
     assert "其余" not in out  # 合并后仅 1 项，不超过 5 行
     # 分类头给出“字符数/文件数”，块内标题带看日志的指引
     assert "+-- [扫描解析] · 2c/1f" in out
-    assert "逐字位置与全部计数见诊断日志" in block
-    # 体积与文件数/页数/轮数合成“包信息”一行
-    assert "包信息" in out and "个文件，PDF 3 页，编译 2 轮)" in out
+    assert "逐字位置与全部计数见诊断日志" in out
+    # 体积与文件数/页数合成“包信息”一行；轮次归验证复编段，不在此行展示
+    assert "包信息" in out and "个文件，PDF 3 页)" in out
 
 
 def test_panel_lists_packages_as_errors_when_preamble_kept(tmp_path, monkeypatch, capsys):
@@ -138,15 +156,15 @@ def test_panel_has_no_error_block_when_only_packages_are_sanitized(
     assert "fontspec（已在提交副本中注释，无需手改）" in out
 
 
-def test_panel_pack_info_marks_unknown_rounds(tmp_path, monkeypatch, capsys):
-    """页数解析不到时省略；轮数未知须显式标注，与 0 轮区分，不打印 ``?``。"""
+def test_panel_pack_info_marks_unknown_pages(tmp_path, monkeypatch, capsys):
+    """页数解析不到时从包信息省略；不打印 ``?``。"""
     pack = _make_pack(tmp_path)
     result = _result(pack, pdf_pages=None, rounds=None)
     _run(tmp_path, monkeypatch, result)
 
     out = capsys.readouterr().out
     assert "包信息" in out
-    assert "体积 0.00 MB (1 个文件，轮数未知)" in out
+    assert "体积 0.00 MB (1 个文件)" in out
     assert "?" not in out
 
 
@@ -227,6 +245,31 @@ def test_panel_reports_missing_pdf_instead_of_green_pass(tmp_path, monkeypatch, 
     assert "main-submission.zip" in out  # 仍照常出包，不中断
 
 
+def test_panel_em_missing_pdf_is_neutral_when_validation_generated_pdf(
+    tmp_path, monkeypatch, capsys
+):
+    """EM 验证已出 PDF：原工程 PDF 缺失只给中性说明，不报“建议先编译”告警。"""
+    pack = _make_pack(tmp_path)
+    validation = _validation(pdf_pages=28)
+    result = _result(
+        pack,
+        preset="em",
+        pdf_pages=28,
+        pdf_bytes=None,
+        em_validation=validation,
+        em_ok=True,
+    )
+    _run(tmp_path, monkeypatch, result, preset="em")
+
+    out = capsys.readouterr().out
+    flat = "".join(line.strip() for line in out.splitlines())
+    assert "PDF 产物" in out
+    assert "源码包不附编译 PDF" in flat
+    assert flat.count("28 页") == 1
+    assert "建议先编译再打包" not in flat
+    assert "包内不带 PDF" not in flat
+
+
 def test_panel_warns_on_stale_pdf(tmp_path, monkeypatch, capsys):
     """产物检查只提示：PDF 旧于包内材料一行黄字，仍照常出包；缺 .fls 已在打包期阻断。"""
     pack = _make_pack(tmp_path)
@@ -255,25 +298,103 @@ def _validation(**overrides):
         "distribution": "?",
         "undefined_refs": [],
         "undefined_citations": [],
+        "missing_files": [],
+        "round_times": [],
+        "summary_available": True,
+        "summary_errors": 0,
+        "summary_warnings": 0,
+        "summary_typesetting": 0,
+        "warning_block": "",
     }
     fields.update(overrides)
     return SimpleNamespace(**fields)
 
 
-def test_panel_groups_stages_with_category_headers(tmp_path, monkeypatch, capsys):
-    """成功面板按 收集依赖 / 编译验证 / 产物检查 分段，分类头用 ``+--`` 样式。"""
+def test_panel_groups_stages_with_banners(tmp_path, monkeypatch, capsys):
+    """成功面板按 投稿包处理 → 验证复编 → 投稿包已生成 三段横幅分段。"""
     pack = _make_pack(tmp_path)
     result = _result(pack, em_validation=_validation(), em_ok=True)
     _run(tmp_path, monkeypatch, result)
 
     out = capsys.readouterr().out
-    assert "+-- [收集依赖]" in out
-    assert "+-- [编译验证]" in out
-    assert "+-- [产物检查]" in out
+    assert out.index("开始投稿包处理") < out.index("开始验证复编")
+    assert out.index("开始验证复编") < out.index("编译结束") < out.index("投稿包已生成")
+    assert "普通投稿包" in out
+    # 重编形态省略主文件名 / 编译程序两行（主编译段已展示）。
+    assert "main.tex" not in out
+    assert "PdfLaTeX" not in out
 
 
-def test_validation_failure_panel_three_sections(tmp_path, monkeypatch, capsys):
-    """验证失败面板统一为 失败阶段 / 缺失项·定位信息 / 旧包状态 三段。"""
+def test_panel_pack_only_shows_main_file_and_engine(tmp_path, monkeypatch, capsys):
+    """只打包形态（裸 -sp）处理段保留主文件名 / 编译程序，并标注处理类型。"""
+    pack = _make_pack(tmp_path)
+    result = _result(pack, em_validation=_validation(), em_ok=True)
+    _run(tmp_path, monkeypatch, result, pack_only=True)
+
+    out = capsys.readouterr().out
+    assert "开始投稿包处理" in out
+    assert "普通投稿包" in out
+    assert "main.tex" in out
+    assert "PdfLaTeX" in out
+
+
+def test_panel_lists_validation_rounds_and_diagnostic_counts(tmp_path, monkeypatch, capsys):
+    """编译段列逐轮 [√] 行；后处理段给警告/报错计数、日志路径与分组块。"""
+    pack = _make_pack(tmp_path)
+    validation = _validation(
+        round_times=[2.4287, 2.3865],
+        summary_warnings=3,
+        summary_typesetting=0,
+        summary_errors=0,
+        warning_block="另有 3 条排版提示（多为 Overfull/Underfull box）",
+    )
+    result = _result(pack, em_validation=validation, em_ok=True)
+    _run(tmp_path, monkeypatch, result)
+
+    out = capsys.readouterr().out
+    assert "运行 1 次 XeLaTeX 成功" in out
+    assert "2.4287s" in out
+    assert "运行 2 次 XeLaTeX 成功" in out
+    assert "2.3865s" in out
+    assert "警告问题" in out and "3 个" in out
+    assert "报错问题" in out and "0 个" in out
+    assert "诊断日志" in out
+    assert out.index("运行 2 次 XeLaTeX 成功") < out.index("编译结束")
+    assert "另有 3 条排版提示" not in out
+
+    _run(tmp_path, monkeypatch, result, verbose=True)
+    out = capsys.readouterr().out
+    assert out.index("另有 3 条排版提示") < out.index("诊断日志")
+
+
+def test_em_panel_banner_marks_em_preset(tmp_path, monkeypatch, capsys):
+    """em 预设横幅与处理类型显式标注 EM 投稿包，与 default 归档包区分。"""
+    pack = _make_pack(tmp_path)
+    result = _result(pack, em_validation=_validation(), em_ok=True)
+    _run(tmp_path, monkeypatch, result, preset="em")
+
+    out = capsys.readouterr().out
+    assert "EM 投稿包已生成" in out
+    assert "EM 投稿包" in out
+
+
+def test_validation_citation_warning_is_only_shown_once(tmp_path, monkeypatch, capsys):
+    pack = _make_pack(tmp_path)
+    validation = _validation(undefined_citations=["missing-key"])
+    result = _result(
+        pack,
+        em_validation=validation,
+        warnings=["未定义文献引用: missing-key", "bibtex 未解析 1 条文献"],
+    )
+    _run(tmp_path, monkeypatch, result)
+
+    out = capsys.readouterr().out
+    assert out.count("missing-key") == 1
+    assert "bibtex 未解析 1 条文献" in out
+
+
+def test_validation_failure_panel_single_failure_block(tmp_path, monkeypatch, capsys):
+    """验证失败面板收拢为单个 ``+-- [失败]`` 块，信息以 KV 行列出。"""
     pack = _make_pack(tmp_path)
     validation = _validation(
         ok=False,
@@ -287,15 +408,15 @@ def test_validation_failure_panel_three_sections(tmp_path, monkeypatch, capsys):
         _run(tmp_path, monkeypatch, result)
 
     out = capsys.readouterr().out
-    assert "+-- [失败阶段]" in out
-    assert "+-- [缺失项/定位信息]" in out
-    assert "+-- [旧包状态]" in out
+    assert "+-- [失败]" in out
+    assert "+-- [失败阶段]" not in out
+    assert "+-- [缺失项/定位信息]" not in out
     assert "编译进程退出码 5" in out
     assert "figs/chart.png" in out
 
 
-def test_missing_fls_panel_three_sections(tmp_path, monkeypatch, capsys):
-    """缺 .fls 阻断面板同样按三段排布，并给出可执行命令建议。"""
+def test_missing_fls_panel_single_failure_block(tmp_path, monkeypatch, capsys):
+    """缺 .fls 阻断面板收拢为单个 ``+-- [失败]`` 块，并给出可执行命令建议。"""
     from pytexmk import submission
 
     def _raise(*_a, **_k):
@@ -321,7 +442,7 @@ def test_missing_fls_panel_three_sections(tmp_path, monkeypatch, capsys):
         cli_compile._submission_pack(SimpleNamespace(verbose=False), state)
 
     out = capsys.readouterr().out
-    assert "+-- [失败阶段]" in out
-    assert "+-- [缺失项/定位信息]" in out
-    assert "+-- [旧包状态]" in out
+    assert "+-- [失败]" in out
+    assert "+-- [失败阶段]" not in out
+    assert "+-- [缺失项/定位信息]" not in out
     assert "pytexmk -f main.tex" in out

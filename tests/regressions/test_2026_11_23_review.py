@@ -81,7 +81,8 @@ def test_clean_c_only_cleans_auxdir(tmp_path, monkeypatch):
     state = _clean_state(tmp_path)
     args = SimpleNamespace(clean=True, clean_out=False)
 
-    removed, failed = cli_compile._clean(args, state)
+    result = cli_compile._clean(args, state)
+    removed, failed = result.removed, result.failed
     assert [p.as_posix() for p in removed] == ["Auxiliary/main.aux"]
     assert (tmp_path / "main.aux").exists()
     assert (tmp_path / "Build" / "main.pdf").exists()
@@ -99,7 +100,7 @@ def test_clean_C_cleans_root_and_outputs(tmp_path, monkeypatch):
     state = _clean_state(tmp_path)
     args = SimpleNamespace(clean=False, clean_out=True)
 
-    removed, _failed = cli_compile._clean(args, state)
+    removed = cli_compile._clean(args, state).removed
     names = {p.name for p in removed}
     assert {"main.aux", "main.log", "main.pdf"} <= names
     assert not (tmp_path / "main.log").exists()

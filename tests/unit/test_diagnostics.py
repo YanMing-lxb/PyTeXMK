@@ -80,10 +80,8 @@ def test_report_summary_shows_hint_for_warning(monkeypatch, capsys):
     assert summary.warn_total == 1
     assert "引用键" not in out  # 英文 locale 下不应混入中文建议
     assert "Citation key `foo` is undefined" in out
-    if diagnostics._has_pytexlogs_footer():
-        # 0.6.4+：hint 默认 brief，不再带 biber/bibtex 命令，并在最后给页脚。
-        assert "biber main" not in out
-        assert "Next: check the warnings above" in out
+    assert "biber main" not in out
+    assert "Next: check the warnings above" in out
 
 
 def test_report_failure_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_path):
@@ -300,3 +298,25 @@ def test_log_summary_surfaces_report_write_error(monkeypatch):
 
     assert summary.report_path is None
     assert summary.report_error == "OSError: disk full"
+
+
+def test_report_summary_capture_collects_block_without_printing(monkeypatch, capsys, tmp_path):
+    """``capture=True``：分组文本收进 ``warning_block``，不直打控制台（curated 面板归位用）。"""
+    warnings = [_entry("warning", "LaTeX Warning: undefined reference", line=1)]
+    monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
+    monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
+    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "zh_CN")
+
+    def fake_print_summary(logs, **kwargs):
+        kwargs["stream"].write("GROUP_LINE")
+        return "GROUP_LINE"
+
+    monkeypatch.setattr("pytexlogs.print_summary", fake_print_summary)
+
+    summary = diagnostics.report_summary(
+        "main", str(tmp_path), "main.tex", capture=True
+    )
+
+    assert "GROUP_LINE" in summary.warning_block
+    # capture 模式不向共享控制台写分组（面板稍后在后处理段统一落位）。
+    assert capsys.readouterr().out == ""

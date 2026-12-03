@@ -209,7 +209,8 @@ def test_clean_returns_actual_removals(tmp_path, monkeypatch):
     )
     args = SimpleNamespace(clean_out=False)
 
-    removed, failed = cli_compile._clean(args, state)
+    result = cli_compile._clean(args, state)
+    removed, failed = result.removed, result.failed
     assert failed == []
     assert {path.name for path in removed} == {"main.aux", "main.bbl", "main.xdv"}
     assert not (tmp_path / "main.aux").exists()

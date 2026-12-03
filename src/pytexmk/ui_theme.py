@@ -67,3 +67,9 @@ class _SwappableStream:
 console_stream = _SwappableStream()
 console = Console(theme=custom_theme, legacy_windows=False, file=console_stream)
 
+# curated 分段面板专用通道：批次子项目/投稿包静默原始 chatter 时，面板阶段头、
+# 逐轮行与后处理块仍要实时落到真实 stdout；独立代理不被 ``suppressed_output``
+# 切到 devnull。缺省同样跟随 ``sys.stdout``，capsys / redirect_stdout 可捕获。
+presenter_stream = _SwappableStream()
+presenter = Console(theme=custom_theme, legacy_windows=False, file=presenter_stream)
+

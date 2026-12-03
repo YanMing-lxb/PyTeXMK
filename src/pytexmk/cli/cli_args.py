@@ -170,7 +170,7 @@ def build_parser():
         "-Ca",
         "--clean-recursive-out",
         action="store_true",
-        help=_("递归清理全项目的辅助文件与主文件输出"),
+        help=_("递归清理全项目的辅助文件，以及根主文件和各子项目的主输出文件"),
     )
     g_run.add_argument(
         "-nq",
@@ -219,7 +219,7 @@ def build_parser():
         "-ap",
         "--all-subprojects",
         action="store_true",
-        help=_("编译根配置 \\[subprojects] 中的全部子项目"),
+        help=_("编译根主文件和根配置 \\[subprojects] 中的全部子项目"),
     )
     g_run.add_argument(
         "-vb",

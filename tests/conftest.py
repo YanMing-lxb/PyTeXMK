@@ -61,11 +61,18 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(scope="session")
+def isolated_home(tmp_path_factory) -> Path:
+    """空假家目录：子进程读不到真实 ``~/.pytexmkrc``，避免本机配置（如编译后预览）干扰测试。"""
+    return tmp_path_factory.mktemp("pytexmk-test-home")
+
+
 @pytest.fixture
-def run_cli(repo_root):
+def run_cli(repo_root, isolated_home):
     """返回启动器：在指定项目目录里跑真实 CLI，返回 CompletedProcess。
 
-    子进程统一带 ``PYTHONPATH=<repo>/src``，不依赖当前 shell 是否已 editable 安装。
+    子进程统一带 ``PYTHONPATH=<repo>/src``，不依赖当前 shell 是否已 editable 安装；
+    家目录指向空临时目录，隔离真实用户级配置。
     """
 
     def _run(project: Path, *argv: str, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -73,6 +80,8 @@ def run_cli(repo_root):
         for _env in ("LANGUAGE", "LC_ALL", "LC_CTYPE", "LANG"):
             env.setdefault(_env, "zh_CN.UTF-8")
         env["PYTHONPATH"] = str(repo_root / "src") + os.pathsep + env.get("PYTHONPATH", "")
+        env["HOME"] = str(isolated_home)
+        env["USERPROFILE"] = str(isolated_home)
         return subprocess.run(
             [sys.executable, "-m", "pytexmk", *argv],
             cwd=project,
