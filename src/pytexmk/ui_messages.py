@@ -13,11 +13,11 @@ logger = logging.getLogger(__name__)
 _ = set_language("ui_messages")
 
 # 各状态对应的样式配置：(装饰字符, 装饰样式, 外围分隔线样式, 消息样式)
-# 阶段开始/进行中用 X；成功用绿色 ▓；警告黄色 !；错误红色 ✕。
+# 阶段开始/进行中用 X；成功用 ▓ 红底白字；警告黄色 !；错误红色 ✕。
 _STATE_STYLES: dict[str, tuple[str, str, str, str]] = {
     "additional": ("X", "red on white", "blue bold",    "red on white bold"),
     "running":    ("X", "red on white", "yellow bold",  "red on white bold"),
-    "success":    ("▓", "green",        "green bold",  "bold green"),
+    "success":    ("▓", "red on white", "green bold",  "bold red on white"),
     "warning":    ("!", "yellow",       "yellow bold", "bold yellow"),
     "error":      ("✕", "red",          "red bold",    "bold red"),
 }
