@@ -29,7 +29,6 @@ from ..ui_messages import (
 )
 from ..ui_messages import (
     print_message,
-    stage_rule,
 )
 from ..ui_messages import (
     wrap_display as _wrap_display,
@@ -323,8 +322,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
     verbose = bool(getattr(args, "verbose", False))
     started = time.perf_counter()
     # 打包三阶段短进度：收集依赖 → 准备候选包 → 解包验证；阶段用时仅 -vb 附在面板。
-    # 阶段头用和“开始预处理”一致的一行式分隔（==== 收集依赖 ====）。
-    stage_rule(_("收集依赖"))
+    _category_header(_("收集依赖"))
     try:
         result = build_pack(
             Path(),
@@ -450,7 +448,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
     # 候选 ZIP 本机编译验证结论；两种预设都验证一次，失败时保留上次成功包。
     validation = result.em_validation
     if validation is not None:
-        stage_rule(_("编译验证"), state="running")
+        _category_header(_("编译验证"))
     if result.em_ok and validation is not None:
         pages = validation.pdf_pages if validation.pdf_pages is not None else "?"
         detail = _("通过 · %(engine)s · %(pages)s 页") % {
@@ -494,7 +492,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
     # 产物检查只提示不拦截：PDF 旧于源码时，用户核对的版式与包内源码不同版。
     # 告警都同步落诊断日志。
     console.print()
-    stage_rule(_("产物检查"))
+    _category_header(_("产物检查"))
     dirty = False
     if result.stale_sources:
         first = result.stale_sources[0]

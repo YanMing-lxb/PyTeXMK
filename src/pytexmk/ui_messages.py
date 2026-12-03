@@ -13,11 +13,10 @@ logger = logging.getLogger(__name__)
 _ = set_language("ui_messages")
 
 # 各状态对应的样式配置：(装饰字符, 装饰样式, 外围分隔线样式, 消息样式)
-# 阶段开始/进行中一律用“=”白线横幅：蓝色（additional）/黄色（running）；
-# 成功用 ▓ 红底白字；警告黄色 !；错误红色 ✕。
+# 阶段开始/进行中用 X；成功用 ▓ 红底白字；警告黄色 !；错误红色 ✕。
 _STATE_STYLES: dict[str, tuple[str, str, str, str]] = {
-    "additional": ("=", "blue bold",    "blue bold",   "bold"),
-    "running":    ("=", "yellow bold",  "yellow bold", "bold"),
+    "additional": ("X", "red on white", "blue bold",    "red on white bold"),
+    "running":    ("X", "red on white", "yellow bold",  "red on white bold"),
     "success":    ("▓", "red on white", "green bold",  "bold red on white"),
     "warning":    ("!", "yellow",       "yellow bold", "bold yellow"),
     "error":      ("✕", "red",          "red bold",    "bold red"),
@@ -77,28 +76,6 @@ def category_header(label: str, detail: str = "") -> None:
             (f"[{label}]", "bold"),
             (detail_part, "dim"),
             (" " + "-" * dashes, "bold #d79921"),
-        )
-    )
-
-
-def stage_rule(label: str, *, state: str = "additional") -> None:
-    """一行式阶段分隔 ``==== 阶段名 ====``，取 ``state`` 的分隔线配色。
-
-    与 ``print_message`` 的三行横幅区别：不出上下满宽线、不加 ``|``，
-    用于面板内的阶段推进（如 ``-sp`` 的收集依赖 / 编译验证 / 产物检查）。
-    """
-    in_dec_chars, _, out_dec_chars_style, _ = _STATE_STYLES.get(
-        state, ("=", "white bold", "white bold", "white bold")
-    )
-    text = f" {label} "
-    padding = max(0, total_len - get_text_len(text))
-    left = padding // 2
-    right = padding - left
-    console.print(
-        Text.assemble(
-            (in_dec_chars * left, out_dec_chars_style),
-            (text, "bold"),
-            (in_dec_chars * right, out_dec_chars_style),
         )
     )
 

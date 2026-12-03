@@ -37,10 +37,10 @@ def test_stateful_message_draws_banner(captured, state):
 
 
 def test_state_decor_chars_match_semantics(captured):
-    # 阶段开始/进行中用白线 =；成功 ▓；警告 !；错误 ✕；未知兜底 =。
+    # 阶段开始 X；成功 ▓；警告 !；错误 ✕；未知兜底 =。
     expected = {
-        "additional": "=",
-        "running": "=",
+        "additional": "X",
+        "running": "X",
         "success": "▓",
         "warning": "!",
         "error": "✕",
@@ -51,15 +51,6 @@ def test_state_decor_chars_match_semantics(captured):
         captured.truncate(0)
         ui_messages.print_message("编译中", state)
         assert char in captured.getvalue(), state
-
-
-@pytest.mark.parametrize("state", ["additional", "running"])
-def test_stage_banners_use_plain_rule_without_reverse_video(state):
-    # 阶段横幅（additional / running）不再用红底白字，只靠分隔线取色。
-    _, in_style, out_style, text_style = ui_messages._STATE_STYLES[state]
-    for style in (in_style, out_style, text_style):
-        assert "on white" not in style
-    assert in_style == out_style
 
 
 def test_overlong_message_does_not_produce_negative_padding(captured):
