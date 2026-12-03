@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 11:19+0800\n"
+"POT-Creation-Date: 2026-12-03 13:05+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -63,8 +63,14 @@ msgstr "Failures"
 msgid "（%(n)s 种）"
 msgstr " (%(n)s kinds)"
 
+msgid "收集依赖"
+msgstr "Collecting dependencies"
+
 msgid "无法生成投稿包"
 msgstr "Cannot build submission package"
+
+msgid "失败阶段"
+msgstr "Failure stage"
 
 msgid "主文件"
 msgstr "Main file"
@@ -74,6 +80,9 @@ msgstr "Expected manifest"
 
 msgid "原因"
 msgstr "Reason"
+
+msgid "缺失项/定位信息"
+msgstr "Missing items / location info"
 
 msgid "可执行命令"
 msgstr "Command to run"
@@ -93,15 +102,6 @@ msgstr "Submission package validation failed"
 msgid "诊断日志"
 msgstr "Diagnostic log"
 
-msgid "保留的旧包"
-msgstr "Previous successful pack"
-
-msgid "本次未发布新包；目录下没有可保留的成功 ZIP"
-msgstr "No new pack published; no successful ZIP kept in the directory"
-
-msgid "保留的旧指南"
-msgstr "Previous successful guide"
-
 msgid "错误"
 msgstr "Error"
 
@@ -120,6 +120,15 @@ msgstr " (%(n)s more)"
 
 msgid "打包告警"
 msgstr "Pack warnings"
+
+msgid "保留的旧包"
+msgstr "Previous successful pack"
+
+msgid "本次未发布新包；目录下没有可保留的成功 ZIP"
+msgstr "No new pack published; no successful ZIP kept in the directory"
+
+msgid "保留的旧指南"
+msgstr "Previous successful guide"
 
 msgid "投稿包已生成"
 msgstr "Submission package created"
@@ -165,12 +174,12 @@ msgstr "… (full value in the log)"
 msgid "打包耗时"
 msgstr "Pack time"
 
+msgid "编译验证"
+msgstr "Build verification"
+
 #, python-format
 msgid "通过 · %(engine)s · %(pages)s 页"
 msgstr "Passed · %(engine)s · %(pages)s page(s)"
-
-msgid "编译验证"
-msgstr "Build verification"
 
 msgid "验证轮数"
 msgstr "Verification rounds"
@@ -191,6 +200,9 @@ msgstr "Failed: previous successful ZIP kept; see the diagnostic log for details
 msgid "上传指南"
 msgstr "Upload guide"
 
+msgid "产物检查"
+msgstr "Artifacts"
+
 msgid "PDF 一致性"
 msgstr "PDF freshness"
 
@@ -206,9 +218,6 @@ msgstr "PDF output"
 #, python-format
 msgid "未找到 %(p)s，包内不带 PDF；建议先编译再打包"
 msgstr "No %(p)s found; the pack has no PDF — compile once, then repack"
-
-msgid "产物检查"
-msgstr "Artifacts"
 
 msgid "通过：.fls 齐全，PDF 不旧于入包源码"
 msgstr "OK: .fls present, PDF not older than packed sources"
@@ -702,15 +711,37 @@ msgstr "PyTeXMK version: %(version)s"
 msgid "[bold green]PyTeXMK 开始运行...[/bold green]"
 msgstr "[bold green]PyTeXMK starting...[/bold green]"
 
+msgid "预检"
+msgstr "Preflight"
+
+msgid "路径"
+msgstr "Path"
+
+msgid "编译"
+msgstr "Compilation"
+
+msgid "产物归位"
+msgstr "Artifacts placed"
+
+msgid "结果"
+msgstr "Result"
+
+msgid "成功"
+msgstr "OK"
+
+msgid "编译失败"
+msgstr "Build failed"
+
 msgid "根配置里没有 [subprojects] 清单，无法批量编译；可先运行 pytexmk -ls"
 msgstr "The root config has no \\[subprojects] list; run pytexmk -ls first"
 
-msgid "开始批量编译子项目"
-msgstr "Start batch build of subprojects"
+#, python-format
+msgid "开始批量编译子项目 · %(n)s 项"
+msgstr "Starting batch build of %(n)s subproject(s)"
 
 #, python-format
-msgid "▶ 子项目: %(name)s"
-msgstr "▶ Subproject: %(name)s"
+msgid "子项目 · %(name)s"
+msgstr "Subproject · %(name)s"
 
 msgid "批量编译汇总"
 msgstr "Batch build summary"
@@ -721,14 +752,8 @@ msgstr "Subproject"
 msgid "运行时长"
 msgstr "Elapsed"
 
-msgid "成功"
-msgstr "OK"
-
 msgid "总用时"
 msgstr "Total time"
-
-msgid "编译失败"
-msgstr "Build failed"
 
 msgid "批量编译存在失败子项目"
 msgstr "Some subprojects failed in the batch"
@@ -809,4 +834,10 @@ msgstr "PyTeXMK interrupted by user"
 #~ "repackaging.PDF is older than %(n)s "
 #~ "source file(s) (e.g. %(f)); recompile, "
 #~ "then repack."
+
+#~ msgid "开始批量编译子项目"
+#~ msgstr "Start batch build of subprojects"
+
+#~ msgid "▶ 子项目: %(name)s"
+#~ msgstr "▶ Subproject: %(name)s"
 
