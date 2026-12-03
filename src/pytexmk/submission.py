@@ -132,6 +132,15 @@ class EmValidation:
     rounds: int | None = None
 
 
+#: 默认预设包内随附的作者说明清单（README）；不计入面板“投稿文件数”。
+SUBMISSION_NOTES_TXT = "pytexmk-submission-notes.txt"
+
+
+def count_submission_files(files: Iterable[str]) -> int:
+    """面板入包文件计数：包内说明 txt 是随附 README，不计入投稿文件数。"""
+    return sum(1 for name in files if name != SUBMISSION_NOTES_TXT)
+
+
 @dataclass
 class PackResult:
     """投稿包生成结果。"""
@@ -383,10 +392,23 @@ def _require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) -
     return fls
 
 
+#: PDF 摘要身份缓存：键为 ``(解析路径, mtime_ns, 大小)``，身份失效自动重算；
+#: 只在单次进程内有效，不跨打包目录串味。
+_pdf_summary_cache: dict[tuple[str, int, int], tuple[int | None, int | None]] = {}
+
+
 def _pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
     if pdf is None or not pdf.exists():
         return None, None
-    size = pdf.stat().st_size
+    try:
+        stat = pdf.stat()
+        identity = (str(pdf.resolve()), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return None, None
+    cached = _pdf_summary_cache.get(identity)
+    if cached is not None:
+        return cached
+    size = stat.st_size
     pages: int | None = None
     try:
         from pypdf import PdfReader
@@ -394,7 +416,9 @@ def _pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
         pages = len(PdfReader(str(pdf)).pages)
     except Exception:
         pages = None
-    return pages, size
+    summary = (pages, size)
+    _pdf_summary_cache[identity] = summary
+    return summary
 
 
 
@@ -426,6 +450,48 @@ def _stale_sources(pdf: Path, sources: Iterable[Path], root: Path) -> list[str]:
         except (OSError, ValueError):
             continue
     return sorted(set(stale))
+
+
+def _infer_engine_from_log(log_path: Path | None) -> str | None:
+    """从原始构建 ``.log`` 首段 banner 推断引擎；识别不出 / 无日志返回 ``None``。"""
+    if log_path is None or not log_path.exists():
+        return None
+    try:
+        head = "".join(
+            log_path.read_text(encoding="utf-8", errors="replace").splitlines()[:20]
+        )
+    except OSError:
+        return None
+    match = _ENGINE_BANNER_RE.search(head)
+    if not match:
+        return None
+    return _ENGINE_BANNER_CANON.get(match.group(1).lower())
+
+
+def _engine_mismatch_warning(
+    auxdir: Path, root: Path, project_name: str, engine: str | None
+) -> str | None:
+    """比对原始构建日志引擎与本次打包使用引擎；错配返回告警文案，一致/不可比对返回 ``None``。
+
+    只告警不阻断：日志缺失或 banner 识别不出时不猜引擎；``engine`` 缺省（未指定）
+    也不比对。
+    """
+    if not engine:
+        return None
+    inferred = _infer_engine_from_log(
+        _locate_build_file(auxdir, root, f"{project_name}.log")
+    )
+    if inferred is None:
+        return None
+    from .tex_project import standardize_name
+
+    selected = standardize_name(engine)
+    if selected == inferred:
+        return None
+    return (
+        _("原始构建使用 %(log_engine)s，本次打包验证使用 %(engine)s，请确认引擎一致: ")
+        % {"log_engine": inferred, "engine": selected}
+    )
 
 
 def _build_manifest(
@@ -834,6 +900,9 @@ def build_pack(
         }
         bib_warnings: list[str] = []
         stager.stage_bib(referenced_bibs, bib_warnings)
+        engine_warning = _engine_mismatch_warning(auxdir, root, project_name, engine)
+        if engine_warning:
+            bib_warnings.append(engine_warning)
 
         # 只体检真正进包的 .tex：没被这次编译引用、也没打进去的稿件（如另一语种
         # 版本）不该出现在报告里，否则告警数量会被无关文件稀释。
@@ -845,8 +914,8 @@ def build_pack(
             sanitized=stager.sanitized,
             compat=compat,
         )
-        (staging / "pytexmk-submission-notes.txt").write_text(manifest, encoding="utf-8")
-        stager.staged.append("pytexmk-submission-notes.txt")
+        (staging / SUBMISSION_NOTES_TXT).write_text(manifest, encoding="utf-8")
+        stager.staged.append(SUBMISSION_NOTES_TXT)
 
         pdf_path = outdir / f"{build_name}.pdf"
         pages, pdf_bytes = _pdf_summary(pdf_path)
@@ -854,7 +923,7 @@ def build_pack(
         packed_files = [
             root / Path(name)
             for name in stager.staged
-            if name != "pytexmk-submission-notes.txt"
+            if name != SUBMISSION_NOTES_TXT
         ]
         stale = _stale_sources(pdf_path, packed_files, root)
 
@@ -955,6 +1024,20 @@ _WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
     f"COM{i}" for i in range(1, 10)
 } | {f"LPT{i}" for i in range(1, 10)}
 
+
+def _invalid_flat_name(name: str) -> str | None:
+    """返回非法平铺文件名的原因；合法返回 ``None``。
+
+    两类硬阻断：EM/系统不接受的字符（``\\ / : * ? " < > |`` 与控制符），
+    以及 Windows 保留名（CON/PRN/AUX/NUL/COMx/LPTx，按去后缀主名大写比对）。
+    这两类不落盘、也不自动清洗改名，必须由作者改文件名后重新打包。
+    """
+    if _INVALID_NAME_CHARS.search(name):
+        return _("含 EM/系统不接受的字符")
+    if Path(name).stem.upper() in _WINDOWS_RESERVED:
+        return _("系统保留名")
+    return None
+
 #: 静态引用命令：input/include 章节，includegraphics 插图，bibliography/addbibresource
 #: 文献，bibliographystyle 样式
 _REF_COMMAND_RE = re.compile(
@@ -987,6 +1070,14 @@ _EM_OFFICIAL_SUFFIXES = EM_FIGURE_SUFFIXES | {
 _MISSING_FILE_RE = re.compile(r"! LaTeX Error: File `([^']+)' not found")
 _NO_FILE_RE = re.compile(r"No file ([^\s.]+\.\w+)\.")
 _MIKTEX_MARKERS = ("initexmf", "miktex-pdflatex", "miktex-xetex", "miktex-lualatex")
+
+#: 原始构建 .log 首段 banner：``This is XeTeX/pdfTeX/LuaTeX, Version ...``
+_ENGINE_BANNER_RE = re.compile(r"This is\s+(XeTeX|pdfTeX|LuaTeX)\b", re.IGNORECASE)
+_ENGINE_BANNER_CANON = {
+    "xetex": "XeLaTeX",
+    "pdftex": "PdfLaTeX",
+    "luatex": "LuaLaTeX",
+}
 
 
 class EmPackError(Exception):
@@ -1154,17 +1245,23 @@ def _em_flatten(
     if collisions:
         raise EmPackError(_("平铺文件名冲突，无法自动消歧"), missing=collisions)
 
+    blocked: list[str] = []
     for resolved, name in flat.items():
         rel = next(r for s, r in rels if s == resolved)
-        if _INVALID_NAME_CHARS.search(name):
-            warnings.append(_("文件名含 EM/系统不接受的字符: ") + f"{rel.as_posix()} → {name}")
-        if Path(name).stem.upper() in _WINDOWS_RESERVED:
-            warnings.append(_("文件名是系统保留名: ") + f"{rel.as_posix()} → {name}")
+        reason = _invalid_flat_name(name)
+        if reason is not None:
+            blocked.append(f"{rel.as_posix()} → {name}（{reason}）")
+            continue
         if Path(name).suffix.lower() not in EM_KNOWN_SUFFIXES:
             warnings.append(
                 _("扩展名 %(s)s 不在 EM 常用清单内，上传前请核对期刊是否允许: ")
                 % {"s": Path(name).suffix} + rel.as_posix()
             )
+    if blocked:
+        # 非法字符 / 保留名落盘前阻断：不自动清洗改名，由作者改文件名后重新打包。
+        raise EmPackError(
+            _("文件名非法或为系统保留名，未自动改名"), missing=blocked
+        )
     return flat, warnings
 
 
@@ -1745,6 +1842,9 @@ def build_pack_em(
     outdir = Path(outdir)
     build_name = pdf_name or project_name
     warnings: list[str] = []
+    engine_warning = _engine_mismatch_warning(auxdir, root, project_name, engine)
+    if engine_warning:
+        warnings.append(engine_warning)
 
     main_source = root / f"{project_name}.tex"
     if not main_source.exists():
@@ -1761,7 +1861,14 @@ def build_pack_em(
     flat_map, name_warnings = _em_flatten(root, candidates)
     warnings.extend(name_warnings)
     # 主入口固定平铺名，不参与消歧前缀。
-    flat_map[main_source.resolve()] = f"{project_name}.tex"
+    main_flat = f"{project_name}.tex"
+    main_invalid = _invalid_flat_name(main_flat)
+    if main_invalid is not None:
+        raise EmPackError(
+            _("文件名非法或为系统保留名，未自动改名"),
+            missing=[f"{main_source.as_posix()} → {main_flat}（{main_invalid}）"],
+        )
+    flat_map[main_source.resolve()] = main_flat
 
     staging_parent = Path(tempfile.mkdtemp(prefix="pytexmk_em_"))
     staging = staging_parent / project_name
@@ -1818,6 +1925,12 @@ def build_pack_em(
             if flat.lower() in existing:
                 prefix = artifact.parent.stem or "art"
                 flat = f"{prefix}-{artifact.name}"
+            invalid_reason = _invalid_flat_name(flat)
+            if invalid_reason is not None:
+                raise EmPackError(
+                    _("文件名非法或为系统保留名，未自动改名"),
+                    missing=[f"{artifact.as_posix()} → {flat}（{invalid_reason}）"],
+                )
             if flat.lower() in existing:
                 raise EmPackError(_("平铺文件名冲突，无法自动消歧"), missing=[artifact.name])
             flat_map[artifact] = flat

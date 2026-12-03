@@ -334,6 +334,8 @@ class MainFileOperation:
         """在当前源文件内容上摘除 ``draft`` 选项（可重复调用）。
 
         只改 ``draft`` 一个 token，编译期间用户对文件的其它修改保持不变。
+        恢复后清空进程内草稿状态（改写集合、标记引用），保证同一进程里
+        下一轮编译不会残留上一轮的草稿痕迹；atexit 回调只注册一次，不复位。
         """
         for name in list(self._draft_modified):
             path = Path(name)
@@ -355,11 +357,13 @@ class MainFileOperation:
                 self.logger.error(_("恢复草稿模式失败（请手动检查 %(f)s）: %(e)s") % {"f": name, "e": exc})
             finally:
                 self._draft_modified.discard(name)
+        self._draft_modified.clear()
         if self._draft_marker is not None:
             try:
                 self._draft_marker.unlink(missing_ok=True)
             except OSError as exc:
                 self.logger.warning(_("删除草稿标记失败: ") + str(exc))
+        self._draft_marker = None
 
     def _undraft_substitution(self, match: re.Match[str]) -> str:
         """把一个 ``\\documentclass`` 匹配去掉 draft 选项。"""

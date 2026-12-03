@@ -147,6 +147,19 @@ def test_panel_pack_info_marks_unknown_rounds(tmp_path, monkeypatch, capsys):
     assert "?" not in out
 
 
+def test_panel_file_count_excludes_notes_txt(tmp_path, monkeypatch, capsys):
+    """包内说明 txt 是随附 README，面板文件数不计入。"""
+    from pytexmk.submission import SUBMISSION_NOTES_TXT
+
+    pack = _make_pack(tmp_path)
+    result = _result(pack, files=["main.tex", SUBMISSION_NOTES_TXT])
+    _run(tmp_path, monkeypatch, result)
+
+    out = capsys.readouterr().out
+    assert "1 个文件" in out
+    assert "2 个文件" not in out
+
+
 def test_panel_stops_after_five_issues_and_points_to_log(tmp_path, monkeypatch, capsys):
     pack = _make_pack(tmp_path)
     chars = {chr(0x4E00 + i): 1 for i in range(8)}

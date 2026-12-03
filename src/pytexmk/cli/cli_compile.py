@@ -386,6 +386,8 @@ def _submission_pack(args, state: WorkflowState) -> None:
             _panel_kv(_("保留的旧包"), _relative(previous, root))
         else:
             _panel_kv(_("旧包状态"), _("本次未发布新包；目录下没有可保留的成功 ZIP"), value_style="yellow")
+        if result.notes_path is not None:
+            _panel_kv(_("保留的旧指南"), _relative(result.notes_path, root))
         if validation is not None:
             if validation.error:
                 _panel_kv(_("错误"), validation.error, value_style="red")
@@ -409,7 +411,9 @@ def _submission_pack(args, state: WorkflowState) -> None:
     _panel_kv(_("包路径"), _relative(result.zip_path, root))
 
     # 体积/文件数/页数/轮数合成一行“包信息”，不再各占一行。
-    parts = [_("%(n)s 个文件") % {"n": len(result.files)}]
+    from ..submission import count_submission_files
+
+    parts = [_("%(n)s 个文件") % {"n": count_submission_files(result.files)}]
     if result.pdf_pages is not None:
         parts.append(_("PDF %(n)s 页") % {"n": result.pdf_pages})
     if result.rounds is not None:

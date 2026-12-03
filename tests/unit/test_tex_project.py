@@ -55,6 +55,24 @@ def test_restore_draft_is_idempotent(monkeypatch, tmp_path):
     assert first.strip() == original
 
 
+def test_draft_state_is_clean_after_two_on_off_cycles(monkeypatch, tmp_path):
+    """同一进程内两轮草稿开关：restore 后内部状态必须复位，不留陈旧引用。"""
+    monkeypatch.chdir(tmp_path)
+    original = r"\documentclass[a4paper]{article}"
+    (tmp_path / "main.tex").write_text(original + "\n", encoding="utf-8")
+
+    mfo = MainFileOperation()
+    for _ in range(2):
+        mfo.draft_model("main", True, tmp_path / "Auxiliary")
+        assert "draft" in (tmp_path / "main.tex").read_text(encoding="utf-8")
+        mfo.restore_draft()
+        # 每轮结束：改写集合清空、标记引用置空、标记文件删除、源文件干净
+        assert mfo._draft_modified == set()
+        assert mfo._draft_marker is None
+        assert not (tmp_path / "Auxiliary" / ".pytexmk-draft").exists()
+        assert (tmp_path / "main.tex").read_text(encoding="utf-8").strip() == original
+
+
 def test_draft_model_ignores_commented_line(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     original = "%\\documentclass{article}"

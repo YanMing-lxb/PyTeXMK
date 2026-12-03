@@ -130,6 +130,35 @@ def test_unknown_suffix_flagged_in_warnings_and_guide(tmp_path):
         assert "pytexmk-submission-notes.txt" not in zf.namelist()
 
 
+# ── 非法文件名 / 保留名阻断 ─────────────────────────────────────────────
+
+
+def test_invalid_flat_name_helper_classifies_blocking_names():
+    assert sub._invalid_flat_name("fig:1.png") is not None
+    assert sub._invalid_flat_name("a*b.pdf") is not None
+    assert sub._invalid_flat_name("CON.png") is not None
+    assert sub._invalid_flat_name("lpt1.tex") is not None
+    assert sub._invalid_flat_name("fig1.png") is None
+
+
+def test_em_flatten_blocks_illegal_char_name(tmp_path):
+    """含系统不接受字符的文件名落盘前阻断，不自动改名。"""
+    root = tmp_path / "proj"
+    root.mkdir()
+    with pytest.raises(EmPackError) as exc:
+        sub._em_flatten(root, [root / "fig:1.png"])
+    assert any("fig:1.png" in item and "不接受" in item for item in exc.value.missing)
+
+
+def test_em_flatten_blocks_windows_reserved_name(tmp_path):
+    """Windows 保留名（CON/PRN/AUX/NUL/COMx/LPTx）落盘前阻断。"""
+    root = tmp_path / "proj"
+    root.mkdir()
+    with pytest.raises(EmPackError) as exc:
+        sub._em_flatten(root, [root / "CON.png"])
+    assert any("CON.png" in item and "保留名" in item for item in exc.value.missing)
+
+
 # ── 文献与索引产物入包 ──────────────────────────────────────────────────
 
 
