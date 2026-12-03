@@ -254,7 +254,7 @@ pytexmk -c
 | `-vb`, `--verbose` | 详细模式：控制台显示 INFO 级流程日志（与 1.2.7 口径一致，不会升到 DEBUG；安静模式也不改变日志级别） |
 | `-pa ARG`, `--pass-arg ARG` | 透传额外参数给 TeX 引擎，可重复（如 `-pa=-8bit`） |
 | `-w`, `--watch` | 监视源文件变化并自动重编译（轮询 1s，去抖 400ms，Ctrl+C 退出） |
-| `-ap`, `--all-subprojects` | 按根配置 `[subprojects]` 顺序编译全部子项目，失败继续、最后汇总并非零退出 |
+| `-ap`, `--all-subprojects` | 先编译根主文件，再按根配置 `[subprojects]` 顺序编译子项目。失败后继续，批次汇总后返回非零退出码 |
 | `-r`, `--report` | 只读最近一次编译日志，生成 `Auxiliary/<主文件>.pytexmk-report.json` 与同名 `.md`；不触发编译 |
 | `-e`, `--explain` | 只打印本次编译的有效配置与决策（最终 PDF 绝对路径），不编译 |
 | `-sc`, `--show-config` | 打印合并后的完整配置（默认 < 用户 < 项目） |
@@ -329,7 +329,7 @@ EM 平铺包按后缀自动归类，无需配置：主稿/章节 `.tex`、`.bib`
 | `-c`, `--clean` | 清除当前主文件的辅助文件（仅辅助目录） |
 | `-C`, `--clean-out` | 清除当前主文件的辅助文件（辅助目录 + 根目录），并删除输出目录里的 PDF/SyncTeX |
 | `-ca`, `--clean-recursive` | 递归清理全项目的辅助文件（不要求唯一主文件） |
-| `-Ca`, `--clean-recursive-out` | 递归清理全项目的辅助文件；能确定主文件时额外删除主文件输出 |
+| `-Ca`, `--clean-recursive-out` | 递归清理全项目辅助文件，并删除根主文件及各子项目主文件的 PDF / SyncTeX 输出 |
 
 - `-c/-C` 需要唯一主文件；根目录有多个主文件又没有 `default_file` 时直接退出 `1`。
 - `-ca/-Ca` 按后缀递归清理，跳过 `tests/`、`examples/`、`dist/`、`docs/`、`.venv`
