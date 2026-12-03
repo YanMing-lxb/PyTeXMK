@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 13:05+0800\n"
+"POT-Creation-Date: 2026-12-03 20:22+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -63,14 +63,8 @@ msgstr "Failures"
 msgid "（%(n)s 种）"
 msgstr " (%(n)s kinds)"
 
-msgid "收集依赖"
-msgstr "Collecting dependencies"
-
 msgid "无法生成投稿包"
 msgstr "Cannot build submission package"
-
-msgid "失败阶段"
-msgstr "Failure stage"
 
 msgid "主文件"
 msgstr "Main file"
@@ -80,9 +74,6 @@ msgstr "Expected manifest"
 
 msgid "原因"
 msgstr "Reason"
-
-msgid "缺失项/定位信息"
-msgstr "Missing items / location info"
 
 msgid "可执行命令"
 msgstr "Command to run"
@@ -96,8 +87,8 @@ msgstr "Kept unchanged: "
 msgid "目录下没有可保留的成功 ZIP"
 msgstr "No previous successful ZIP in the directory to keep"
 
-msgid "投稿包验证未通过"
-msgstr "Submission package validation failed"
+msgid "验证复编未通过"
+msgstr "Validation rebuild failed"
 
 msgid "诊断日志"
 msgstr "Diagnostic log"
@@ -130,6 +121,94 @@ msgstr "No new pack published; no successful ZIP kept in the directory"
 msgid "保留的旧指南"
 msgstr "Previous successful guide"
 
+msgid "开始投稿包处理"
+msgstr "Start submission packaging"
+
+msgid "处理类型"
+msgstr "Package type"
+
+msgid "EM 投稿包"
+msgstr "EM submission package"
+
+msgid "普通投稿包"
+msgstr "Regular submission package"
+
+msgid "主文件名"
+msgstr "Main file"
+
+msgid "编译程序"
+msgstr "Compiler"
+
+msgid "导言区"
+msgstr "Preamble"
+
+#, python-format
+msgid "%(n)s 项（已自动处理）"
+msgstr "%(n)s item(s) (handled automatically)"
+
+msgid "扫描解析"
+msgstr "Scan"
+
+msgid "计数：c 字符 / f 文件 / p 宏包"
+msgstr "Counts: c chars / f files / p packages"
+
+msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
+msgstr "pdflatex cannot handle the following (positions and counts in the log)"
+
+#, python-format
+msgid "其余 %(n)s 项见诊断日志"
+msgstr "See the diagnostic log for the remaining %(n)s item(s)"
+
+msgid "编译结束"
+msgstr "Compilation finished"
+
+msgid "开始验证复编"
+msgstr "Start validation rebuild"
+
+#, python-format
+msgid "通过 · %(engine)s"
+msgstr "Passed · %(engine)s"
+
+#, python-format
+msgid "通过 · %(engine)s · %(pages)s 页"
+msgstr "Passed · %(engine)s · %(pages)s page(s)"
+
+msgid "验证复编"
+msgstr "Validation rebuild"
+
+msgid "复编轮数"
+msgstr "Rebuild rounds"
+
+#, python-format
+msgid "%(n)s 轮"
+msgstr "%(n)s round(s)"
+
+msgid "未知"
+msgstr "Unknown"
+
+msgid "引擎版本"
+msgstr "Engine version"
+
+#, python-format
+msgid "运行 %(n)s 次 %(engine)s 成功"
+msgstr "Pass %(n)s run with %(engine)s"
+
+#, python-format
+msgid " (耗时: %(sec)s)"
+msgstr " (elapsed: %(sec)s)"
+
+msgid "警告问题"
+msgstr "Warnings"
+
+msgid "报错问题"
+msgstr "Errors"
+
+msgid "未通过：已保留上次成功 ZIP，问题详见诊断日志"
+msgstr "Failed: previous successful ZIP kept; see the diagnostic log for details"
+
+msgid "EM 投稿包已生成"
+msgstr "EM submission package created"
+
 msgid "投稿包已生成"
 msgstr "Submission package created"
 
@@ -144,13 +223,6 @@ msgstr "%(n)s files"
 msgid "PDF %(n)s 页"
 msgstr "%(n)s pages"
 
-#, python-format
-msgid "编译 %(n)s 轮"
-msgstr "%(n)s pass(es)"
-
-msgid "轮数未知"
-msgstr "Passes unknown"
-
 msgid "包信息"
 msgstr "Pack"
 
@@ -161,47 +233,11 @@ msgstr "%(size)s MB (%(detail)s)"
 msgid "，"
 msgstr ", "
 
-msgid "导言区"
-msgstr "Preamble"
-
-#, python-format
-msgid "%(n)s 项（已自动处理）"
-msgstr "%(n)s item(s) (handled automatically)"
-
-msgid "…（完整值见日志）"
-msgstr "… (full value in the log)"
-
-msgid "打包耗时"
-msgstr "Pack time"
-
-msgid "编译验证"
-msgstr "Build verification"
-
-#, python-format
-msgid "通过 · %(engine)s · %(pages)s 页"
-msgstr "Passed · %(engine)s · %(pages)s page(s)"
-
-msgid "验证轮数"
-msgstr "Verification rounds"
-
-#, python-format
-msgid "%(n)s 轮"
-msgstr "%(n)s round(s)"
-
-msgid "未知"
-msgstr "Unknown"
-
-msgid "引擎版本"
-msgstr "Engine version"
-
-msgid "未通过：已保留上次成功 ZIP，问题详见诊断日志"
-msgstr "Failed: previous successful ZIP kept; see the diagnostic log for details"
-
 msgid "上传指南"
 msgstr "Upload guide"
 
-msgid "产物检查"
-msgstr "Artifacts"
+msgid "…（完整值见日志）"
+msgstr "… (full value in the log)"
 
 msgid "PDF 一致性"
 msgstr "PDF freshness"
@@ -215,9 +251,19 @@ msgstr ""
 msgid "PDF 产物"
 msgstr "PDF output"
 
+msgid "源码包不附编译 PDF"
+msgstr "The source package excludes the compiled PDF"
+
+#, python-format
+msgid "源码包不附编译 PDF；解包验证已生成 %(n)s 页"
+msgstr "Source pack ships no compiled PDF; unpack validation produced %(n)s pages"
+
 #, python-format
 msgid "未找到 %(p)s，包内不带 PDF；建议先编译再打包"
 msgstr "No %(p)s found; the pack has no PDF — compile once, then repack"
+
+msgid "产物检查"
+msgstr "Artifacts"
 
 msgid "通过：.fls 齐全，PDF 不旧于入包源码"
 msgstr "OK: .fls present, PDF not older than packed sources"
@@ -232,18 +278,11 @@ msgstr "Packages"
 msgid "%(shown)s（已在提交副本中注释，无需手改）"
 msgstr "%(shown)s (commented out in the submission copy; no manual edit needed)"
 
-msgid "扫描解析"
-msgstr "Scan"
+msgid "打包耗时"
+msgstr "Pack time"
 
-msgid "计数：c 字符 / f 文件 / p 宏包"
-msgstr "Counts: c chars / f files / p packages"
-
-msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
-msgstr "pdflatex cannot handle the following (positions and counts in the log)"
-
-#, python-format
-msgid "其余 %(n)s 项见诊断日志"
-msgstr "See the diagnostic log for the remaining %(n)s item(s)"
+msgid "开始强制编译"
+msgstr "Start forced rebuild"
 
 msgid "开始预处理"
 msgstr "Starting preprocessing"
@@ -676,6 +715,24 @@ msgstr ""
 "for this run only[/yellow][yellow]Cannot write the root .pytexmkrc; the "
 "subproject list is valid only for this run[/yellow]"
 
+msgid "项目路径"
+msgstr "Project path"
+
+msgid "开始编译"
+msgstr "Starting compilation"
+
+msgid "PDF / synctex 到输出目录"
+msgstr "PDF / synctex copied to output directory"
+
+msgid "PDF 到输出目录"
+msgstr "PDF copied to output directory"
+
+msgid "归档文件"
+msgstr "Archived files"
+
+msgid "日志路径"
+msgstr "Log path"
+
 msgid "无法确定主文件，不能定位最近一次编译日志"
 msgstr "Cannot determine the main file, so the latest build log cannot be located"
 
@@ -711,40 +768,31 @@ msgstr "PyTeXMK version: %(version)s"
 msgid "[bold green]PyTeXMK 开始运行...[/bold green]"
 msgstr "[bold green]PyTeXMK starting...[/bold green]"
 
-msgid "预检"
-msgstr "Preflight"
+msgid "源文件未变，复用上次编译产物"
+msgstr "Sources unchanged; reusing previous build"
 
-msgid "路径"
-msgstr "Path"
-
-msgid "编译"
-msgstr "Compilation"
-
-msgid "产物归位"
-msgstr "Artifacts placed"
-
-msgid "结果"
-msgstr "Result"
-
-msgid "成功"
-msgstr "OK"
-
-msgid "编译失败"
-msgstr "Build failed"
-
-msgid "根配置里没有 [subprojects] 清单，无法批量编译；可先运行 pytexmk -ls"
-msgstr "The root config has no \\[subprojects] list; run pytexmk -ls first"
+msgid "未找到主文件或子项目，无法批量编译"
+msgstr "No main file or subprojects found for the batch build"
 
 #, python-format
-msgid "开始批量编译子项目 · %(n)s 项"
-msgstr "Starting batch build of %(n)s subproject(s)"
+msgid "开始批量编译 · %(n)s 项"
+msgstr "Starting batch build · %(n)s projects"
 
 #, python-format
 msgid "子项目 · %(name)s"
 msgstr "Subproject · %(name)s"
 
-msgid "批量编译汇总"
-msgstr "Batch build summary"
+msgid "成功"
+msgstr "OK"
+
+msgid "总用时"
+msgstr "Total time"
+
+msgid "批量编译完成"
+msgstr "Batch build finished"
+
+msgid "PyTeXMK 批量编译汇总"
+msgstr "PyTeXMK batch build summary"
 
 msgid "子项目"
 msgstr "Subproject"
@@ -752,17 +800,26 @@ msgstr "Subproject"
 msgid "运行时长"
 msgstr "Elapsed"
 
-msgid "总用时"
-msgstr "Total time"
+msgid "统计项"
+msgstr "Statistic"
+
+msgid "数值"
+msgstr "Value"
+
+msgid "编译失败"
+msgstr "Build failed"
 
 msgid "批量编译存在失败子项目"
 msgstr "Some subprojects failed in the batch"
 
-msgid "批量编译完成"
-msgstr "Batch build finished"
-
 msgid "PyTeXMK 已被用户中断"
 msgstr "PyTeXMK interrupted by user"
+
+msgid "主项目"
+msgstr "Root project"
+
+msgid "项目"
+msgstr "Project"
 
 #~ msgid "本次编译的有效配置"
 #~ msgstr "Effective configuration for this build"
@@ -841,3 +898,44 @@ msgstr "PyTeXMK interrupted by user"
 #~ msgid "▶ 子项目: %(name)s"
 #~ msgstr "▶ Subproject: %(name)s"
 
+#~ msgid "预检"
+#~ msgstr "Preflight"
+
+#~ msgid "路径"
+#~ msgstr "Path"
+
+#~ msgid "编译"
+#~ msgstr "Compilation"
+
+#~ msgid "产物归位"
+#~ msgstr "Artifacts placed"
+
+#~ msgid " (耗时: "
+#~ msgstr ""
+
+#~ msgid "收集依赖"
+#~ msgstr "Collecting dependencies"
+
+#~ msgid "失败阶段"
+#~ msgstr "Failure stage"
+
+#~ msgid "缺失项/定位信息"
+#~ msgstr "Missing items / location info"
+
+#~ msgid "投稿包验证未通过"
+#~ msgstr "Submission package validation failed"
+
+#~ msgid "EM 平铺投稿包已生成"
+#~ msgstr "EM flat submission package created"
+
+#~ msgid "编译 %(n)s 轮"
+#~ msgstr "%(n)s pass(es)"
+
+#~ msgid "轮数未知"
+#~ msgstr "Passes unknown"
+
+#~ msgid "编译验证"
+#~ msgstr "Build verification"
+
+#~ msgid "验证轮数"
+#~ msgstr "Verification rounds"

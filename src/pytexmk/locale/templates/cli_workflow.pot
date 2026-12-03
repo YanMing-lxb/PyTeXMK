@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 13:05+0800\n"
+"POT-Creation-Date: 2026-12-03 20:22+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -62,13 +62,7 @@ msgstr ""
 msgid "（%(n)s 种）"
 msgstr ""
 
-msgid "收集依赖"
-msgstr ""
-
 msgid "无法生成投稿包"
-msgstr ""
-
-msgid "失败阶段"
 msgstr ""
 
 msgid "主文件"
@@ -78,9 +72,6 @@ msgid "预期清单"
 msgstr ""
 
 msgid "原因"
-msgstr ""
-
-msgid "缺失项/定位信息"
 msgstr ""
 
 msgid "可执行命令"
@@ -95,7 +86,7 @@ msgstr ""
 msgid "目录下没有可保留的成功 ZIP"
 msgstr ""
 
-msgid "投稿包验证未通过"
+msgid "验证复编未通过"
 msgstr ""
 
 msgid "诊断日志"
@@ -129,6 +120,94 @@ msgstr ""
 msgid "保留的旧指南"
 msgstr ""
 
+msgid "开始投稿包处理"
+msgstr ""
+
+msgid "处理类型"
+msgstr ""
+
+msgid "EM 投稿包"
+msgstr ""
+
+msgid "普通投稿包"
+msgstr ""
+
+msgid "主文件名"
+msgstr ""
+
+msgid "编译程序"
+msgstr ""
+
+msgid "导言区"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 项（已自动处理）"
+msgstr ""
+
+msgid "扫描解析"
+msgstr ""
+
+msgid "计数：c 字符 / f 文件 / p 宏包"
+msgstr ""
+
+msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
+msgstr ""
+
+#, python-format
+msgid "其余 %(n)s 项见诊断日志"
+msgstr ""
+
+msgid "编译结束"
+msgstr ""
+
+msgid "开始验证复编"
+msgstr ""
+
+#, python-format
+msgid "通过 · %(engine)s"
+msgstr ""
+
+#, python-format
+msgid "通过 · %(engine)s · %(pages)s 页"
+msgstr ""
+
+msgid "验证复编"
+msgstr ""
+
+msgid "复编轮数"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 轮"
+msgstr ""
+
+msgid "未知"
+msgstr ""
+
+msgid "引擎版本"
+msgstr ""
+
+#, python-format
+msgid "运行 %(n)s 次 %(engine)s 成功"
+msgstr ""
+
+#, python-format
+msgid " (耗时: %(sec)s)"
+msgstr ""
+
+msgid "警告问题"
+msgstr ""
+
+msgid "报错问题"
+msgstr ""
+
+msgid "未通过：已保留上次成功 ZIP，问题详见诊断日志"
+msgstr ""
+
+msgid "EM 投稿包已生成"
+msgstr ""
+
 msgid "投稿包已生成"
 msgstr ""
 
@@ -143,13 +222,6 @@ msgstr ""
 msgid "PDF %(n)s 页"
 msgstr ""
 
-#, python-format
-msgid "编译 %(n)s 轮"
-msgstr ""
-
-msgid "轮数未知"
-msgstr ""
-
 msgid "包信息"
 msgstr ""
 
@@ -160,46 +232,10 @@ msgstr ""
 msgid "，"
 msgstr ""
 
-msgid "导言区"
-msgstr ""
-
-#, python-format
-msgid "%(n)s 项（已自动处理）"
-msgstr ""
-
-msgid "…（完整值见日志）"
-msgstr ""
-
-msgid "打包耗时"
-msgstr ""
-
-msgid "编译验证"
-msgstr ""
-
-#, python-format
-msgid "通过 · %(engine)s · %(pages)s 页"
-msgstr ""
-
-msgid "验证轮数"
-msgstr ""
-
-#, python-format
-msgid "%(n)s 轮"
-msgstr ""
-
-msgid "未知"
-msgstr ""
-
-msgid "引擎版本"
-msgstr ""
-
-msgid "未通过：已保留上次成功 ZIP，问题详见诊断日志"
-msgstr ""
-
 msgid "上传指南"
 msgstr ""
 
-msgid "产物检查"
+msgid "…（完整值见日志）"
 msgstr ""
 
 msgid "PDF 一致性"
@@ -212,8 +248,18 @@ msgstr ""
 msgid "PDF 产物"
 msgstr ""
 
+msgid "源码包不附编译 PDF"
+msgstr ""
+
+#, python-format
+msgid "源码包不附编译 PDF；解包验证已生成 %(n)s 页"
+msgstr ""
+
 #, python-format
 msgid "未找到 %(p)s，包内不带 PDF；建议先编译再打包"
+msgstr ""
+
+msgid "产物检查"
 msgstr ""
 
 msgid "通过：.fls 齐全，PDF 不旧于入包源码"
@@ -229,17 +275,10 @@ msgstr ""
 msgid "%(shown)s（已在提交副本中注释，无需手改）"
 msgstr ""
 
-msgid "扫描解析"
+msgid "打包耗时"
 msgstr ""
 
-msgid "计数：c 字符 / f 文件 / p 宏包"
-msgstr ""
-
-msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
-msgstr ""
-
-#, python-format
-msgid "其余 %(n)s 项见诊断日志"
+msgid "开始强制编译"
 msgstr ""
 
 msgid "开始预处理"
@@ -615,6 +654,24 @@ msgstr ""
 msgid "[yellow]无法写入根 .pytexmkrc ，子项目清单仅在本次运行中有效[/yellow]"
 msgstr ""
 
+msgid "项目路径"
+msgstr ""
+
+msgid "开始编译"
+msgstr ""
+
+msgid "PDF / synctex 到输出目录"
+msgstr ""
+
+msgid "PDF 到输出目录"
+msgstr ""
+
+msgid "归档文件"
+msgstr ""
+
+msgid "日志路径"
+msgstr ""
+
 msgid "无法确定主文件，不能定位最近一次编译日志"
 msgstr ""
 
@@ -650,39 +707,30 @@ msgstr ""
 msgid "[bold green]PyTeXMK 开始运行...[/bold green]"
 msgstr ""
 
-msgid "预检"
+msgid "源文件未变，复用上次编译产物"
 msgstr ""
 
-msgid "路径"
-msgstr ""
-
-msgid "编译"
-msgstr ""
-
-msgid "产物归位"
-msgstr ""
-
-msgid "结果"
-msgstr ""
-
-msgid "成功"
-msgstr ""
-
-msgid "编译失败"
-msgstr ""
-
-msgid "根配置里没有 [subprojects] 清单，无法批量编译；可先运行 pytexmk -ls"
+msgid "未找到主文件或子项目，无法批量编译"
 msgstr ""
 
 #, python-format
-msgid "开始批量编译子项目 · %(n)s 项"
+msgid "开始批量编译 · %(n)s 项"
 msgstr ""
 
 #, python-format
 msgid "子项目 · %(name)s"
 msgstr ""
 
-msgid "批量编译汇总"
+msgid "成功"
+msgstr ""
+
+msgid "总用时"
+msgstr ""
+
+msgid "批量编译完成"
+msgstr ""
+
+msgid "PyTeXMK 批量编译汇总"
 msgstr ""
 
 msgid "子项目"
@@ -691,15 +739,23 @@ msgstr ""
 msgid "运行时长"
 msgstr ""
 
-msgid "总用时"
+msgid "统计项"
+msgstr ""
+
+msgid "数值"
+msgstr ""
+
+msgid "编译失败"
 msgstr ""
 
 msgid "批量编译存在失败子项目"
 msgstr ""
 
-msgid "批量编译完成"
-msgstr ""
-
 msgid "PyTeXMK 已被用户中断"
 msgstr ""
 
+msgid "主项目"
+msgstr ""
+
+msgid "项目"
+msgstr ""

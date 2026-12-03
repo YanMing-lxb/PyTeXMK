@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 13:05+0800\n"
+"POT-Creation-Date: 2026-12-03 20:22+0800\n"
 "PO-Revision-Date: 2026-12-02 18:01+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -72,23 +72,17 @@ msgstr "Added \\usepackage[utf8]{inputenc}"
 msgid "补 \\usepackage{textcomp}"
 msgstr "Added \\usepackage{textcomp}"
 
-msgid "未找到可读的 .fls 依赖清单，已取消按后缀兜底收集"
-msgstr ""
-"No readable .fls dependency manifest found; suffix fallback collection "
-"removed"
+msgid "未找到 .fls 依赖清单"
+msgstr "No readable .fls dependency manifest found"
 
-msgid ".fls 依赖清单为空，已取消按后缀兜底收集"
-msgstr "The .fls manifest is empty; suffix fallback collection removed"
+msgid ".fls 依赖清单为空"
+msgstr ".fls dependency manifest is empty"
 
-msgid ".fls 中没有可识别的项目内 INPUT 记录，已取消按后缀兜底收集"
-msgstr ""
-"No recognizable in-project INPUT entries in the .fls; suffix fallback "
-"collection removed"
+msgid ".fls 中没有可识别的项目内 INPUT 记录"
+msgstr "No recognizable in-project INPUT entries in the .fls manifest"
 
-msgid ".fls 未覆盖当前主文件，已取消按后缀兜底收集"
-msgstr ""
-"The .fls does not cover the current main file; suffix fallback collection"
-" removed"
+msgid ".fls 未覆盖当前主文件"
+msgstr ".fls manifest does not cover the current main file"
 
 #, python-format
 msgid "原始构建使用 %(log_engine)s，本次打包验证使用 %(engine)s，请确认引擎一致: "
@@ -183,10 +177,6 @@ msgstr "### Incompatible packages (%(n)s, %(state)s)"
 #, python-format
 msgid "### 非 ASCII 字符（%(n)s 种，共 %(total)s 次）"
 msgstr "### Non-ASCII characters (%(n)s kinds, %(total)s occurrences)"
-
-#, python-format
-msgid "每个字符最多列 %(n)s 处位置；完整计数见上。"
-msgstr "At most %(n)s locations are listed per character; full counts above."
 
 msgid ""
 "说明：注释（行首/行尾）、verbatim/comment 环境、\\url/\\lstinline "
@@ -529,4 +519,24 @@ msgstr "Missing optional log file: "
 
 #~ msgid "文件名是系统保留名: "
 #~ msgstr "Filename is a reserved OS name: "
+
+#~ msgid "未找到可读的 .fls 依赖清单，已取消按后缀兜底收集"
+#~ msgstr ""
+#~ "No readable .fls dependency manifest "
+#~ "found; suffix fallback collection removed"
+
+#~ msgid ".fls 依赖清单为空，已取消按后缀兜底收集"
+#~ msgstr "The .fls manifest is empty; suffix fallback collection removed"
+
+#~ msgid ".fls 中没有可识别的项目内 INPUT 记录，已取消按后缀兜底收集"
+#~ msgstr ""
+#~ "No recognizable in-project INPUT entries"
+#~ " in the .fls; suffix fallback "
+#~ "collection removed"
+
+#~ msgid ".fls 未覆盖当前主文件，已取消按后缀兜底收集"
+#~ msgstr ""
+#~ "The .fls does not cover the "
+#~ "current main file; suffix fallback "
+#~ "collection removed"
 

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 13:05+0800\n"
+"POT-Creation-Date: 2026-12-03 20:22+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -59,16 +59,16 @@ msgstr ""
 msgid "补 \\usepackage{textcomp}"
 msgstr ""
 
-msgid "未找到可读的 .fls 依赖清单，已取消按后缀兜底收集"
+msgid "未找到 .fls 依赖清单"
 msgstr ""
 
-msgid ".fls 依赖清单为空，已取消按后缀兜底收集"
+msgid ".fls 依赖清单为空"
 msgstr ""
 
-msgid ".fls 中没有可识别的项目内 INPUT 记录，已取消按后缀兜底收集"
+msgid ".fls 中没有可识别的项目内 INPUT 记录"
 msgstr ""
 
-msgid ".fls 未覆盖当前主文件，已取消按后缀兜底收集"
+msgid ".fls 未覆盖当前主文件"
 msgstr ""
 
 #, python-format
@@ -147,10 +147,6 @@ msgstr ""
 
 #, python-format
 msgid "### 非 ASCII 字符（%(n)s 种，共 %(total)s 次）"
-msgstr ""
-
-#, python-format
-msgid "每个字符最多列 %(n)s 处位置；完整计数见上。"
 msgstr ""
 
 msgid "说明：注释（行首/行尾）、verbatim/comment 环境、\\url/\\lstinline 参数里的字符不参与统计；条件块（\\iffalse）内的内容按正文统计。"
