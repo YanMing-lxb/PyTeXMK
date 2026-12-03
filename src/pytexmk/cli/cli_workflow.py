@@ -165,7 +165,8 @@ def _run_all_subprojects(args, cp, logger) -> None:
         sub_args.watch = False
         sub_args.document = None
 
-        print_message(_("子项目 · %(name)s") % {"name": name}, "additional")
+        # 子项目条幅沿用“1 次 X 编译”的黄线横幅，和批次标题（蓝线）区分层级。
+        print_message(_("子项目 · %(name)s") % {"name": name}, "running")
 
         with contextlib.chdir(original_cwd):
             started = time.perf_counter()

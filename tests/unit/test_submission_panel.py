@@ -260,16 +260,19 @@ def _validation(**overrides):
     return SimpleNamespace(**fields)
 
 
-def test_panel_groups_stages_with_category_headers(tmp_path, monkeypatch, capsys):
-    """成功面板按 收集依赖 / 编译验证 / 产物检查 分段，分类头用 ``+--`` 样式。"""
+def test_panel_groups_stages_with_rules(tmp_path, monkeypatch, capsys):
+    """成功面板按 收集依赖 / 编译验证 / 产物检查 分段，阶段头用一行式 ``====`` 分隔。"""
     pack = _make_pack(tmp_path)
     result = _result(pack, em_validation=_validation(), em_ok=True)
     _run(tmp_path, monkeypatch, result)
 
     out = capsys.readouterr().out
-    assert "+-- [收集依赖]" in out
-    assert "+-- [编译验证]" in out
-    assert "+-- [产物检查]" in out
+    assert "==== 收集依赖 ====" in out
+    assert "==== 编译验证 ====" in out
+    assert "==== 产物检查 ====" in out
+    # 阶段头不再用 +-- 分类头（失败块仍保留 +--）
+    assert "+-- [收集依赖]" not in out
+    assert "+-- [产物检查]" not in out
 
 
 def test_validation_failure_panel_three_sections(tmp_path, monkeypatch, capsys):
