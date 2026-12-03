@@ -18,9 +18,8 @@ def main() -> None:
 
     # Python 3.15：版本快速路径之后再开启惰性导入，避免为 `-h`/普通命令
     # 一次性加载 rich、argparse 与全部 CLI 依赖；`--version` 已在上面返回，
-    # 不会受该进程级开关影响。`hasattr` 保留 3.14 及更早解释器的兼容性。
-    if hasattr(sys, "set_lazy_imports"):
-        sys.set_lazy_imports("all")
+    # 不会受该进程级开关影响。
+    sys.set_lazy_imports("all")
 
     from .cli.__main__ import main as cli_main
 
