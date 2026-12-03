@@ -13,6 +13,7 @@
 
 import contextlib
 import os
+import stat
 import time
 from pathlib import Path
 
@@ -32,7 +33,6 @@ _ = set_language("cli_workflow")
 #: 轮询监控的文件后缀：源码 + 构建依赖（图片/文献/样式），外加项目配置。
 #: 只监控 .tex 会漏掉“换了一张图”“改了参考文献”这类必须重编的变化。
 _MONITOR_SUFFIXES = (SOURCE_SUFFIXES | DEPENDENCY_SUFFIXES) - SOURCE_SNAPSHOT_EXCLUDED_SUFFIXES
-_SKIP_DIRS = WATCH_SKIP_DIRS
 
 
 def _snapshot(
@@ -57,26 +57,25 @@ def _snapshot(
     while pending:
         base, prefix = pending.pop()
         try:
-            entries = list(os.scandir(base))
+            with os.scandir(base) as entries:
+                for entry in entries:
+                    try:
+                        name = entry.name
+                        if entry.is_dir(follow_symlinks=False):
+                            if not name.startswith(".") and name not in WATCH_SKIP_DIRS:
+                                pending.append((Path(entry.path), f"{prefix}{name}/"))
+                            continue
+                        if name != ".pytexmkrc" and os.path.splitext(name)[1].lower() not in _MONITOR_SUFFIXES:
+                            continue
+                        if excluded_keys and os.path.normcase(os.path.normpath(entry.path)) in excluded_keys:
+                            continue
+                        info = entry.stat()
+                        if stat.S_ISREG(info.st_mode):
+                            result[f"{prefix}{name}"] = (info.st_mtime_ns, info.st_size)
+                    except OSError:
+                        continue
         except OSError:
             continue
-        for entry in entries:
-            try:
-                if entry.is_dir(follow_symlinks=False):
-                    if entry.name.startswith(".") or entry.name in _SKIP_DIRS:
-                        continue
-                    pending.append((Path(entry.path), f"{prefix}{entry.name}/"))
-                    continue
-                if not entry.is_file(follow_symlinks=True):
-                    continue
-                if entry.name != ".pytexmkrc" and os.path.splitext(entry.name)[1].lower() not in _MONITOR_SUFFIXES:
-                    continue
-                if excluded_keys and os.path.normcase(os.path.normpath(entry.path)) in excluded_keys:
-                    continue
-                info = entry.stat()
-            except OSError:
-                continue
-            result[f"{prefix}{entry.name}"] = (info.st_mtime_ns, info.st_size)
     return result
 
 
@@ -103,8 +102,10 @@ def watch_loop(args) -> None:
 
     def before_build(state: WorkflowState) -> None:
         nonlocal baseline, excluded
-        excluded = _generated_outputs(state)
-        baseline = _snapshot(root, excluded)
+        outputs = _generated_outputs(state)
+        if outputs != excluded:
+            excluded = outputs
+            baseline = _snapshot(root, excluded)
 
     def _compile_once() -> None:
         """回到原始调用目录编译一次；失败/参数错误不终止 watch。"""
@@ -128,7 +129,10 @@ def watch_loop(args) -> None:
                 if current == baseline:
                     continue
                 time.sleep(0.4)  # 去抖：等编辑器把文件写完
-                baseline = _snapshot(root, excluded)
+                settled = _snapshot(root, excluded)
+                if settled == baseline:
+                    continue
+                baseline = settled
                 console.print("[green]" + _("检测到源文件变化，重新编译…") + "[/green]")
                 break
     except KeyboardInterrupt:
