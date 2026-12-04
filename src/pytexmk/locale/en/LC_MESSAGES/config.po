@@ -46,8 +46,5 @@ msgid "创建配置文件失败: "
 msgstr "Failed to create config file: "
 
 msgid "无法确定用户主目录, 无法生成用户配置文件"
-msgstr ""
-"Cannot determine the user home directory; cannot create the user config "
-"fileCannot determine the user home directory, cannot generate the user "
-"config file"
+msgstr "Cannot determine the user home directory, cannot generate the user config file"
 

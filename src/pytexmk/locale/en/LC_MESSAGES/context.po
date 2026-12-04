@@ -28,10 +28,7 @@ msgstr "Subproject not found: %(name)s"
 
 #, python-format
 msgid "子项目 %(name)s 匹配多个目标，请指定完整别名: %(matches)s"
-msgstr ""
-"Subproject %(name)s matches multiple targets; specify the full alias: "
-"%(matches)sSubproject %(name)s matches multiple targets; specify the full"
-" alias: %(matches)s"
+msgstr "Subproject %(name)s matches multiple targets; specify the full alias: %(matches)s"
 
 msgid "目录下未识别到主 .tex: "
 msgstr "No main .tex detected in directory: "

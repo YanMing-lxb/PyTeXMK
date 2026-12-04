@@ -24,9 +24,5 @@ msgstr "Failed to delete the corrupted auxiliary file: %(path)s --> %(err)s"
 
 #, python-format
 msgid "检测到被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建: %(path)s"
-msgstr ""
-"Corrupted auxiliary files from an interrupted compile were deleted and "
-"rebuilt this run: %(path)sDetected a corrupted auxiliary file left by an "
-"interrupted compilation; deleted it and it will be rebuilt in this run: "
-"%(path)s"
+msgstr "Detected a corrupted auxiliary file left by an interrupted compilation; deleted it and it will be rebuilt in this run: %(path)s"
 

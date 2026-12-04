@@ -24,8 +24,5 @@ msgstr "Index tool failed: %(p)s"
 
 #, python-format
 msgid "索引命令分词失败，按单参数执行: %(cmd)s (%(e)s)"
-msgstr ""
-"Failed to split index command; running as a single argument: %(cmd)s "
-"(%(e)s)Failed to tokenize the index command; running as a single "
-"argument: %(cmd)s (%(e)s)"
+msgstr "Failed to tokenize the index command; running as a single argument: %(cmd)s (%(e)s)"
 

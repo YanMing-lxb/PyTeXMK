@@ -39,18 +39,14 @@ msgstr "Failed to redirect output: "
 
 #, python-format
 msgid "已 %(sec)d 秒没有输出，%(prog)s 仍在运行（加 -nq 可看实时日志）"
-msgstr ""
-"No output for %(sec)d seconds; %(prog)s is still running (add -nq for "
-"live logs)No output for %(sec)d s; %(prog)s is still running (add -nq to "
-"see live logs)"
+msgstr "No output for %(sec)d seconds; %(prog)s is still running (add -nq for live logs)"
 
 #, python-format
 msgid "%(prog)s 已结束，但输出管道仍未关闭（可能派生了后台进程），已停止等待；后续输出可能未收集"
 msgstr ""
-"%(prog)s exited, but the output pipe did not close (a background process "
-"may have spawned); stopped waiting; later output may be missing%(prog)s "
-"has exited, but its output pipe is still open (a spawned process may hold"
-" it); stopped waiting, later output may be incomplete"
+"%(prog)s exited, but the output pipe did not close (a background process may have spawned); stopped waiting; later "
+"output may be missing%(prog)s has exited, but its output pipe is still open (a spawned process may hold it); stopped "
+"waiting, later output may be incomplete"
 
 #, python-format
 msgid "[yellow]收到中断信号，正在终止 %(prog)s...[/yellow]"

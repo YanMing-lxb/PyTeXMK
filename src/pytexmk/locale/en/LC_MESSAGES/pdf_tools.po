@@ -55,11 +55,7 @@ msgid "未找到可信的 .fls recorder，未执行任何修复。"
 msgstr "No trusted .fls recorder found; no repair was performed."
 
 msgid "以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:"
-msgstr ""
-"The following PDFs are potential candidates (listed read-only; use -rp to"
-" explicitly choose which to fix):The following PDFs are potential "
-"candidates (listed read-only; use -rp to specify files to repair "
-"explicitly):"
+msgstr "The following PDFs are potential candidates (listed read-only; use -rp to explicitly choose which to fix):"
 
 #, python-format
 msgid "其余 %(n)s 个候选未列出"

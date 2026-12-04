@@ -34,11 +34,8 @@ msgstr "Compilation failed, but no error entries were parsed from the log"
 
 msgid "日志在写出 PDF 前就结束了，编译进程可能被中断（临时目录不可写、PDF 被占用或进程被结束）"
 msgstr ""
-"Log ended before the PDF was written; the compile process may have been "
-"interrupted (temp dir not writable, PDF locked, or process terminated)The"
-" log ended before the PDF was written; the build process may have been "
-"interrupted (temp directory not writable, PDF in use, or process "
-"terminated)"
+"The log ended before the PDF was written; the build process may have been interrupted (temp directory not writable, "
+"PDF in use, or process terminated)"
 
 msgid "完整日志: "
 msgstr "Full log: "
