@@ -1948,7 +1948,6 @@ def build_pack_em(
 
         if issues:
             raise EmPackError(_("存在无法自动解析的动态路径"), missing=issues)
-        warnings.extend(issues)
 
         # 2) 从原项目本轮 auxdir 收录文献/索引产物；不再在平铺暂存稿另跑一次构建，
         #    也不回读旧目录里过期的同名 .nls / .ind。
