@@ -108,6 +108,27 @@ def _has_actionable_work(dims: dict[str, int]) -> bool:
     return any(dims.get(key, -1) > 0 for key in ACTIONABLE_DIMS)
 
 
+def _extra_round_allowed(
+    stop_reason: str,
+    next_extra: int,
+    tools_pending: bool,
+    current_times: int,
+    max_extra: int,
+) -> bool:
+    """收敛循环是否还允许再编一轮。
+
+    除了变更维度仍非零，外部工具刚写出、尚未被本轮 TeX 读入的产物
+    （``.bbl``/``.ind``/``.glstex`` 等）也必须补一轮，否则产物进不了 PDF。
+    这与 ``_first_round_stop_reason`` 把 ``tools_pending`` 视为不可停保持一致；
+    纯 bib2gls 工程没有文献引擎维度，续编只能由这个待消费标记兜底。
+    """
+    if stop_reason:
+        return False
+    if (current_times - 1) >= max_extra:
+        return False
+    return next_extra > 0 or tools_pending
+
+
 def _first_round_stop_reason(dims: dict[str, int], tools_pending: bool) -> str:
     """首轮能否直接判定 ``stable``。
 
@@ -448,7 +469,7 @@ def _run_impl(
         )
 
     # 进行额外的 LaTeX 编译（迭代收敛直到状态不再变化，或达到安全上限）
-    while not stop_reason and latex_compilation_times > 0 and (current_times - 1) < max_extra:
+    while _extra_round_allowed(stop_reason, latex_compilation_times, tools_pending, current_times, max_extra):
         current_times += 1
         total_compilations += 1
 

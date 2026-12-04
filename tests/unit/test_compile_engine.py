@@ -13,6 +13,7 @@ from pytexmk.compile_engine import (
     ACTIONABLE_DIMS,
     DEFAULT_MAX_EXTRA_COMPILATIONS,
     _convergence_stop_reason,
+    _extra_round_allowed,
     _has_actionable_work,
     _ordinal,
 )
@@ -58,6 +59,30 @@ def test_has_actionable_work_ignores_log_dimension():
 def test_actionable_dims_excludes_log():
     assert "log" not in ACTIONABLE_DIMS
     assert set(ACTIONABLE_DIMS) == {"bib", "idx", "toc", "aux", "out"}
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "next_extra", "tools_pending", "current_times", "max_extra", "expected"),
+    [
+        # 维度归零但外部工具产物尚未消费：必须补一轮（纯 bib2gls 兜底路径）
+        ("", 0, True, 1, 8, True),
+        # 维度归零、无待消费产物：停
+        ("", 0, False, 1, 8, False),
+        # 维度仍要求续编
+        ("", 2, False, 1, 8, True),
+        ("", 2, True, 1, 8, True),
+        # 已有停止原因：不再续编
+        ("stable", 0, True, 1, 8, False),
+        ("fixed_point", 2, True, 1, 8, False),
+        # 安全上限耗尽：即使有待消费产物也不再续编（交由 tool-pending 标记收尾）
+        ("", 0, True, 9, 8, False),
+        ("", 2, False, 9, 8, False),
+    ],
+)
+def test_extra_round_allowed(stop_reason, next_extra, tools_pending, current_times, max_extra, expected):
+    assert (
+        _extra_round_allowed(stop_reason, next_extra, tools_pending, current_times, max_extra) is expected
+    )
 
 
 def test_stop_reason_fixed_point():
