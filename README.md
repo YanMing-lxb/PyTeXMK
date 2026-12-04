@@ -496,17 +496,16 @@ make build
 make clean
 ```
 
-> **Windows 中的 make 命令**需要单独配置，详见 [Windows 下使用 make](docs/Window%20下使用%20make.md)。
+> **Windows 中的 make 命令**需要单独配置；Makefile 各目标与等价工具入口见 [工具链分工](docs/toolchain.md)。
 
 ### 代码检查
 
 ```bash
-uv run ruff check src/
-uv run ruff format src/
+uv run ruff check src tools tests
+uv run ruff format src tools tests
 ```
 
-> 改代码前先读 [代码修改手册](docs/code-modification-playbook.md)；它记录了本项目的
-> Python 3.15 迁移、行为修复与纯风格清理边界。
+> 改代码前先读 [仓库约定 AGENTS.md](AGENTS.md)；其中记录了 Python 3.15 迁移、行为修复与纯风格清理的边界。
 
 ### 国际化工作流
 

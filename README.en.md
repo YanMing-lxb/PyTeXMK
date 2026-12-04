@@ -47,7 +47,7 @@
 
 **PyTeXMK** (Python TeX Make) is an automated LaTeX build tool written in Python, inspired by `latexmk`. It intelligently determines the number of compilation passes based on auxiliary file changes, with Rich-colored terminal output and automatic bibliography/index toolchain orchestration — making the LaTeX build workflow a one-shot command.
 
-> 🆕 **1.2.18**: preflight blockers now exit non-zero; `-r` is now an on-demand report entry (reads the latest log and writes JSON + text); a batch of long options (`--json`, `--doctor`, `--completion`, …) were removed and build/submission switches moved to config; `-ls` writes the subproject list; `-i/-iu` overwrite by default.
+> 🆕 **1.2.18**: preflight blockers now exit non-zero; `-r` is now an on-demand report entry (reads the latest log and writes JSON + Markdown); a batch of long options (`--json`, `--doctor`, `--completion`, …) were removed and build/submission switches moved to config; `-ls` writes the subproject list; `-i/-iu` overwrite by default.
 
 ---
 
@@ -79,7 +79,7 @@
 - 🌍 **Internationalization**: Multi-language UI support (default: Chinese)
 - ⚙️ **Two-level config**: User-level and project-level `.pytexmkrc`, every parameter is customizable
 - 🧩 **Multi-subproject management**: Manage and compile multiple independent subprojects under one root directory
-- 🧪 **CI & diagnostics**: compile failures exit `5`; `-r` exports the latest log to JSON + text for archiving and issue reports
+- 🧪 **CI & diagnostics**: compile failures exit `5`; `-r` exports the latest log to JSON + Markdown for archiving and issue reports
 
 ---
 
@@ -302,7 +302,7 @@ need an archived diagnostic, append `pytexmk -r` after the build command.
 
 | Option | Description |
 | --- | --- |
-| `-sp`, `--submission-pack` | Build `Submission/<project>-submission.zip`: `.fls` dependencies + **all `.bib`** + unmodified source copies + notes; the default pack omits the compiled `.bbl`, while the `em` flat pack carries this round's `.bbl`/`.bst` bibliography artifacts; a sibling `<project>-submission.log` holds the diagnostics (never packed), and the `em` upload guide sits beside the ZIP as `<project>-em-submission-notes.md` (never packed). On its own it **packs only, no build** (reuses the existing `Build`/`Auxiliary`); use `-f -sp` to compile and pack, and any clean flag combined with `-sp` still compiles first |
+| `-sp`, `--submission-pack` | Build `Submission/<project>-submission.zip`: `.fls` dependencies + **`.bib` files referenced by the current main manuscript** (libraries absent from `.fls` and unreferenced in the body are excluded after a warning) + byte-faithful source copies + notes; the default pack omits the compiled `.bbl`, while the `em` flat pack carries this round's `.bbl`/`.bst` bibliography artifacts; a sibling `<project>-submission.log` holds the diagnostics (never packed), and the `em` upload guide sits beside the ZIP as `<project>-em-submission-notes.md` (never packed). On its own it **packs only, no build** (reuses the existing `Build`/`Auxiliary`); use `-f -sp` to compile and pack, and any clean flag combined with `-sp` still compiles first |
 
 Submission directory and preamble handling moved to `[submission]`:
 
@@ -323,8 +323,8 @@ The EM flat pack classifies files by suffix automatically, no configuration need
 > summary panel; anything beyond that points to the diagnostic log, and packages
 > the sanitizer already commented out appear in the panel as “no manual edit
 > needed” instead of taking those five slots; findings
-> never abort the run (exit code stays 0). The default pack carries only every
-> `.bib`, never the compiled `.bbl`; the `em` flat pack additionally collects
+> never abort the run (exit code stays 0). The default pack carries only
+> `.bib` files referenced by the main manuscript, never the compiled `.bbl`; the `em` flat pack additionally collects
 > this round's `.bbl` and `.bst` for Manuscript upload. Per-character counts, `file:line` details and package
 > reasons go to the sibling `<project>-submission.log`. Compatibility scanning
 > only covers files actually packed: drafts that no `.fls` entry references and
@@ -504,14 +504,16 @@ make build
 make clean
 ```
 
-> **make on Windows** requires separate setup. See [Using make on Windows](docs/Window%20下使用%20make.md).
+> **make on Windows** requires separate setup; see the target list and equivalent tool entrypoints in [toolchain.md](docs/toolchain.md).
 
 ### Code Linting
 
 ```bash
-uv run ruff check src/
-uv run ruff format src/
+uv run ruff check src tools tests
+uv run ruff format src tools tests
 ```
+
+> Read [AGENTS.md](AGENTS.md) before changing code; it records the boundaries between Python 3.15 migration, behavior fixes, and pure style cleanup.
 
 ### Internationalization Workflow
 
