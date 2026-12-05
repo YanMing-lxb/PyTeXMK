@@ -20,7 +20,7 @@ authors = [
 description = "LaTeX 辅助编译命令行工具 LaTeX Auxiliary Compilation Command Line Tool"
 keywords = ["LaTeX", "build", "latexmk", "cli"]
 dependencies = [
-    "pypdf>=7.1.1",
+    "pypdf>=7.2.0",
     "pytexlogs>=0.6.4",
     "rich>=15.0.0",
     "rich_argparse>=1.8.0",
@@ -56,8 +56,8 @@ pytexmk = "pytexmk:main"
 # ------------------------------------------------------------------------------
 [project.optional-dependencies]
 dev = [
-    "babel>=2.18.0",
-    "packaging>=26.3",
+    "babel>=2.19.0",
+    "packaging>=26.4",
     "pillow>=13.0.0",
     "pyinstaller>=6.22.3",
     "pytest>=9.2.0",
