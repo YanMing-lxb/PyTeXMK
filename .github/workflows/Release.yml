@@ -414,27 +414,29 @@ jobs:
           api "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/YanMing-lxb/PyTeXMK" >/dev/null \
             || { echo "::error::YanMing-lxb.PyTeXMK 尚未入库，不能走自动 update"; exit 1; }
 
-          # 对齐 fork 的 master 与上游 master。上游会持续合并 PR，因此先尝试
-          # GitHub 官方 merge-upstream 快进；若 fork 有本地提交导致冲突，则失败。
+          # 允许 fork 保留自己的提交，仅在缺少上游提交时尝试同步。
+          winget_behind() {
+            api "https://api.github.com/repos/microsoft/winget-pkgs/compare/master...${fork_owner}:master?per_page=1" |
+              jq -er '.behind_by | numbers'
+          }
+
+          behind=$(winget_behind)
           for _ in 1 2 3; do
-            upstream_sha=$(api https://api.github.com/repos/microsoft/winget-pkgs/commits/master | jq -r .sha)
-            fork_sha=$(api "https://api.github.com/repos/${fork_owner}/winget-pkgs/commits/master" | jq -r .sha)
-            [ "$upstream_sha" = "$fork_sha" ] && break
-            echo "winget fork 落后于上游，尝试同步 ${fork_owner}/winget-pkgs:master"
+            [ "$behind" -eq 0 ] && break
+            echo "winget fork 落后上游 $behind 个提交，尝试同步 ${fork_owner}/winget-pkgs:master"
             api -X POST \
               -H "Content-Type: application/json" \
               -d '{"branch":"master"}' \
               "https://api.github.com/repos/${fork_owner}/winget-pkgs/merge-upstream" >/dev/null \
               || { echo "::error::winget fork 同步失败；请手动 Sync fork 后重试"; exit 1; }
             sleep 2
+            behind=$(winget_behind)
           done
-          upstream_sha=$(api https://api.github.com/repos/microsoft/winget-pkgs/commits/master | jq -r .sha)
-          fork_sha=$(api "https://api.github.com/repos/${fork_owner}/winget-pkgs/commits/master" | jq -r .sha)
-          if [ "$upstream_sha" != "$fork_sha" ]; then
-            echo "::error::winget fork 仍与上游不一致；请手动 Sync fork 后重试"
+          if [ "$behind" -ne 0 ]; then
+            echo "::error::winget fork 仍落后上游 $behind 个提交；请手动 Sync fork 后重试"
             exit 1
           fi
-          echo "winget fork 已与 microsoft/winget-pkgs:master 对齐"
+          echo "winget fork 已包含 microsoft/winget-pkgs:master 的全部提交"
 
   # ---------------------------------------------------------------------------
   # JOB: publish-to-pypi —— 发布到 PyPI
