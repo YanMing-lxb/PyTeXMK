@@ -73,6 +73,7 @@ jobs:
         run: |
           command -v git >/dev/null 2>&1 || dnf install -y git
           command -v objdump >/dev/null 2>&1 || dnf install -y binutils
+          command -v unzip >/dev/null 2>&1 || dnf install -y unzip
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -123,11 +124,6 @@ jobs:
         shell: bash
         run: uv run python tools/build/check_glibc.py 2.28 dist/pytexmk
 
-      - name: Test binary
-        shell: bash
-        timeout-minutes: 10
-        run: ./dist/pytexmk/pytexmk --version && ./dist/pytexmk/pytexmk --help >/dev/null
-
       # 回归探针：外部程序（TeX 引擎）拿到的 LD_LIBRARY_PATH 不得含打包目录，
       # 否则 lualatex 会优先加载 _internal 里的 libssl/libcrypto 而报 OPENSSL_3.2.0。
       # 用假引擎把环境变量回写到文件，不依赖真实 LaTeX 发行版。
@@ -163,11 +159,23 @@ jobs:
         timeout-minutes: 10
         run: uv run python tools/build/pack_zip.py linux --arch x64
 
+      - name: Test extracted release ZIP
+        shell: bash
+        timeout-minutes: 10
+        run: uv run python tools/release/smoke_zip.py linux x64
+
+      - name: Record verified ZIP
+        shell: bash
+        run: uv run python tools/release/assets.py record pytexmk-*.zip
+
       - name: Upload binary artifact
         uses: actions/upload-artifact@v7
         with:
           name: pytexmk-binary-linux
-          path: pytexmk-*.zip
+          path: |
+            pytexmk-*.zip
+            pytexmk-*.zip.asset.json
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # JOB: smoke-linux-artifact —— 在真实 glibc 2.28 环境里跑一遍产物
@@ -214,11 +222,9 @@ jobs:
           - os: windows-latest
             platform: windows
             arch: x64
-            bin_path: ./dist/pytexmk/pytexmk.exe
           - os: macos-26          # arm64 runner；macOS 二进制只发 arm64
             platform: macos
             arch: arm64
-            bin_path: ./dist/pytexmk/pytexmk
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
@@ -270,24 +276,6 @@ jobs:
         timeout-minutes: 120
         run: uv run python tools/build/pack_binary.py pack
 
-      # 非 Windows：二进制冒烟测试（--version / --help）。
-      - name: Test binary
-        if: runner.os != 'Windows'
-        shell: bash
-        timeout-minutes: 10
-        run: ${{ matrix.bin_path }} --version && ${{ matrix.bin_path }} --help >/dev/null
-
-      # Windows：前面的 set-utf8 step 已配置 UTF-8 代码页与环境变量，
-      # 这里只需执行冒烟测试（--version / --help），防止中文输出乱码导致的假失败。
-      - name: Test binary (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        timeout-minutes: 10
-        run: |
-          & "${{ matrix.bin_path }}" --version
-          & "${{ matrix.bin_path }}" --help | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "Binary smoke test failed, exit=$LASTEXITCODE" }
-
       # macOS 只发 arm64：产物架构必须与资产命名一致，否则 users 会装到"名不副实"的包。
       - name: Assert macOS binary is arm64
         if: runner.os == 'macOS'
@@ -306,13 +294,25 @@ jobs:
         timeout-minutes: 10
         run: uv run python tools/build/pack_zip.py ${{ matrix.platform }} --arch ${{ matrix.arch }}
 
+      - name: Test extracted release ZIP
+        shell: bash
+        timeout-minutes: 10
+        run: uv run python tools/release/smoke_zip.py ${{ matrix.platform }} ${{ matrix.arch }}
+
+      - name: Record verified ZIP
+        shell: bash
+        run: uv run python tools/release/assets.py record pytexmk-*.zip
+
       # 上传 zip 为 artifact，供 publish-to-github-release 汇总发布，
       # 也便于 winget job 之后的阶段按需取用。
       - name: Upload binary artifact
         uses: actions/upload-artifact@v7
         with:
           name: pytexmk-binary-${{ matrix.os }}
-          path: pytexmk-*.zip
+          path: |
+            pytexmk-*.zip
+            pytexmk-*.zip.asset.json
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # JOB: build-package —— 构建 pip 发行包（sdist + wheel）
@@ -342,11 +342,19 @@ jobs:
       - name: Build package
         run: uv build
 
+      - name: Record Python distributions
+        shell: bash
+        run: uv run python tools/release/assets.py record dist/*.whl dist/*.tar.gz
+
       - name: Upload package artifact
         uses: actions/upload-artifact@v7
         with:
           name: python-package-distributions
-          path: dist/
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.asset.json
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # JOB: release-gate —— 所有可失败的构建/冒烟检查通过后，才允许发布
@@ -438,11 +446,25 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.15
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+
       - name: Download package distributions
         uses: actions/download-artifact@v8
         with:
           name: python-package-distributions
           path: dist/
+
+      - name: Verify Python distributions
+        run: |
+          python tools/release/assets.py verify dist "$GITHUB_REF_NAME" --python-only
+          rm -- dist/*.asset.json
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
@@ -463,6 +485,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Set up Python 3.15
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+
       # 拉取 pip 发行包（sdist+wheel），用于附在 Release 上。
       - name: Download package distributions
         uses: actions/download-artifact@v8
@@ -477,6 +505,9 @@ jobs:
           pattern: pytexmk-binary-*
           path: dist/
           merge-multiple: true
+
+      - name: Verify release assets
+        run: python tools/release/assets.py verify dist "$GITHUB_REF_NAME"
 
       # 从 git ref 的 "refs/tags/v1.2.2" 解析出纯版本 tag "v1.2.2"。
       - name: Extract tag name
@@ -507,7 +538,12 @@ jobs:
           body_path: CHANGELOG.txt
           token: ${{ secrets.PUBLISH_PYTEXMK }}
           name: PyTeXMK ${{ github.ref_name }}
-          files: dist/*
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.zip
+            dist/release-assets.json
           draft: false
           prerelease: false
 
