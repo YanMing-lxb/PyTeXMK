@@ -81,8 +81,8 @@ pytexlogs = { index = "pypi-org" }
 
 [dependency-groups]
 dev = [
-    "babel>=2.18.0",
-    "packaging>=26.3",
+    "babel>=2.19.0",
+    "packaging>=26.4",
     "pillow>=13.0.0",
     "pyinstaller>=6.22.3",
     "pytest>=9.2.0",

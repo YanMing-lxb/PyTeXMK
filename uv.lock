@@ -254,8 +254,8 @@ provides-extras = ["dev"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "babel", specifier = ">=2.18.0" },
-    { name = "packaging", specifier = ">=26.3" },
+    { name = "babel", specifier = ">=2.19.0" },
+    { name = "packaging", specifier = ">=26.4" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pyinstaller", specifier = ">=6.22.3" },
     { name = "pytest", specifier = ">=9.2.0" },

@@ -41,6 +41,13 @@ CLI 入口。各脚本先把 tools 根目录加入 `sys.path`，再 `from shared
 - **dev 依赖必须写两处且逐条一致**（`tests/unit/test_packaging.py` 会校验）：
   - `[project.optional-dependencies].dev`：给 `pip install pytexmk[dev]` 的下游；
   - `[dependency-groups].dev`：给 `uv sync`（PEP 735，不进 wheel METADATA）。
+- 新增或调整运行时依赖可用 `uv add "包名>=版本"`，它会更新依赖声明和锁文件。
+  手改 `pyproject.toml` 时，先同步两处 dev 声明（如有改动），再运行
+  `uv lock` 和 `uv lock --check`，将 `pyproject.toml` 与 `uv.lock` 一起提交。
+  `uv lock` 会尽量沿用已有的锁定版本。主动升级单个已锁定包时用
+  `uv lock --upgrade-package 包名`。
+- CI 在启动跨平台构建和 TeX 测试前检查锁文件，后续任务使用 `uv sync --locked`。
+  若报锁文件过期，在本地重新生成并提交，合并冲突解决后也要重新运行 `uv lock --check`。
 - 环境事实：编译/测试必须用 `.venv`（Python 3.15.2）；系统 Python 3.13 无法解析
   PEP 758 逗号 `except A, B:`，不要拿系统解释器跑测试或编译。
 

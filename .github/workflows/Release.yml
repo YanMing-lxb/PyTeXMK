@@ -186,28 +186,30 @@ jobs:
     name: Smoke test Linux binary on glibc 2.28
     needs: build-binary-linux
     runs-on: ubuntu-latest
-    container:
-      image: rockylinux:8
     timeout-minutes: 15
     steps:
-      - name: Install unzip
-        shell: bash
-        run: dnf install -y --setopt=install_weak_deps=False unzip
-
       - name: Download binary artifact
         uses: actions/download-artifact@v8
         with:
           name: pytexmk-binary-linux
-          path: /tmp/artifact
+          path: ${{ runner.temp }}/pytexmk-artifact
 
-      - name: Run the packaged binary
+      # 在 runner 上解包，Rocky 容器只运行产物，无需访问 dnf 软件源。
+      - name: Run the packaged binary in Rocky Linux 8
         shell: bash
         run: |
-          cd /tmp/artifact
-          unzip -q pytexmk-*.zip -d extracted
-          echo "--- runtime glibc ---"
-          ldd --version 2>&1 | awk 'NR==1'
-          ./extracted/pytexmk/pytexmk --version
+          archive_dir="$RUNNER_TEMP/pytexmk-artifact"
+          extracted="$(mktemp -d)"
+          unzip -q "$archive_dir"/pytexmk-*.zip -d "$extracted"
+          docker run --rm --network none \
+            --mount "type=bind,source=$extracted/pytexmk,target=/opt/pytexmk,readonly" \
+            --entrypoint /bin/bash rockylinux:8 -euc '
+              version=$(getconf GNU_LIBC_VERSION)
+              printf "Runtime libc: %s\n" "$version"
+              test "$version" = "glibc 2.28"
+              /opt/pytexmk/pytexmk --version
+              /opt/pytexmk/pytexmk --help >/dev/null
+            '
 
   # ---------------------------------------------------------------------------
   # JOB: build-binary —— Windows(x64) 与 macOS(arm64) 编译并打发布 zip
@@ -274,7 +276,7 @@ jobs:
       # 唯一的二进制编译入口：PyInstaller onedir 模式 → dist/pytexmk/。
       - name: Pack binary (onedir, source mode)
         timeout-minutes: 120
-        run: uv run python tools/build/pack_binary.py pack
+        run: uv run --no-sync python tools/build/pack_binary.py pack
 
       # macOS 只发 arm64：产物架构必须与资产命名一致，否则 users 会装到"名不副实"的包。
       - name: Assert macOS binary is arm64
@@ -292,16 +294,16 @@ jobs:
       - name: Prepare release zip
         shell: bash
         timeout-minutes: 10
-        run: uv run python tools/build/pack_zip.py ${{ matrix.platform }} --arch ${{ matrix.arch }}
+        run: uv run --no-sync python tools/build/pack_zip.py ${{ matrix.platform }} --arch ${{ matrix.arch }}
 
       - name: Test extracted release ZIP
         shell: bash
         timeout-minutes: 10
-        run: uv run python tools/release/smoke_zip.py ${{ matrix.platform }} ${{ matrix.arch }}
+        run: uv run --no-sync python tools/release/smoke_zip.py ${{ matrix.platform }} ${{ matrix.arch }}
 
       - name: Record verified ZIP
         shell: bash
-        run: uv run python tools/release/assets.py record pytexmk-*.zip
+        run: uv run --no-sync python tools/release/assets.py record pytexmk-*.zip
 
       # 上传 zip 为 artifact，供 publish-to-github-release 汇总发布，
       # 也便于 winget job 之后的阶段按需取用。
@@ -335,16 +337,21 @@ jobs:
           python-version: "3.15"
           allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
 
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: Check lockfile
+        shell: bash
+        run: |
+          if ! uv lock --check; then
+            echo "::error file=uv.lock::Run uv lock locally and commit uv.lock together with pyproject.toml."
+            exit 1
+          fi
 
-      # uv build → 一次性产出 sdist(.tar.gz) 与 wheel(.whl)。
+      # uv build 使用隔离的构建环境，无需先安装项目运行时和开发依赖。
       - name: Build package
-        run: uv build
+        run: uv build --python 3.15
 
       - name: Record Python distributions
         shell: bash
-        run: uv run python tools/release/assets.py record dist/*.whl dist/*.tar.gz
+        run: python tools/release/assets.py record dist/*.whl dist/*.tar.gz
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v7

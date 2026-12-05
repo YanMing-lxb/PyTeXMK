@@ -6,8 +6,50 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  preflight:
+    name: Check dependencies and lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Check lockfile
+        shell: bash
+        run: |
+          if ! uv lock --check; then
+            echo "::error file=uv.lock::Run uv lock locally and commit uv.lock together with pyproject.toml."
+            exit 1
+          fi
+
+      - name: Check development dependency declarations
+        shell: bash
+        run: |
+          python - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          config = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          extra = config["project"]["optional-dependencies"]["dev"]
+          group = config["dependency-groups"]["dev"]
+          if sorted(extra) != sorted(group):
+              raise SystemExit("Keep both dev dependency lists in pyproject.toml identical, then run uv lock.")
+          PY
+
+      - name: Lint (ruff, target-version=py315)
+        run: uvx ruff check --config pyproject.toml src tools tests
+
   tex-e2e:
+    needs: preflight
     # 真实 TeX 端到端：单测用假引擎，这里至少保证“原生目录构建 + 投稿包”在真
     # XeLaTeX/pdflatex 上跑得通（C1/C6/3.7/3.9 的回归网）。
     runs-on: ubuntu-latest
@@ -47,7 +89,7 @@ jobs:
           allow-prereleases: true
 
       - name: Install dependencies
-        run: uv sync --locked --dev
+        run: uv sync --locked --no-dev
 
       - name: Native build + submission pack (real TeX)
         run: |
@@ -67,20 +109,21 @@ jobs:
           [pdf]
           pdf_preview_status = false
           RC
-          uv run --project "$GITHUB_WORKSPACE" pytexmk main -f
+          uv run --no-sync --project "$GITHUB_WORKSPACE" pytexmk main -f
           test -f Build/main.pdf
           test ! -e main.aux
-          uv run --project "$GITHUB_WORKSPACE" pytexmk main -f -sp
+          uv run --no-sync --project "$GITHUB_WORKSPACE" pytexmk main -f -sp
           test -f Submission/main-submission.zip
           UNPACKED="$(mktemp -d)"
           unzip -q Submission/main-submission.zip -d "$UNPACKED"
           cd "$UNPACKED"
           cp "$WORK/.pytexmkrc" .
           grep -Fq '\ensuremath{\alpha}' main.tex
-          uv run --project "$GITHUB_WORKSPACE" pytexmk main -p -f
+          uv run --no-sync --project "$GITHUB_WORKSPACE" pytexmk main -p -f
           test -s Build/main.pdf
 
   build-binary:
+    needs: preflight
     strategy:
       # 单平台失败不再取消其余平台：避免一台机器挂掉后，另外两台被连带取消、
       # 看不到真实的跨平台结果。
@@ -107,19 +150,7 @@ jobs:
 
       - name: Set Windows runner to UTF-8 codepage
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          chcp 65001
-          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-          [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
-          $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-          $env:PYTHONUTF8 = "1"
-          $env:PYTHONIOENCODING = "utf-8:replace"
-          "PYTHONUTF8=1" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          "PYTHONIOENCODING=utf-8:replace" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          chcp
-          echo "PYTHONUTF8=$env:PYTHONUTF8"
-          echo "PYTHONIOENCODING=$env:PYTHONIOENCODING"
+        uses: ./.github/actions/set-utf8
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.0
@@ -136,22 +167,19 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --dev
 
-      - name: Lint (ruff, target-version=py315)
-        run: uv run --with ruff ruff check src tools tests
-
       - name: Run unit tests (pytest on 3.15)
         # 失败回显全部警告：3.15 的 DeprecationWarning 是我们的迁移哨兵
-        run: uv run pytest -q -W default
+        run: uv run --no-sync pytest -q -W default
 
       - name: Pack binary (onedir, source mode)
-        run: uv run python tools/build/pack_binary.py pack
+        run: uv run --no-sync python tools/build/pack_binary.py pack
 
       - name: Prepare release zip
-        run: uv run python tools/build/pack_zip.py ${{ matrix.platform }} --arch ${{ matrix.arch }}
+        run: uv run --no-sync python tools/build/pack_zip.py ${{ matrix.platform }} --arch ${{ matrix.arch }}
 
       - name: Test extracted release ZIP
         timeout-minutes: 10
-        run: uv run python tools/release/smoke_zip.py ${{ matrix.platform }} ${{ matrix.arch }}
+        run: uv run --no-sync python tools/release/smoke_zip.py ${{ matrix.platform }} ${{ matrix.arch }}
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v7
