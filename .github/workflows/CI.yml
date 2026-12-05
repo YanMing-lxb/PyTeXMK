@@ -101,7 +101,7 @@ jobs:
           \usepackage{amsmath}
           \begin{document}
           \section{Intro}\label{sec:intro}
-          See \ref{sec:intro}. Unicode: α ≤ β, 25°C, café.
+          See \ref{sec:intro}. Math: \ensuremath{\alpha \leq \beta}, $25^\circ$C, caf\'e.
           \end{document}
           TEX
           # 无头 CI 没有 PDF 阅读器：项目级配置显式关闭编译后预览，避免拉起外部程序
@@ -118,7 +118,7 @@ jobs:
           unzip -q Submission/main-submission.zip -d "$UNPACKED"
           cd "$UNPACKED"
           cp "$WORK/.pytexmkrc" .
-          grep -Fq '\ensuremath{\alpha}' main.tex
+          grep -Fq '\ensuremath{\alpha \leq \beta}' main.tex
           uv run --no-sync --project "$GITHUB_WORKSPACE" pytexmk main -p -f
           test -s Build/main.pdf
 

@@ -9,7 +9,6 @@
 """
 
 import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -51,14 +50,14 @@ def test_distinct_files_do_not_collide(tmp_path):
     assert file_key(first) != file_key(second)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows 默认大小写不敏感，同名文件无法共存")
 def test_case_variants_are_distinct_on_case_sensitive_fs(tmp_path):
     lower = tmp_path / "a.tex"
     upper = tmp_path / "A.tex"
     lower.write_text("a", encoding="utf-8")
     try:
-        upper.write_text("b", encoding="utf-8")
-    except OSError:
+        with upper.open("x", encoding="utf-8") as stream:
+            stream.write("b")
+    except FileExistsError:
         pytest.skip("当前文件系统大小写不敏感")
     assert file_key(lower) != file_key(upper)
 
