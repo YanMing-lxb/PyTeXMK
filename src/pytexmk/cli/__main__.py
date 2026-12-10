@@ -119,6 +119,13 @@ def main():
 
     args = parse_args()
 
+    # 内部常驻 worker：由 -ap --jobs 的父进程管理，不走普通 workflow。
+    if getattr(args, "batch_worker", False):
+        from .cli_batch import worker_main
+
+        worker_main()
+        return
+
     from pytexmk.cli.cli_workflow import run_workflow
 
     try:

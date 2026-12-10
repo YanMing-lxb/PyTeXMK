@@ -4,6 +4,7 @@
 顺序错了会出现“清理把 explain 抢走”“-ap 继承 watch 卡死”这类问题，而单测
 各子模块都发现不了。这里用替身记录调用序列，断言只走一条分支。
 """
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -388,12 +389,26 @@ def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
         calls.append(child.subproject)
         return cli_batch.BatchResult(name=name, ok=True, elapsed=0.1, code=0)
 
+    class FakeWorkerPool:
+        def __init__(self, jobs, logger):
+            self.jobs = jobs
+
+        def task_log_path(self, index):
+            return Path(f"task-{index}.log")
+
+        def iter_results(self, tasks):
+            for task in tasks:
+                yield task["index"], fake_run_child(task["name"], task["child"], task["cwd"])
+
+        def close(self):
+            pass
+
     monkeypatch.setattr(
         cli_workflow,
         "_batch_targets",
         lambda args, cp, root: ([("one", "one"), ("two", "two")], None),
     )
-    monkeypatch.setattr(cli_batch, "run_child", fake_run_child)
+    monkeypatch.setattr(cli_batch, "BatchWorkerPool", FakeWorkerPool)
     monkeypatch.setattr(
         "pytexmk.lifecycle.exit_pytexmk",
         lambda code=0: (_ for _ in ()).throw(SystemExit(code)),

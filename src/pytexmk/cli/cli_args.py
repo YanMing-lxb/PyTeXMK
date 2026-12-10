@@ -136,6 +136,8 @@ def build_parser():
     g_common.add_argument("-h", "--help", action="help", help=_("显示本帮助并退出"))
     # 内部批量子进程标记：不对外展示，也不能被用户误用为普通选项。
     g_common.add_argument("--batch-child", action="store_true", help=argparse.SUPPRESS)
+    # 内部常驻 worker：由 -ap --jobs 的父进程启动，不对外展示。
+    g_common.add_argument("--batch-worker", action="store_true", help=argparse.SUPPRESS)
 
     g_conf.add_argument(
         "-r",

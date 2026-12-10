@@ -142,40 +142,87 @@ def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logge
 
     results: list[cli_batch.BatchResult | None] = [None] * len(targets)
     first_failure_code: int | None = None
-    futures = {}
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        for index, (name, alias) in enumerate(targets):
-            print_message(
-                _("子项目 · %(name)s") % {"name": name} if alias else name,
-                "running",
-            )
-            child = cli_batch.make_child_args(args, alias=alias, document=document)
-            futures[pool.submit(cli_batch.run_child, name, child, original_cwd)] = index
+    tasks: list[dict] = []
 
-        for future in as_completed(futures):
-            index = futures[future]
-            try:
-                result = future.result()
-            except Exception as exc:  # 子进程启动异常也不能中断其余项目
-                name = targets[index][0]
-                logger.exception("子项目 %s 并发执行异常", name)
-                result = cli_batch.BatchResult(
-                    name=name,
-                    ok=False,
-                    elapsed=0.0,
-                    code=EXIT_ERROR,
-                    error=str(exc),
-                )
-            results[index] = result
-            if not result.ok and first_failure_code is None:
-                first_failure_code = result.code or EXIT_COMPILE_FAILED
-            if result.output and (verbose or not result.ok):
-                console.print(cli_batch.tail_output(result.output), markup=False, highlight=False)
+    for index, (name, alias) in enumerate(targets):
+        print_message(
+            _("子项目 · %(name)s") % {"name": name} if alias else name,
+            "running",
+        )
+        child = cli_batch.make_child_args(args, alias=alias, document=document)
+        tasks.append(
+            {
+                "index": index,
+                "task_id": index,
+                "name": name,
+                "child": child,
+                "cwd": str(original_cwd),
+                "argv": cli_batch.build_child_argv(child),
+            }
+        )
+
+    def _record(index: int, result: cli_batch.BatchResult) -> None:
+        nonlocal first_failure_code
+        results[index] = result
+        if not result.ok and first_failure_code is None:
+            first_failure_code = result.code or EXIT_COMPILE_FAILED
+        if result.output and (verbose or not result.ok):
+            console.print(cli_batch.tail_output(result.output), markup=False, highlight=False)
+
+    pool = None
+    try:
+        pool = cli_batch.BatchWorkerPool(jobs, logger)
+    except Exception as exc:  # worker 启动失败：整批回退到原有一次性子进程
+        logger.warning("批处理 worker 不可用，回退一次性子进程: %s", exc)
+
+    if pool is not None:
+        try:
+            for task in tasks:
+                task["log"] = str(pool.task_log_path(task["index"]))
+            for index, result in pool.iter_results(tasks):
+                _record(index, result)
+        except Exception as exc:
+            logger.warning("批处理 worker 执行异常，未完成任务回退: %s", exc)
+        finally:
+            pool.close()
+
+    # worker 池未启动、或极端情况下丢失结果：只对缺失项回退，避免重复编译。
+    missing = [task for task in tasks if results[task["index"]] is None]
+    if missing:
+        if len(missing) == 1:
+            task = missing[0]
+            _record(task["index"], cli_batch.run_child(task["name"], task["child"], original_cwd))
+        else:
+            with ThreadPoolExecutor(max_workers=min(jobs, len(missing))) as fallback_pool:
+                futures = {
+                    fallback_pool.submit(
+                        cli_batch.run_child,
+                        task["name"],
+                        task["child"],
+                        original_cwd,
+                    ): task["index"]
+                    for task in missing
+                }
+                for future in as_completed(futures):
+                    index = futures[future]
+                    try:
+                        result = future.result()
+                    except Exception as exc:
+                        name = targets[index][0]
+                        logger.exception("子项目 %s 回退执行异常", name)
+                        result = cli_batch.BatchResult(
+                            name=name,
+                            ok=False,
+                            elapsed=0.0,
+                            code=EXIT_ERROR,
+                            error=str(exc),
+                        )
+                    _record(index, result)
 
     records = []
     for index, (name, _alias) in enumerate(targets):
         result = results[index]
-        # 理论上不会缺；保留兜底，避免汇总面板因单个 future 丢失而崩。
+        # 理论上不会缺；保留兜底，避免汇总面板因单个结果丢失而崩。
         if result is None:
             result = cli_batch.BatchResult(
                 name=name,

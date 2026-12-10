@@ -8,17 +8,24 @@
 from __future__ import annotations
 
 import copy
+import json
 import os
+import queue
 import re
 import subprocess
 import sys
+import tempfile
+import threading
 import time
+import traceback
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_TAIL_LIMIT = 16000
 
 
 @dataclass
@@ -53,9 +60,9 @@ def _interpreter_command() -> list[str]:
     return [sys.executable, "-m", "pytexmk"]
 
 
-def build_child_command(args) -> list[str]:
-    """把父 Namespace 转成子进程 argv，保留会影响编译结果的旗标。"""
-    command = _interpreter_command()
+def build_child_argv(args) -> list[str]:
+    """把父 Namespace 转成子进程参数；返回不含解释器的 argv。"""
+    command: list[str] = []
 
     if getattr(args, "pdflatex", False):
         command.append("-p")
@@ -100,6 +107,11 @@ def build_child_command(args) -> list[str]:
     return command
 
 
+def build_child_command(args) -> list[str]:
+    """构造完整的子进程命令（解释器 + 参数）。"""
+    return [*_interpreter_command(), *build_child_argv(args)]
+
+
 def _clean_output(text: str) -> str:
     return _ANSI_RE.sub("", text or "").replace("\r\n", "\n").replace("\r", "\n")
 
@@ -120,6 +132,339 @@ def last_error_line(output: str) -> str:
     return ""
 
 
+class _TailBuffer:
+    """只保留最后 ``limit`` 个字符，避免并发批次把完整日志留在内存。
+
+    读取线程按块追加；每块进入后立即裁掉头部超出上限的部分。这样即使单个
+    子项目输出几十 MB，父进程的驻留字符串也不会超过上限（忽略最后一个块的
+    临时大小）。
+    """
+
+    def __init__(self, limit: int = _TAIL_LIMIT) -> None:
+        self._chunks: deque[str] = deque()
+        self._size = 0
+        self._limit = limit
+
+    def append(self, text: str) -> None:
+        if not text:
+            return
+        self._chunks.append(text)
+        self._size += len(text)
+        while self._size > self._limit and len(self._chunks) > 1:
+            removed = self._chunks.popleft()
+            self._size -= len(removed)
+        if self._size > self._limit and self._chunks:
+            self._chunks[0] = self._chunks[0][-self._limit :]
+            self._size = self._limit
+
+    def text(self) -> str:
+        return "".join(self._chunks)
+
+
+def _capture_tail(
+    command: list[str],
+    cwd: str,
+    env: dict[str, str],
+    *,
+    limit: int = _TAIL_LIMIT,
+) -> tuple[int, str]:
+    """启动子进程并只保留 stdout 尾部；返回 ``(returncode, tail)``。"""
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    tail = _TailBuffer(limit)
+
+    def _drain() -> None:
+        stream = process.stdout
+        if stream is None:
+            return
+        while True:
+            chunk = stream.read(4096)
+            if not chunk:
+                return
+            tail.append(chunk)
+
+    reader = threading.Thread(target=_drain, name="pytexmk-batch-tail", daemon=True)
+    reader.start()
+    try:
+        code = process.wait()
+    except KeyboardInterrupt:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        raise
+    finally:
+        reader.join()
+    return code, tail.text()
+
+
+def _tail_file(path: Path, limit: int = _TAIL_LIMIT) -> str:
+    """从日志文件尾部读取最多 ``limit`` 个 UTF-8 字节。"""
+    try:
+        with path.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            size = stream.tell()
+            stream.seek(max(0, size - limit))
+            data = stream.read()
+    except OSError:
+        return ""
+    text = data.decode("utf-8", errors="replace")
+    return text[-limit:]
+
+
+class _WorkerUnavailable(RuntimeError):
+    """worker 进程在任务完成前退出或协议不可用。"""
+
+
+class _BatchWorker:
+    """一个长生命周期的批处理子进程；每次只处理一个任务。"""
+
+    def __init__(self) -> None:
+        command = [*_interpreter_command(), "--batch-worker"]
+        self.process = subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            env=os.environ.copy(),
+        )
+
+    def run(self, task: dict) -> dict:
+        if self.process.poll() is not None:
+            raise _WorkerUnavailable("batch worker exited before task")
+        stdin = self.process.stdin
+        stdout = self.process.stdout
+        if stdin is None or stdout is None:
+            raise _WorkerUnavailable("batch worker has no pipe")
+
+        try:
+            payload = {
+                key: task[key]
+                for key in ("task_id", "cwd", "argv", "log")
+                if key in task
+            }
+            stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            stdin.flush()
+        except (BrokenPipeError, OSError) as exc:
+            raise _WorkerUnavailable("batch worker pipe closed") from exc
+
+        while True:
+            line = stdout.readline()
+            if not line:
+                raise _WorkerUnavailable("batch worker exited without result")
+            try:
+                result = json.loads(line)
+            except json.JSONDecodeError:
+                # 启动期诊断或第三方输出；协议只认带 task_id 的 JSON 行。
+                continue
+            if result.get("task_id") == task.get("task_id"):
+                return result
+
+    def close(self) -> None:
+        process = self.process
+        if process.poll() is None:
+            try:
+                if process.stdin is not None:
+                    process.stdin.write('{"shutdown": true}\n')
+                    process.stdin.flush()
+                    process.stdin.close()
+            except (BrokenPipeError, OSError, ValueError):
+                pass
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+
+class BatchWorkerPool:
+    """固定数量的批处理 worker，任务失败时回退到一次性子进程。"""
+
+    def __init__(self, jobs: int, logger=None) -> None:
+        self._logger = logger
+        self._tempdir = tempfile.TemporaryDirectory(prefix="pytexmk-batch-worker-")
+        self._workers: list[_BatchWorker] = []
+        self._closed = False
+        try:
+            for _ in range(jobs):
+                self._workers.append(_BatchWorker())
+        except Exception:
+            for worker in self._workers:
+                worker.close()
+            self._tempdir.cleanup()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        for worker in self._workers:
+            worker.close()
+        self._tempdir.cleanup()
+
+    def iter_results(self, tasks: list[dict]):
+        """按完成顺序产出 ``(index, BatchResult)``；结果不保证原顺序。"""
+        task_queue: queue.Queue[dict] = queue.Queue()
+        result_queue: queue.Queue[tuple[int, BatchResult]] = queue.Queue()
+        for task in tasks:
+            task_queue.put(task)
+
+        def _run_worker(worker: _BatchWorker) -> None:
+            while True:
+                try:
+                    task = task_queue.get_nowait()
+                except queue.Empty:
+                    return
+                try:
+                    data = worker.run(task)
+                except Exception as exc:  # worker 崩溃/协议损坏：本任务回退
+                    if self._logger is not None:
+                        self._logger.warning("批处理 worker 失败，回退子进程: %s", exc)
+                    data = None
+                try:
+                    if data is None:
+                        result = run_child(task["name"], task["child"], Path(task["cwd"]))
+                    else:
+                        output = _tail_file(Path(task["log"]))
+                        raw_code = data.get("code", EXIT_ERROR)
+                        code = int(raw_code) if raw_code is not None else EXIT_ERROR
+                        ok = bool(data.get("ok")) and code == 0
+                        error = str(data.get("error") or "")
+                        if not ok and not error:
+                            error = last_error_line(output) or f"exit code {code}"
+                        result = BatchResult(
+                            name=task["name"],
+                            ok=ok,
+                            elapsed=float(data.get("elapsed", 0.0) or 0.0),
+                            code=code,
+                            output=output,
+                            error=error,
+                        )
+                except Exception as exc:
+                    result = BatchResult(
+                        name=task["name"],
+                        ok=False,
+                        elapsed=0.0,
+                        code=EXIT_ERROR,
+                        error=str(exc),
+                    )
+                result_queue.put((int(task["index"]), result))
+                task_queue.task_done()
+
+        threads = [
+            threading.Thread(
+                target=_run_worker,
+                args=(worker,),
+                name=f"pytexmk-batch-worker-{index}",
+                daemon=True,
+            )
+            for index, worker in enumerate(self._workers)
+        ]
+        for thread in threads:
+            thread.start()
+        try:
+            for _ in range(len(tasks)):
+                yield result_queue.get()
+        finally:
+            for thread in threads:
+                thread.join()
+            self.close()
+
+    def task_log_path(self, index: int) -> Path:
+        return Path(self._tempdir.name) / f"task-{index}.log"
+
+
+def _worker_execute(task: dict) -> dict:
+    """在 worker 进程内执行一个任务，stdout/stderr 写入任务日志。"""
+    started = time.perf_counter()
+    task_id = task.get("task_id")
+    log_path = Path(task["log"])
+    saved_stdout, saved_stderr = sys.stdout, sys.stderr
+    code = EXIT_ERROR
+    error = ""
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("w", encoding="utf-8", errors="replace") as log:
+            sys.stdout = log
+            sys.stderr = log
+            try:
+                from .cli_args import parse_args
+                from .cli_workflow import run_workflow
+
+                os.chdir(task["cwd"])
+                child_args = parse_args(list(task["argv"]))
+                run_workflow(child_args)
+                code = 0
+            except SystemExit as exc:
+                raw_code = exc.code
+                code = int(raw_code) if isinstance(raw_code, int) else EXIT_ERROR
+            except Exception as exc:
+                error = str(exc)
+                traceback.print_exc()
+                code = EXIT_ERROR
+    except OSError as exc:
+        error = str(exc)
+    finally:
+        sys.stdout = saved_stdout
+        sys.stderr = saved_stderr
+
+    output = _tail_file(log_path)
+    if code != 0 and not error:
+        error = last_error_line(output) or f"exit code {code}"
+    return {
+        "task_id": task_id,
+        "ok": code == 0,
+        "code": code,
+        "elapsed": round(time.perf_counter() - started, 3),
+        "error": error,
+    }
+
+
+def worker_main() -> None:
+    """``--batch-worker`` 的协议循环；不对外暴露给普通用户。"""
+    protocol = sys.stdout
+    try:
+        for line in sys.stdin:
+            try:
+                task = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if task.get("shutdown"):
+                break
+            result = _worker_execute(task)
+            protocol.write(json.dumps(result, ensure_ascii=False) + "\n")
+            protocol.flush()
+    finally:
+        try:
+            protocol.flush()
+        except OSError:
+            pass
+
+
 def run_child(name: str, child_args, cwd: Path) -> BatchResult:
     """在独立进程中执行一个子项目，返回可汇总的结果。"""
     command = build_child_command(child_args)
@@ -128,16 +473,7 @@ def run_child(name: str, child_args, cwd: Path) -> BatchResult:
     env["PYTHONUTF8"] = "1"
     started = time.perf_counter()
     try:
-        completed = subprocess.run(
-            command,
-            cwd=str(cwd),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-        )
+        code, output = _capture_tail(command, str(cwd), env)
     except OSError as exc:
         return BatchResult(
             name=name,
@@ -147,10 +483,8 @@ def run_child(name: str, child_args, cwd: Path) -> BatchResult:
             error=str(exc),
         )
 
-    code = completed.returncode
     if code < 0:
         code = EXIT_COMPILE_FAILED
-    output = completed.stdout or ""
     ok = code == 0
     return BatchResult(
         name=name,

@@ -5,6 +5,7 @@
 旗标。这里直接断言 argv，不启动真实 TeX。
 """
 
+import os
 import sys
 from types import SimpleNamespace
 
@@ -89,3 +90,142 @@ def test_frozen_executable_does_not_use_module_flag(monkeypatch):
     assert command[:2] == [sys.executable, "-x"]
     assert "-m" not in command
     assert command[-1] == "--batch-child"
+
+
+def _emitter(script: str) -> list[str]:
+    return [sys.executable, "-c", script]
+
+
+def test_capture_tail_keeps_only_suffix(tmp_path):
+    script = "print('START-MARKER'); print('A' * 5000); print('ERROR: last line')"
+    code, output = cli_batch._capture_tail(
+        _emitter(script),
+        str(tmp_path),
+        os.environ.copy(),
+        limit=120,
+    )
+
+    assert code == 0
+    assert len(output) <= 120
+    assert "START-MARKER" not in output
+    assert "ERROR: last line" in output
+
+
+def test_capture_tail_preserves_nonzero_exit(tmp_path):
+    code, output = cli_batch._capture_tail(
+        _emitter("print('ERROR: boom'); raise SystemExit(3)"),
+        str(tmp_path),
+        os.environ.copy(),
+    )
+
+    assert code == 3
+    assert cli_batch.last_error_line(output) == "ERROR: boom"
+
+
+def test_run_child_returns_tail_not_full_output(tmp_path, monkeypatch):
+    script = "print('HEAD' * 5000); print('ERROR: tail only'); raise SystemExit(2)"
+    monkeypatch.setattr(cli_batch, "build_child_command", lambda _args: _emitter(script))
+
+    result = cli_batch.run_child("one", SimpleNamespace(), tmp_path)
+
+    assert result.ok is False
+    assert len(result.output) <= cli_batch._TAIL_LIMIT
+    assert "ERROR: tail only" in result.output
+    assert result.error == "ERROR: tail only"
+
+
+def test_worker_pool_reuses_one_worker_for_multiple_clean_tasks(tmp_path):
+    root_tex = tmp_path / "main.tex"
+    root_tex.write_text("\\documentclass{article}\n", encoding="utf-8")
+    sub = tmp_path / "sub-a"
+    sub.mkdir()
+    (sub / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+
+    pool = cli_batch.BatchWorkerPool(1, None)
+    try:
+        tasks = [
+            {
+                "index": 0,
+                "task_id": 0,
+                "name": "root",
+                "child": SimpleNamespace(subproject=None),
+                "cwd": str(tmp_path),
+                "argv": ["-x", "-c", "--batch-child"],
+                "log": str(pool.task_log_path(0)),
+            },
+            {
+                "index": 1,
+                "task_id": 1,
+                "name": "sub-a",
+                "child": SimpleNamespace(subproject="sub-a"),
+                "cwd": str(tmp_path),
+                "argv": ["-x", "-c", "--batch-child", "-s", "sub-a"],
+                "log": str(pool.task_log_path(1)),
+            },
+        ]
+        results = list(pool.iter_results(tasks))
+    finally:
+        pool.close()
+
+    assert len(results) == 2
+    assert all(result.ok for _index, result in results)
+    assert {result.name for _index, result in results} == {"root", "sub-a"}
+
+
+def test_worker_pool_preserves_subproject_not_found_code(tmp_path):
+    (tmp_path / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+    pool = cli_batch.BatchWorkerPool(1, None)
+    try:
+        task = {
+            "index": 0,
+            "task_id": 0,
+            "name": "missing",
+            "child": SimpleNamespace(subproject="missing"),
+            "cwd": str(tmp_path),
+            "argv": ["-x", "-c", "--batch-child", "-s", "missing"],
+            "log": str(pool.task_log_path(0)),
+        }
+        result = list(pool.iter_results([task]))[0][1]
+    finally:
+        pool.close()
+
+    assert result.ok is False
+    assert result.code == 3
+
+
+def test_worker_pool_falls_back_when_worker_raises(tmp_path, monkeypatch):
+    (tmp_path / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+    calls: list[str] = []
+
+    def fake_run_child(name, _child, _cwd):
+        calls.append(name)
+        return cli_batch.BatchResult(name=name, ok=True, elapsed=0.01, code=0)
+
+    class Logger:
+        def warning(self, *_args):
+            pass
+
+    monkeypatch.setattr(
+        cli_batch._BatchWorker,
+        "run",
+        lambda *_args: (_ for _ in ()).throw(RuntimeError("worker died")),
+    )
+    monkeypatch.setattr(cli_batch, "run_child", fake_run_child)
+
+    pool = cli_batch.BatchWorkerPool(1, Logger())
+    try:
+        task = {
+            "index": 0,
+            "task_id": 0,
+            "name": "root",
+            "child": SimpleNamespace(subproject=None),
+            "cwd": str(tmp_path),
+            "argv": ["-x", "-c", "--batch-child"],
+            "log": str(pool.task_log_path(0)),
+        }
+        result = list(pool.iter_results([task]))[0][1]
+    finally:
+        pool.close()
+
+    assert result.ok is True
+    assert calls == ["root"]
