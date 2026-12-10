@@ -23,7 +23,7 @@
 | 分组 | 目录 | 脚本职责 |
 | --- | --- | --- |
 | 共享（非 CLI 入口） | `tools/shared/` | `config.py`（路径/版本常量）、`utils.py`（跨脚本复用辅助） |
-| 构建产物 | `tools/build/` | `pack_binary.py`（onedir 打包/清理）、`pack_zip.py`（平台 zip）、`check_glibc.py`（glibc 门禁）、`generate_icon.py`（图标生成） |
+| 构建产物 | `tools/build/` | `pack_binary.py`（onedir 打包/清理）、`pack_zip.py`（平台 zip）、`check_glibc.py`（glibc 门禁）、`generate_icon.py`（图标生成）、`bench_startup.py`（启动耗时基准） |
 | 国际化 | `tools/i18n/` | `babel.py`（pybabel 四命令封装） |
 | 发布与 CI 辅助 | `tools/release/` | `upload.py`（打 tag 推送）、`ci_dryrun.py`（触发 dry_run）、`check_actions.py`（action 版本检查） |
 
