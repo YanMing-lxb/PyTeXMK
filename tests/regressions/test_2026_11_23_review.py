@@ -13,10 +13,10 @@ from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_state import SUFFIXES_AUX
 from pytexmk.core import delivery
 from pytexmk.core.deps import tool_input_files
+from pytexmk.core.diagnostics import LogSummary, report_summary
 from pytexmk.core.engine import _persist_build_state
 from pytexmk.core.preflight import check_project
 from pytexmk.core.state import BuildState
-from pytexmk.diagnostics import LogSummary, report_summary
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.pdf import PdfFileOperation, inspect_pdf
 from pytexmk.submission import EmValidation

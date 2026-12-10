@@ -37,8 +37,8 @@ from pytexmk.base.console import console
 from pytexmk.base.exit import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.core.detector import BibEngine
+from pytexmk.core.diagnostics import report_failure
 from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
-from pytexmk.diagnostics import report_failure
 from pytexmk.io.env import is_dir_writable
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.process import MySubProcess, SubprocessFailedError

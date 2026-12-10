@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk import report_export
-from pytexmk.diagnostics import generate_report_from_latest_log
+from pytexmk.core import reports as report_export
+from pytexmk.core.diagnostics import generate_report_from_latest_log
 
 _REPO = Path(__file__).resolve().parents[2]
 

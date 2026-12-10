@@ -15,8 +15,8 @@ from ..base.console import console
 from ..base.exit import EXIT_ERROR, EXIT_REPORT_FAILED, exit_pytexmk
 from ..base.i18n import set_language
 from ..base.messages import panel_kv, print_message
-from ..diagnostics import ReportWriteError, generate_report_from_latest_log
-from ..report_export import export_report, print_report_error
+from ..core.diagnostics import ReportWriteError, generate_report_from_latest_log
+from ..core.reports import export_report, print_report_error
 from .cli_state import WorkflowState
 
 _ = set_language("cli_workflow")

@@ -2,9 +2,9 @@
 
 from types import SimpleNamespace
 
-from pytexmk import diagnostics
 from pytexmk.config import ConfigParser
-from pytexmk.diagnostics import LogSummary
+from pytexmk.core import diagnostics
+from pytexmk.core.diagnostics import LogSummary
 
 
 def _entry(level, text, *, file="main.tex", line=1):

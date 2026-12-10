@@ -30,10 +30,10 @@ from ..base.messages import (
 from ..base.timing import time_count, time_print
 from ..core import delivery
 from ..core import engine as build_engine
+from ..core.diagnostics import report_summary
 from ..core.integrity import repair_auxiliary_files
 from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
 from ..core.state import BuildState
-from ..diagnostics import report_summary
 from ..io.file_ops import iter_matched_files
 from .cli_panel import CuratedPanel, is_curated, print_compile_round
 from .cli_state import WorkflowState

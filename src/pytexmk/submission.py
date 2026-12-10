@@ -1741,7 +1741,7 @@ def _default_em_validator(
         | {m.group(1) for m in _NO_FILE_RE.finditer(log_content)}
     )
 
-    from .diagnostics import report_summary
+    from .core.diagnostics import report_summary
 
     with contextlib.chdir(unpacked):
         summary = report_summary(
