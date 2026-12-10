@@ -6,8 +6,8 @@ from pathlib import Path
 from pytexmk.core.project import MainFileOperation
 from pytexmk.core.runner import CompileLaTeX, detect_shell_escape
 from pytexmk.core.state import BuildState
+from pytexmk.core.submission import EmValidation, build_pack, scan_compat
 from pytexmk.io.pdf import TMP_SUFFIX, PdfFileOperation
-from pytexmk.submission import EmValidation, build_pack, scan_compat
 
 
 def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):

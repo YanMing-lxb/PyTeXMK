@@ -452,7 +452,7 @@ def _print_validation_summary(validation, *, verbose: bool) -> None:
 
 def _submission_pack(args, state: WorkflowState) -> None:
     """生成投稿 zip，打印摘要；正文不做自动转换，问题在面板下方逐条报出。"""
-    from ..submission import (
+    from ..core.submission import (
         MissingFlsError,
         _validation_warning_items,
         build_pack,

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from pytexmk.cli import cli_compile
-from pytexmk.submission import MissingFlsError
+from pytexmk.core.submission import MissingFlsError
 
 
 def _make_pack(tmp_path: Path) -> Path:
@@ -21,7 +21,7 @@ def _run(
     tmp_path, monkeypatch, result, *, keep_preamble: bool = False,
     verbose: bool = False, preset: str = "default", pack_only: bool = False,
 ):
-    from pytexmk import submission
+    from pytexmk.core import submission
 
     monkeypatch.chdir(tmp_path)
 
@@ -170,7 +170,7 @@ def test_panel_pack_info_marks_unknown_pages(tmp_path, monkeypatch, capsys):
 
 def test_panel_file_count_excludes_notes_txt(tmp_path, monkeypatch, capsys):
     """包内说明 txt 是随附 README，面板文件数不计入。"""
-    from pytexmk.submission import SUBMISSION_NOTES_TXT
+    from pytexmk.core.submission import SUBMISSION_NOTES_TXT
 
     pack = _make_pack(tmp_path)
     result = _result(pack, files=["main.tex", SUBMISSION_NOTES_TXT])
@@ -417,7 +417,7 @@ def test_validation_failure_panel_single_failure_block(tmp_path, monkeypatch, ca
 
 def test_missing_fls_panel_single_failure_block(tmp_path, monkeypatch, capsys):
     """缺 .fls 阻断面板收拢为单个 ``+-- [失败]`` 块，并给出可执行命令建议。"""
-    from pytexmk import submission
+    from pytexmk.core import submission
 
     def _raise(*_a, **_k):
         raise MissingFlsError(

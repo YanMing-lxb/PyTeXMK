@@ -162,7 +162,7 @@ def test_synctex_missing_artifact_is_structured(tmp_path):
 
 
 def test_submission_pack_uses_config_flags(tmp_path, monkeypatch):
-    from pytexmk import submission
+    from pytexmk.core import submission
 
     captured: dict = {}
     pack = tmp_path / "pack.zip"

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.submission import EmPackError, EmValidation, build_pack
+from pytexmk.core.submission import EmPackError, EmValidation, build_pack
 
 
 def _ok_validator(pages: int = 4):

@@ -6,7 +6,7 @@
 """
 from pathlib import Path
 
-from pytexmk.submission import _SubmissionStager
+from pytexmk.core.submission import _SubmissionStager
 
 
 def _stager(tmp_path: Path) -> _SubmissionStager:

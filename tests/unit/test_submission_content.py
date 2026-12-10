@@ -6,14 +6,19 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk import submission as sub
 from pytexmk.base import i18n as language
-from pytexmk.submission import (
+from pytexmk.core import submission as sub
+from pytexmk.core.submission import (
     EmValidation,
     MissingFlsError,
     build_pack,
     sanitize_preamble,
 )
+from pytexmk.core.submission import collect as _mod_collect
+from pytexmk.core.submission import compat as _mod_compat
+from pytexmk.core.submission import em as _mod_em
+from pytexmk.core.submission import pack as _mod_pack
+from pytexmk.core.submission import verify as _mod_verify
 
 
 def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
@@ -541,18 +546,24 @@ def test_pdf_summary_cache_is_identity_scoped(tmp_path):
 # ── 多语言 ──────────────────────────────────────────────────────────────
 
 
+def _refresh_submission_locale() -> None:
+    """submission 域现有 5 个实现模块，各持有模块级 ``_``；刷新译文须逐模块赋值。"""
+    for module in (_mod_compat, _mod_collect, _mod_em, _mod_pack, _mod_verify):
+        module._ = language.set_language("submission")
+
+
 @pytest.fixture
 def en_submission_locale(monkeypatch):
     """切到英文 locale 并刷新 submission 域翻译；用例结束后还原中文缓存。"""
     language.get_locale_lang.cache_clear()
     language.set_language.cache_clear()
     monkeypatch.setattr(language, "get_locale_lang", lambda: "en_US")
-    sub._ = language.set_language("submission")
+    _refresh_submission_locale()
     yield
     monkeypatch.undo()
     language.get_locale_lang.cache_clear()
     language.set_language.cache_clear()
-    sub._ = language.set_language("submission")
+    _refresh_submission_locale()
 
 
 def test_default_manifest_english_locale(en_submission_locale, tmp_path):

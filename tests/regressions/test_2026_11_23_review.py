@@ -17,9 +17,9 @@ from pytexmk.core.diagnostics import LogSummary, report_summary
 from pytexmk.core.engine import _persist_build_state
 from pytexmk.core.preflight import check_project
 from pytexmk.core.state import BuildState
+from pytexmk.core.submission import EmValidation
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.pdf import PdfFileOperation, inspect_pdf
-from pytexmk.submission import EmValidation
 
 
 def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
@@ -671,7 +671,7 @@ def test_pdf_repair_uses_auxdir_recorder_and_excludes_output_tree(tmp_path, monk
 
 def test_submission_pack_always_contains_main_entry_and_fls_bibs(tmp_path):
     """`.fls` 漏记主文件/多库项目：包内仍要有主入口与 .fls 记录的 .bib。"""
-    from pytexmk.submission import build_pack
+    from pytexmk.core.submission import build_pack
 
     root = tmp_path / "proj"
     (root / "refs").mkdir(parents=True)
@@ -703,7 +703,7 @@ def test_submission_pack_always_contains_main_entry_and_fls_bibs(tmp_path):
 
 
 def test_submission_pack_fails_without_main_entry(tmp_path):
-    from pytexmk.submission import build_pack
+    from pytexmk.core.submission import build_pack
 
     root = tmp_path / "empty"
     root.mkdir()
@@ -721,7 +721,7 @@ def test_submission_original_mode_preserves_crlf_bytes(tmp_path):
     """不做导言区净化时必须按字节复制，不能把 CRLF 归一成 LF。"""
     import zipfile
 
-    from pytexmk.submission import build_pack
+    from pytexmk.core.submission import build_pack
 
     root = tmp_path / "proj"
     root.mkdir()
