@@ -115,15 +115,17 @@ def _latex_state(tmp_path):
 
 
 def test_run_latex_quiet_for_curated_subprocess(tmp_path, monkeypatch):
-    """``-f -sp`` 编译段与 ``-ap`` 批次子项同口径静默 RUN 内部横幅；普通编译不静默。"""
+    """``-f -sp`` 编译段与 ``-ap`` 批次子项同口径静默内部横幅；普通编译不静默。"""
     from pytexmk.cli import cli_compile
 
     captured: dict = {}
 
-    def fake_run(*args, **kwargs):
+    def fake_run(plan, **kwargs):
+        captured["quiet"] = plan.quiet
         captured.update(kwargs)
+        return SimpleNamespace(runtime={})
 
-    monkeypatch.setattr(cli_compile, "RUN", fake_run)
+    monkeypatch.setattr("pytexmk.core.engine.run", fake_run)
     state = _latex_state(tmp_path)
 
     cli_compile._run_latex(

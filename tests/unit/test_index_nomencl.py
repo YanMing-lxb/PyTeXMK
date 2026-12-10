@@ -8,7 +8,7 @@
 
 import pytest
 
-from pytexmk.detection import CompilationDetector
+from pytexmk.core.detector import CompilationDetector
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 AUX = "Auxiliary"
@@ -82,11 +82,22 @@ def test_makeidx_triggers_when_idx_in_auxdir(project):
     assert commands[0][1] == "makeindex main.idx"
 
 
-def test_configured_style_file_reaches_command(project, monkeypatch):
+def test_configured_style_file_reaches_command(project):
     """``[index] index_style_file`` 必须真的进到 makeindex 的 -s 参数。"""
-    from pytexmk import detection
+    from pytexmk.core.plan import IndexOptions
 
     (project / AUX / "main.nlo").write_text("\\entry{A}{1}\n", encoding="utf-8")
-    monkeypatch.setattr(detection, "_INDEX_OPTIONS", {"nomencl_ist": r"C:\tex dir\nomencl.ist", "glossaries_tool": "makeindex"})
-    commands = _detector().index_judgment({})
+    detector = CompilationDetector(
+        project_name="main",
+        compiled_program="XeLaTeX",
+        out_files=["main.pdf"],
+        aux_files=["main.aux", "main.log"],
+        outdir="Build",
+        auxdir=AUX,
+        non_quiet=False,
+        MRO=FileMoveRemoveManager(),
+        jobname="main",
+        index_options=IndexOptions(nomencl_ist=r"C:\tex dir\nomencl.ist"),
+    )
+    commands = detector.index_judgment({})
     assert '-s "C:\\tex dir\\nomencl.ist"' in commands[0][1]

@@ -18,45 +18,40 @@ Author       : 焱铭
 Date         : 2024-08-06 22:17:51 +0800
 LastEditTime : 2025-04-30 17:49:55 +0800
 Github       : https://github.com/YanMing-lxb/
-FilePath     : /PyTeXMK/src/pytexmk/compile_engine.py
-Description  :
+FilePath     : /PyTeXMK/src/pytexmk/core/engine.py
+Description  : 主编译流程编排 + while 收敛调度
  -----------------------------------------------------------------------
-模块职责边界（架构 FR-A3）：负责【主编译流程编排 + while 收敛调度】。
-  具体职责：
-    1. while 收敛循环的驱动、max_extra_compilations=10 安全上限、草稿模式开关。
-    2. 子步骤时间统计：缩写序数 1st/2nd/... 对应 runtime_dict 写入。
-    3. XeLaTeX 专属 dvipdfmx 后置调度；最终「完成所有编译」Banner 打印。
+模块职责边界（五层架构 core 层）：
+    1. ``run(plan)`` 的收敛循环驱动、max_extra 安全上限、草稿模式开关与自愈。
+    2. 子步骤时间统计：latex_1 / detect_aux / bib_bibtex_1 … 键名逐字保持。
+    3. XeLaTeX 非 native 的 dvipdfmx 后置调度；最终「完成所有编译」Banner。
   调用依赖关系拓扑：
-    cli.cli_workflow.run_workflow 通过 `from ..compile_engine import RUN` 作为唯一入口调用；
-    compile_engine.py 实例化 compile.CompileLaTeX 执行实际编译 + 检测编排。
+    cli.cli_compile 组装 ``BuildPlan`` 后调用 ``run(plan)``；
+    core.runner.CompileLaTeX 执行真实子进程，core.detector 负责六维检测。
   下游依赖：
-    compile / compile_report / tex_project / timing / ui_messages / language。
+    core.plan / core.runner / core.detector / core.deps / core.state / base.*
 """
 
 import contextlib
 import hashlib
 import json
-import os
-import re
-import stat
-from pathlib import Path
+from dataclasses import dataclass, replace
 
 from pytexmk.base.i18n import set_language
 from pytexmk.base.messages import print_compile_report, print_compile_separator, print_message
 from pytexmk.base.timing import ordinal, time_count
 from pytexmk.base.version import __version__
-from pytexmk.compile import (
+from pytexmk.core.project import MainFileOperation, standardize_name
+from pytexmk.core.state import BuildState
+
+from .deps import iter_source_files, iter_tex_sources
+from .plan import BuildPlan
+from .runner import (
     CompileLaTeX,
     detect_shell_escape,
     effective_interaction,
     normalize_shell_escape_flag,
 )
-from pytexmk.core.project import MainFileOperation, standardize_name
-from pytexmk.core.state import BuildState
-from pytexmk.detection import BIBTEX_STYLE_PATTERN
-from pytexmk.io.layout import DEPENDENCY_SUFFIXES, GENERATED_DIRS
-from pytexmk.io.paths import PathContext, file_key, stat_or_none
-from pytexmk.io.texfiles import iter_fls_records
 
 _ = set_language("compile_engine")
 MFO = MainFileOperation()  # 实例化 MainFileOperation 类
@@ -93,8 +88,6 @@ def _accumulate_tool_time(
 #: 子项目 / ``--watch`` 多轮之间会互相串味，且不是线程安全的。
 DEFAULT_MAX_EXTRA_COMPILATIONS = 8
 
-#: 源快照要跳过的目录（产物副本所在处，不是源）
-_EXCLUDED_SOURCE_DIRS = GENERATED_DIRS
 
 
 def _ordinal(n: int) -> str:
@@ -200,73 +193,64 @@ def _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict, *,
     runtime_dict["dvipdfmx"] = time_count(compile_model.compile_xdv).seconds
 
 
-def RUN(
-    runtime_dict,
-    project_name,
-    compiled_program,
-    out_files,
-    aux_files,
-    outdir,
-    auxdir,
-    non_quiet,
-    draft,
-    *,
-    shell_escape="true",
-    synctex=True,
-    native=False,
-    extra_args=None,
-    interaction=None,
-    jobname=None,
-    max_extra=None,
-    quiet=False,
-    round_callback=None,
-):
-    # 草稿模式函数启用
-    """主编译流程：草稿模式、多轮 LaTeX/Bib/Index 编译、统计时长。"""
-    max_extra_value = DEFAULT_MAX_EXTRA_COMPILATIONS if max_extra is None else int(max_extra)
+@dataclass(frozen=True, slots=True)
+class BuildOutcome:
+    """一次主编译的事实结果：计时累加器 + 停止原因 + 实际轮次。
 
-    if str(shell_escape).lower() == "auto":
-        shell_escape = detect_shell_escape(_iter_tex_sources(project_name))
+    ``runtime`` 与旧 ``RUN`` 返回的 dict 逐键一致（``latex_1`` / ``detect_aux``
+    / ``bib_bibtex_1`` …），调用方直接 ``update`` 进自己的统计表即可。
+    """
+
+    runtime: dict[str, float]
+    stop_reason: str
+    rounds: int
+
+
+def run(plan: BuildPlan, *, round_callback=None) -> BuildOutcome:
+    """主编译唯一入口：草稿模式、多轮 LaTeX/Bib/Index 编译、统计时长。
+
+    全部输入来自 ``plan``；返回 ``BuildOutcome`` 只做事实汇报，不参与判定。
+    ``shell_escape="auto"`` 在这里一次性解析成 bool 并写回计划，后续
+    （编译、构建指纹）读到的都是同一个生效值，不会出现“探测一次、落盘另一个”。
+    """
+    max_extra = DEFAULT_MAX_EXTRA_COMPILATIONS if plan.max_extra is None else int(plan.max_extra)
+
+    if str(plan.shell_escape).lower() == "auto":
+        shell_escape = detect_shell_escape(iter_tex_sources(plan.project_name))
     else:
-        shell_escape = normalize_shell_escape_flag(shell_escape)
+        shell_escape = normalize_shell_escape_flag(plan.shell_escape)
+    plan = replace(plan, shell_escape=shell_escape)
 
     # draft=True：加 draft 并写跨进程标记；draft=False：消费上次崩溃留下的
     # 标记（没有标记就不碰作者的 documentclass）。
-    MFO.draft_model(project_name, enabled=draft, auxdir=auxdir)
+    MFO.draft_model(plan.project_name, enabled=plan.draft, auxdir=plan.auxdir)
 
     # 编译前的准备工作
+    paths = plan.derive()
     compile_model = CompileLaTeX(
-        project_name,
-        compiled_program,
-        out_files,
-        aux_files,
-        outdir,
-        auxdir,
-        non_quiet=non_quiet,
-        shell_escape=shell_escape,
-        synctex=synctex,
-        native=native,
-        extra_args=extra_args,
-        interaction=interaction,
-        jobname=jobname,
+        plan.project_name,
+        plan.engine,
+        list(plan.out_files),
+        list(plan.aux_files),
+        plan.outdir,
+        plan.auxdir,
+        non_quiet=plan.non_quiet,
+        shell_escape=plan.shell_escape,
+        synctex=plan.synctex,
+        native=plan.native,
+        extra_args=list(plan.extra_args),
+        interaction=plan.interaction,
+        jobname=paths.jobname,
+        index_options=plan.index,
     )
     detector = compile_model.detector
 
     try:
         return _run_impl(
-            runtime_dict,
-            project_name,
-            compiled_program,
+            plan,
             compile_model,
             detector,
-            outdir,
-            auxdir,
-            draft=draft,
-            shell_escape=shell_escape,
-            native=native,
-            interaction=interaction,
-            max_extra=max_extra_value,
-            quiet=quiet,
+            max_extra=max_extra,
             round_callback=round_callback,
         )
     finally:
@@ -294,38 +278,21 @@ def _run_pythontex_if_present(compile_model, runtime_dict, compiled_program, *, 
 
 
 def _run_impl(
-    runtime_dict,
-    project_name,
-    compiled_program,
+    plan: BuildPlan,
     compile_model,
     detector,
-    outdir,
-    auxdir,
-    draft,
-    shell_escape,
-    native,
-    interaction,
     *,
     max_extra,
-    quiet=False,
     round_callback=None,
 ):
-    """RUN 的实际主体（拆出来才能用 try/finally 包住草稿模式自愈）。
+    """``run`` 的实际主体（拆出来才能用 try/finally 包住草稿模式自愈）。
 
-    ``quiet`` 用于批量子项目：抑制阶段横幅、每轮检测报告与收尾横幅，
+    ``plan.quiet`` 用于批量子项目：抑制阶段横幅、每轮检测报告与收尾横幅，
     不影响编译行为、计时落盘与退出码。
     """
-    build_options = _build_options(
-        compiled_program,
-        compile_model,
-        outdir,
-        auxdir,
-        draft,
-        shell_escape,
-        native,
-        interaction,
-        max_extra,
-    )
+    runtime_dict: dict[str, float] = {}
+    quiet = plan.quiet
+    fingerprint_options = build_options(plan, compile_model, max_extra)
 
     runtime_read, return_read, _err = time_count(
         detector.prepare_LaTeX_output_files,
@@ -338,11 +305,11 @@ def _run_impl(
 
     # 构建基线：上次编译落盘在共享状态文件里的产物摘要与收敛标记。
     # 它在进程重启后依然有效，因此冷启动时不必靠"多编一轮"重新观察。
-    build_state = BuildState(auxdir, compile_model.jobname)
+    build_state = BuildState(plan.auxdir, compile_model.jobname)
 
     # 首次编译 LaTeX 文档
     if not quiet:
-        print_message(_("1 次 %(args)s 编译") % {"args": compiled_program}, "running")
+        print_message(_("1 次 %(args)s 编译") % {"args": plan.engine}, "running")
     runtime_Latex = time_count(
         compile_model.compile_tex,
     ).seconds
@@ -354,7 +321,7 @@ def _run_impl(
 
     # PythonTeX 的中间代码只会在首轮 LaTeX 后出现；先处理并补一轮 LaTeX，
     # 再进入常规六维检测，避免用户拿到代码块未展开的 PDF。
-    _run_pythontex_if_present(compile_model, runtime_dict, compiled_program, quiet=quiet)
+    _run_pythontex_if_present(compile_model, runtime_dict, plan.engine, quiet=quiet)
     detector.invalidate_cache()
 
     # 首次编译后：run_full_detection 聚合 6 维检测 + 返回子步骤 schedule 所需值
@@ -461,7 +428,7 @@ def _run_impl(
             next_extra_compilations=latex_compilation_times,
             total_compilations=1,
             dims=dims,
-            compiled_program=standardize_name(compiled_program),
+            compiled_program=standardize_name(plan.engine),
             reached_limit=False,
             stop_reason=stop_reason,
             max_extra=max_extra,
@@ -483,7 +450,7 @@ def _run_impl(
         # 执行本轮 LaTeX 编译
         if not quiet:
             print_message(
-                _("%(args1)s 次 %(args2)s 编译") % {"args1": str(current_times), "args2": compiled_program},
+                _("%(args1)s 次 %(args2)s 编译") % {"args1": str(current_times), "args2": plan.engine},
                 "running",
             )
         tools_pending = False  # 本轮 TeX 会消费掉上一轮工具写出的产物
@@ -533,7 +500,7 @@ def _run_impl(
                 next_extra_compilations=latex_compilation_times,
                 total_compilations=total_compilations,
                 dims=dims,
-                compiled_program=standardize_name(compiled_program),
+                compiled_program=standardize_name(plan.engine),
                 reached_limit=reached_limit,
                 stop_reason=stop_reason,
                 max_extra=max_extra,
@@ -542,7 +509,7 @@ def _run_impl(
             break
 
     # 编译完成, 开始判断编译 XDV 文件
-    _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict, quiet=quiet)
+    _run_xdv_if_needed(plan.engine, plan.native, compile_model, runtime_dict, quiet=quiet)
     detector.invalidate_cache()
 
     # 停止原因的最终归一化：空串绝不能落到“stable”。
@@ -582,12 +549,16 @@ def _run_impl(
         dims=dims,
         signals=signals,
         stop_reason=stop_reason,
-        project_name=project_name,
-        build_key=_build_key(build_options),
-        shell_escape=bool(build_options["shell_escape"]),
+        project_name=plan.project_name,
+        build_key=build_key(fingerprint_options),
+        shell_escape=bool(fingerprint_options["shell_escape"]),
     )
 
-    return runtime_dict
+    return BuildOutcome(
+        runtime=runtime_dict,
+        stop_reason=stop_reason,
+        rounds=total_compilations,
+    )
 
 
 def _persist_build_state(
@@ -618,7 +589,7 @@ def _persist_build_state(
             stop_reason=stop_reason,
             converged=converged,
             sources=build_state.source_snapshot(
-                _iter_source_files(
+                iter_source_files(
                     project_name,
                     str(build_state.auxdir),
                     fls_name=build_state.project_name,
@@ -632,27 +603,21 @@ def _persist_build_state(
         )
 
 
-def _build_options(
-    compiled_program,
-    compile_model,
-    outdir,
-    auxdir,
-    draft,
-    shell_escape,
-    native,
-    interaction,
-    max_extra,
-) -> dict:
-    """收集参与构建指纹的参数；改这里必须同步 ``tests/unit/test_build_key.py``。"""
+def build_options(plan: BuildPlan, compile_model, max_extra: int) -> dict:
+    """收集参与构建指纹的参数；改这里必须同步 ``tests/unit/test_build_key.py``。
+
+    全部取自 ``plan`` 与已解析好的 ``compile_model``：``shell_escape`` 是
+    ``run`` 里归一化后的 bool（auto 已探测完毕），不会把字符串 "auto" 当 True。
+    """
     return {
-        "engine": compiled_program,
-        "interaction": effective_interaction(interaction),
-        "shell_escape": bool(shell_escape),
+        "engine": plan.engine,
+        "interaction": effective_interaction(plan.interaction),
+        "shell_escape": bool(plan.shell_escape),
         "synctex": bool(compile_model.synctex),
-        "draft": bool(draft),
-        "native": bool(native),
-        "outdir": str(outdir),
-        "auxdir": str(auxdir),
+        "draft": bool(plan.draft),
+        "native": bool(plan.native),
+        "outdir": str(plan.outdir),
+        "auxdir": str(plan.auxdir),
         "jobname": compile_model.jobname,
         "extra_args": list(compile_model.extra_args),
         # 轮次预算也是构建参数：0 与 8 得到的收敛程度完全不同，不能共用同一份
@@ -662,308 +627,9 @@ def _build_options(
     }
 
 
-def _build_key(options: dict) -> str:
+def build_key(options: dict) -> str:
     """构建参数指纹：任何一项变化都必须让"源未变可跳过"失效。"""
     payload = json.dumps(options, sort_keys=True, ensure_ascii=False, default=str)
     return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-#: 依赖快照要覆盖的源/资源后缀（定义见 pytexmk.layout）
-_SOURCE_SUFFIXES = DEPENDENCY_SUFFIXES
-
-#: 外部文献/索引工具真正读取的输入后缀。`.fls` 不一定记录它们
-#: （实测 MiKTeX 的 recorder 会漏掉 bib），必须单独纳入依赖快照，
-#: 否则“只改 references.bib”永远触发不了重编。
-_TOOL_INPUT_SUFFIXES = frozenset({".bib", ".bst", ".ist", ".xdy"})
-
-_BIBDATA_RE = re.compile(r"\\bibdata\{([^}]*)\}")
-_BCF_DATASOURCE_RE = re.compile(r"<bcf:datasource[^>]*>([^<]+)</bcf:datasource>", re.IGNORECASE)
-
-
-def _read_text(path: Path) -> str:
-    """读文本，失败返回空串（依赖解析永不阻断编译）。"""
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-
-
-def _aux_chain(main_aux: Path) -> list[Path]:
-    """主 .aux 及其 ``\\@input{...}`` 引用到的章节 .aux（去重、保序）。
-
-    去重键用文件身份而不是 ``Path.resolve()``：后者每个路径都要逐段
-    ``lstat``，而这里每次编译会话要跑多遍（见 ``pathid`` 模块头注释）。
-    """
-    result: list[Path] = []
-    seen: set[tuple[str, ...]] = set()
-
-    def add(path: Path) -> None:
-        st = stat_or_none(path)
-        if st is None or not stat.S_ISREG(st.st_mode):
-            return
-        key = file_key(path, st)
-        if key not in seen:
-            seen.add(key)
-            result.append(path)
-
-    add(main_aux)
-    if not main_aux.is_file():
-        return result
-    for name in re.findall(r"\\@input\{([^}]*)\}", _read_text(main_aux)):
-        target = Path(name.strip())
-        if not target.is_absolute():
-            target = main_aux.parent / target
-        add(target)
-    return result
-
-
-def _resolve_tool_input(raw: str, root: Path) -> Path | None:
-    """把一个工具输入名解析成真实存在的文件（相对引擎工作目录）。"""
-    name = raw.strip()
-    if not name:
-        return None
-    candidate = Path(name.replace("\\", "/"))
-    if candidate.is_absolute():
-        return candidate if candidate.is_file() else None
-    probes = [root / candidate]
-    if not candidate.suffix:
-        probes.extend(root / f"{candidate}{suffix}" for suffix in (".bib", ".bst"))
-    for probe in probes:
-        if probe.is_file():
-            return probe
-    return None
-
-
-def _tool_input_files(project_name: str, auxdir: str, jobname: str) -> list[Path]:
-    """从 ``.aux`` / ``.bcf`` 解析 BibTeX/Biber 的数据库与样式输入。
-
-    解析不完整（没有 ``\\bibdata``/``datasource``）时返回空列表，由调用方按
-    后缀做保守兜底扫描：宁可多编译一次，也不能漏掉作者改过的文献。
-    """
-    root = Path.cwd()
-    names: list[str] = []
-    main_aux = Path(auxdir) / f"{jobname}.aux"
-    if not main_aux.is_file():
-        main_aux = Path(f"{jobname}.aux")
-    for aux_path in _aux_chain(main_aux):
-        text = _read_text(aux_path)
-        for match in _BIBDATA_RE.finditer(text):
-            names.extend(part for part in match.group(1).split(","))
-        for match in BIBTEX_STYLE_PATTERN.finditer(text):
-            names.append(match.group(1))
-
-    bcf_candidates = [Path(auxdir) / f"{jobname}.bcf", Path(f"{jobname}.bcf")]
-    for bcf in bcf_candidates:
-        if bcf.is_file():
-            names.extend(_BCF_DATASOURCE_RE.findall(_read_text(bcf)))
-            break
-
-    paths: list[Path] = []
-    seen: set[tuple[str, ...]] = set()
-    for raw in names:
-        resolved = _resolve_tool_input(raw, root)
-        if resolved is None:
-            continue
-        key = file_key(resolved)
-        if key not in seen:
-            seen.add(key)
-            paths.append(resolved)
-    return paths
-
-
-def _scan_tool_inputs() -> list[Path]:
-    """没有可信解析结果时的兜底：扫描项目内常见的工具输入文件。
-
-    用 ``os.walk`` 而不是 ``rglob("*")``：目录项在下降前就被剪掉
-    （隐藏目录/输出目录），不必先枚举整棵树再按 ``parts`` 过滤。
-    """
-    root = Path.cwd()
-    found: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
-        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in _EXCLUDED_SOURCE_DIRS]
-        base = Path(dirpath)
-        for name in filenames:
-            path = base / name
-            if path.suffix.lower() in _TOOL_INPUT_SUFFIXES:
-                found.append(path)
-    return found
-
-
-def _fls_inputs(project_name: str, auxdir: str) -> list[Path]:
-    """解析 ``-recorder`` 生成的 .fls 中的 INPUT 行（真实参与编译的文件）。
-
-    ``.fls`` 里的路径本来就是引擎给出的绝对路径，这里只做**词法**规范化
-    （``normpath``）与一次 ``stat``：
-
-    * 不再对每条记录 ``resolve()``（1000 条 INPUT 在 Windows 上 ≈0.26 s）；
-    * 同一次 ``stat`` 同时给出“是否普通文件”与去重身份（见 ``pathid``）；
-    * INPUT/OUTPUT 用身份比较，符号链接或大小写变体不会让产物混进依赖清单。
-    """
-    for candidate in (Path(auxdir) / f"{project_name}.fls", Path(f"{project_name}.fls")):
-        if not candidate.exists():
-            continue
-        workdir = Path.cwd()
-        inputs: dict[tuple[str, ...], Path] = {}
-        outputs: set[tuple[str, ...]] = set()
-        for kind, raw in iter_fls_records(candidate):
-            try:
-                path = Path(raw) if Path(raw).is_absolute() else workdir / raw
-                path = Path(os.path.normpath(path))
-            except OSError, ValueError:
-                continue
-            if kind == "PWD":
-                workdir = path
-                continue
-            if kind == "OUTPUT":
-                outputs.add(file_key(path))
-                continue
-            st = stat_or_none(path)
-            if st is None or not stat.S_ISREG(st.st_mode):
-                continue
-            inputs.setdefault(file_key(path, st), path)
-        return [path for key, path in inputs.items() if key not in outputs]
-    return []
-
-
-def _iter_source_files(project_name: str, auxdir: str | None = None, fls_name: str | None = None):
-    """参与"源是否变过"判断的文件集合（C1）。
-
-    组合三类来源，去重后逐个产出：
-      1. 任意深度的 ``.tex``（与 ``_iter_tex_sources`` 相同的排除规则）；
-      2. ``-recorder`` 的 ``.fls`` 里 INPUT 记录的真实依赖（图片、宏包、bib…）；
-      3. 没有 .fls（首次编译/被清理）时，按后缀兜底扫描常见资源类型。
-
-    ``fls_name`` 是 TeX jobname（``--jobname`` 时 ``<jobname>.fls``），
-    源文件枚举仍以 ``project_name`` 为准。
-
-    去重键是 ``file_key``（优先 dev+inode），不再是 ``resolve()`` 后的字符串：
-    后者让每个文件都要走一遍逐段 ``lstat``，而这正是“跳过编译”路径上
-    Python 侧最大的单项开销。
-    """
-    seen: set[tuple[str, ...]] = set()
-
-    def _key(path: Path) -> tuple[str, ...]:
-        return file_key(path)
-
-    for path in _iter_tex_sources(project_name):
-        key = _key(path)
-        if key not in seen:
-            seen.add(key)
-            yield path
-
-    fls_paths: list[Path] = []
-    stem = fls_name or project_name
-    for candidate in (Path(auxdir or ".") / f"{stem}.fls", Path(f"{stem}.fls")):
-        if candidate.exists():
-            fls_paths = _fls_inputs(stem, auxdir or ".")
-            break
-    for path in fls_paths:
-        key = _key(path)
-        if key not in seen:
-            seen.add(key)
-            yield path
-
-    # 外部工具的实际输入独立于 .fls：BibTeX 从 .aux 的 \bibdata/\bibstyle，
-    # Biber 从 .bcf 的 datasource 读取。解析不到时按后缀保守兜底。
-    tool_inputs = _tool_input_files(project_name, auxdir or ".", stem)
-    if not tool_inputs:
-        tool_inputs = _scan_tool_inputs()
-    for path in tool_inputs:
-        key = _key(path)
-        if key not in seen:
-            seen.add(key)
-            yield path
-
-    if fls_paths:
-        return  # .fls 已经给出真实依赖清单，无需再做后缀兜底扫描
-
-    cwd = Path.cwd()
-    # 主输出 PDF 也是 .pdf，但它不是“输入依赖”；只按路径身份排除根目录的
-    # <jobname>.pdf，不能按后缀把 \includegraphics 引用的 PDF 图片一并跳过。
-    output_pdf_names = {f"{project_name}.pdf", f"{stem}.pdf"}
-    for dirpath, dirnames, filenames in os.walk(cwd, topdown=True, followlinks=False):
-        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in _EXCLUDED_SOURCE_DIRS]
-        base = Path(dirpath)
-        for name in filenames:
-            path = base / name
-            if path.suffix.lower() not in _SOURCE_SUFFIXES:
-                continue
-            if base == cwd and name in output_pdf_names:
-                continue
-            key = _key(path)
-            if key in seen:
-                continue
-            seen.add(key)
-            yield path
-
-
-def _iter_tex_sources(project_name: str):
-    """枚举参与编译的 ``.tex`` 源文件。
-
-    只看**当前工作目录**（``pytexmk -s`` 会先 chdir 到子项目目录）：
-      * 主文件 ``<project>.tex``
-      * 任意深度的 ``*.tex``，但跳过隐藏目录、输出/辅助目录，
-        以及**带独立 ``.pytexmkrc`` 的子项目目录**
-
-    为什么排除子项目：论文仓库里往往还躺着 ``Cover/``、``Review/`` 这类
-    各自带主文件和配置的独立项目，它们编译出的是另一个 PDF，改动它们不该
-    触发本项目重编译。判定依据是"该目录有自己的 ``.pytexmkrc``"——这比硬编码
-    目录名可靠，用户自定义的子项目也能被正确识别。
-
-    实现上用一次 ``os.walk`` 完成“剪枝 + 收集”：子项目目录在**下降前**就从
-    ``dirnames`` 里摘掉，不必为每个 ``.tex`` 反复向上查 ``.pytexmkrc``，
-    也不用先枚举整棵树再过滤。产出路径保持相对形式（与旧 ``rglob`` 一致）。
-
-    扩展名匹配跟随**平台大小写规则**（``os.path.normcase``）：Windows 上
-    ``MAIN.TEX`` 与旧 ``rglob("*.tex")`` 一样算源；POSIX 上 ``.TEX`` 不算源
-    —— TeX 在大小写敏感文件系统上也不会去读它，把它列进源清单会让
-    ``shell_escape="auto"`` 的探测和“源是否变过”的快照看到无关文件。
-    """
-    main_tex = Path(f"{project_name}.tex")
-    seen: set[tuple[str, ...]] = set()
-
-    if main_tex.exists():
-        seen.add(file_key(main_tex))
-        yield main_tex
-
-    for dirpath, dirnames, filenames in os.walk(".", topdown=True, followlinks=False):
-        base = Path(dirpath)
-        dirnames[:] = [
-            name
-            for name in dirnames
-            if not name.startswith(".")
-            and name not in _EXCLUDED_SOURCE_DIRS
-            and not (base / name / ".pytexmkrc").exists()
-        ]
-        for name in filenames:
-            # ``normcase`` 在 Windows 折叠大小写、在 POSIX 原样返回：正好等于
-            # 旧 ``rglob("*.tex")`` 的平台语义（Windows 大小写不敏感、POSIX 敏感）
-            if not os.path.normcase(name).endswith(".tex"):
-                continue
-            path = base / name
-            key = file_key(path)
-            if key in seen:
-                continue
-            seen.add(key)
-            yield path
-
-
-def _belongs_to_subproject(directory: Path, stop: Path, ctx: PathContext | None = None) -> bool:
-    """判断 directory 是否位于某个子项目目录之内（含其本身）。
-
-    从该目录逐级向上查找，直到当前工作目录为止；一旦遇到 ``.pytexmkrc``
-    就说明它属于另一个独立项目。脚本工作目录本身的 ``.pytexmkrc`` 不算
-    （那是本项目自己的配置）。
-
-    ``ctx`` 让同一轮里的多次判定共享“目录 → 真实路径”缓存：macOS 的
-    ``/private/var``、Linux 的符号链接工作目录都只需解析一次。
-    """
-    if ctx is None:
-        ctx = PathContext(stop)
-    current = ctx.real_dir(directory)
-    stop_real = ctx.root_real
-    while current != stop_real and stop_real in current.parents:
-        if (current / ".pytexmkrc").exists():
-            return True
-        current = current.parent
-    return False

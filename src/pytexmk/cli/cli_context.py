@@ -1,6 +1,7 @@
 """PyTeXMK CLI 上下文解析：子项目定位、配置合并与魔法注释覆盖。"""
 
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from ..base.console import console
@@ -352,27 +353,29 @@ def _apply_preflight_config(state: WorkflowState) -> None:
 
 
 def _apply_index_config(state: WorkflowState) -> None:
-    """[index] 段：索引样式文件与 glossaries 后端。"""
+    """``[index]`` 段：索引样式文件与 glossaries 后端。
+
+    解析结果写进 ``state.index_options``（即 ``BuildPlan.index``），不再改检测器
+    模块级全局：``-ap`` 批次与投稿包复编各带自己的那一份，互不串味。
+    """
     index_cfg = state.config_dict.get("index") or {}
     style_file = index_cfg.get("index_style_file")
     glossaries_tool = index_cfg.get("glossaries_tool")
     if not style_file and not glossaries_tool:
         return
 
-    from ..detection import configure_index
-
-    configure_index(
-        str(style_file) if style_file else None,
-        str(glossaries_tool) if glossaries_tool else None,
-    )
+    options = state.index_options
     if style_file:
+        options = replace(options, nomencl_ist=str(style_file))
         state.logger.info(
             _("通过配置文件设置索引样式文件为: ") + f"[bold cyan]{style_file}"
         )
-    if glossaries_tool:
+    if glossaries_tool in {"makeindex", "makeglossaries"}:
+        options = replace(options, glossaries_tool=str(glossaries_tool))
         state.logger.info(
             _("通过配置文件设置 glossaries 工具为: ") + f"[bold cyan]{glossaries_tool}"
         )
+    state.index_options = options
 
 
 def _apply_pdf_preview(state: WorkflowState) -> None:

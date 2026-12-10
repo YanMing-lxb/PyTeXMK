@@ -196,20 +196,20 @@ def _chdir(monkeypatch, path: Path) -> None:
 
 
 def test_iter_tex_sources_includes_main_and_chapters(tmp_path, monkeypatch):
-    from pytexmk.compile_engine import _iter_tex_sources
+    from pytexmk.core.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / "Section").mkdir()
     (tmp_path / "Section" / "S1.tex").write_text("s", encoding="utf-8")
     _chdir(monkeypatch, tmp_path)
 
-    names = sorted(p.as_posix() for p in _iter_tex_sources("main"))
+    names = sorted(p.as_posix() for p in iter_tex_sources("main"))
     assert names == ["Section/S1.tex", "main.tex"]
 
 
 def test_iter_tex_sources_excludes_subprojects(tmp_path, monkeypatch):
     """带独立 .pytexmkrc 的子项目有自己的 PDF，改动它不该触发本项目重编译。"""
-    from pytexmk.compile_engine import _iter_tex_sources
+    from pytexmk.core.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / "Section").mkdir()
@@ -220,37 +220,37 @@ def test_iter_tex_sources_excludes_subprojects(tmp_path, monkeypatch):
     (cover / "Cover_Letter.tex").write_text("c", encoding="utf-8")
     _chdir(monkeypatch, tmp_path)
 
-    names = [p.as_posix() for p in _iter_tex_sources("main")]
+    names = [p.as_posix() for p in iter_tex_sources("main")]
     assert "main.tex" in names
     assert "Section/S1.tex" in names
     assert not any(n.startswith("Cover/") for n in names)
 
 
 def test_iter_tex_sources_excludes_output_dirs(tmp_path, monkeypatch):
-    from pytexmk.compile_engine import _iter_tex_sources
+    from pytexmk.core.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / "Build").mkdir()
     (tmp_path / "Build" / "copy.tex").write_text("x", encoding="utf-8")
     _chdir(monkeypatch, tmp_path)
 
-    assert [p.as_posix() for p in _iter_tex_sources("main")] == ["main.tex"]
+    assert [p.as_posix() for p in iter_tex_sources("main")] == ["main.tex"]
 
 
 def test_iter_tex_sources_excludes_hidden_dirs(tmp_path, monkeypatch):
-    from pytexmk.compile_engine import _iter_tex_sources
+    from pytexmk.core.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / ".backup").mkdir()
     (tmp_path / ".backup" / "old.tex").write_text("x", encoding="utf-8")
     _chdir(monkeypatch, tmp_path)
 
-    assert [p.as_posix() for p in _iter_tex_sources("main")] == ["main.tex"]
+    assert [p.as_posix() for p in iter_tex_sources("main")] == ["main.tex"]
 
 
 def test_iter_tex_sources_does_not_recurse_outside_cwd(tmp_path, monkeypatch):
     """子项目里编译时，不能把父项目的章节算进自己的源快照。"""
-    from pytexmk.compile_engine import _iter_tex_sources
+    from pytexmk.core.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("parent", encoding="utf-8")
     sub = tmp_path / "Review"
@@ -258,7 +258,7 @@ def test_iter_tex_sources_does_not_recurse_outside_cwd(tmp_path, monkeypatch):
     (sub / "main.tex").write_text("child", encoding="utf-8")
     _chdir(monkeypatch, sub)
 
-    assert [p.as_posix() for p in _iter_tex_sources("main")] == ["main.tex"]
+    assert [p.as_posix() for p in iter_tex_sources("main")] == ["main.tex"]
 
 
 def test_shell_escape_record_roundtrip(tmp_path):

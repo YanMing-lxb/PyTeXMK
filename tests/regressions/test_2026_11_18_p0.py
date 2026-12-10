@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.compile import CompileLaTeX
+from pytexmk.core.detector import CompilationDetector
+from pytexmk.core.indextools import INDEX_REGISTRY, quote_cmd_path
 from pytexmk.core.project import MainFileOperation
-from pytexmk.detection import _INDEX_REGISTRY, CompilationDetector, _quote_cmd_path
+from pytexmk.core.runner import CompileLaTeX
 
 
 def _detector(tmp_path: Path, aux: Path) -> CompilationDetector:
@@ -46,7 +47,7 @@ def test_nomencl_trigger_sees_auxiliary_dir(tmp_path):
     aux = tmp_path / "Auxiliary"
     aux.mkdir()
     (aux / "main.nlo").write_text("\\nomenclatureentry", encoding="utf-8")
-    rule = next(r for r in _INDEX_REGISTRY if r.name == "nomencl")
+    rule = next(r for r in INDEX_REGISTRY if r.name == "nomencl")
     assert rule.trigger("main", "", aux) is True
 
 
@@ -79,7 +80,7 @@ def test_toc_change_detected_in_auxiliary_dir(tmp_path):
 def test_index_command_keeps_windows_backslashes():
     """``C:\\...\\nomencl.ist`` 加引号后再分词必须还原成一个参数。"""
     ist = r"C:\Program Files\texmf\nomencl.ist"
-    command_text = f"makeindex -s {_quote_cmd_path(ist)} -o main.nls main.nlo"
+    command_text = f"makeindex -s {quote_cmd_path(ist)} -o main.nls main.nlo"
     tokens = [
         CompileLaTeX._strip_wrapping_quotes(tok)
         for tok in shlex.split(command_text, posix=False)
@@ -91,8 +92,8 @@ def test_index_command_keeps_windows_backslashes():
 
 
 def test_quote_cmd_path_only_quotes_when_needed():
-    assert _quote_cmd_path(r"C:\texmf\nomencl.ist") == r"C:\texmf\nomencl.ist"
-    assert _quote_cmd_path("C:/Program Files/x.ist") == '"C:/Program Files/x.ist"'
+    assert quote_cmd_path(r"C:\texmf\nomencl.ist") == r"C:\texmf\nomencl.ist"
+    assert quote_cmd_path("C:/Program Files/x.ist") == '"C:/Program Files/x.ist"'
 
 
 # ------------------------------------------------------------ P0-9 草稿恢复

@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from pytexmk.compile_engine import _fls_inputs, _iter_tex_sources
+from pytexmk.core.deps import fls_inputs, iter_tex_sources
 
 
 def test_fls_inputs_dedupes_spellings_and_drops_outputs(tmp_path, monkeypatch):
@@ -23,7 +23,7 @@ def test_fls_inputs_dedupes_spellings_and_drops_outputs(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    paths = _fls_inputs("main", ".")
+    paths = fls_inputs("main", ".")
     names = sorted(path.name for path in paths)
     assert names == ["a.tex", "b.tex"]
     assert all(path.is_file() for path in paths)
@@ -43,7 +43,7 @@ def test_fls_inputs_collapses_hardlinks(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    assert len(_fls_inputs("main", ".")) == 1
+    assert len(fls_inputs("main", ".")) == 1
 
 
 def test_iter_tex_sources_prunes_subprojects_and_hidden_dirs(tmp_path, monkeypatch):
@@ -57,7 +57,7 @@ def test_iter_tex_sources_prunes_subprojects_and_hidden_dirs(tmp_path, monkeypat
     (tmp_path / ".git" / "hook.tex").write_text("x", encoding="utf-8")
 
     monkeypatch.chdir(tmp_path)
-    found = {path.as_posix() for path in _iter_tex_sources("main")}
+    found = {path.as_posix() for path in iter_tex_sources("main")}
     assert found == {"main.tex", "chap/intro.tex"}
 
 
@@ -71,7 +71,7 @@ def test_iter_tex_sources_extension_matching_follows_platform_case_rules(tmp_pat
     (tmp_path / "Notes.TEX").write_text("x", encoding="utf-8")
 
     monkeypatch.chdir(tmp_path)
-    found = {path.as_posix() for path in _iter_tex_sources("main")}
+    found = {path.as_posix() for path in iter_tex_sources("main")}
     if os.path.normcase("Notes.TEX") == "notes.tex":
         # 大小写不敏感文件系统（Windows）：与旧 rglob 一致，收录
         assert found == {"main.tex", "Notes.TEX"}

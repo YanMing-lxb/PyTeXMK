@@ -13,7 +13,7 @@ from rich.text import Text
 from ..base.console import console
 from ..base.i18n import set_language
 from ..base.messages import panel_kv, panel_rule, print_message
-from ..compile import effective_interaction
+from ..core.runner import effective_interaction
 
 _ = set_language("cli_workflow")
 

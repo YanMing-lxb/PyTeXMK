@@ -6,8 +6,8 @@
   3. ``invalidate_cache()`` 之后必须看到磁盘的新内容（否则会漏掉重编译）。
 """
 
-import pytexmk.detection as detection
-from pytexmk.detection import CompilationDetector, LogFacts
+import pytexmk.core.detector as detection
+from pytexmk.core.detector import CompilationDetector, LogFacts
 
 AUX = r"""\relax
 \@writefile{toc}{\contentsline {section}{A}{1}}

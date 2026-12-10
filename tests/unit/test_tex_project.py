@@ -119,8 +119,9 @@ def test_documentclass_pattern_handles_named_groups():
 
 
 def _run_with_fake_engine(tmp_path, monkeypatch, draft):
-    """跑一遍 RUN：编译模型与编译主体都换成桩，返回编译期间读到的源文件。"""
-    from pytexmk import compile_engine
+    """跑一遍 ``run(plan)``：编译模型与编译主体都换成桩，返回编译期间读到的源文件。"""
+    from pytexmk.core import engine
+    from pytexmk.core.plan import BuildPlan
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.tex").write_text(
@@ -133,27 +134,28 @@ def _run_with_fake_engine(tmp_path, monkeypatch, draft):
         def __init__(self, *args, **kwargs):
             pass
 
-    monkeypatch.setattr(compile_engine, "CompileLaTeX", FakeModel)
+    monkeypatch.setattr(engine, "CompileLaTeX", FakeModel)
 
     seen: dict[str, str] = {}
 
-    def fake_run_impl(*args, **kwargs):
+    def fake_run_impl(plan, model, detector, **kwargs):
         seen["content"] = (tmp_path / "main.tex").read_text(encoding="utf-8")
-        return {}
+        return engine.BuildOutcome(runtime={}, stop_reason="stable", rounds=1)
 
-    monkeypatch.setattr(compile_engine, "_run_impl", fake_run_impl)
+    monkeypatch.setattr(engine, "_run_impl", fake_run_impl)
 
-    compile_engine.RUN(
-        {},
-        "main",
-        "XeLaTeX",
-        ["main.pdf"],
-        ["main.log"],
-        "./Build/",
-        "./Auxiliary/",
-        non_quiet=False,
-        draft=draft,
-        shell_escape=False,
+    engine.run(
+        BuildPlan(
+            project_name="main",
+            engine="XeLaTeX",
+            out_files=("main.pdf",),
+            aux_files=("main.log",),
+            outdir="./Build/",
+            auxdir="./Auxiliary/",
+            non_quiet=False,
+            draft=draft,
+            shell_escape=False,
+        )
     )
     return seen
 

@@ -11,7 +11,8 @@ import pytest
 
 from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_state import SUFFIXES_AUX
-from pytexmk.compile_engine import _persist_build_state, _tool_input_files
+from pytexmk.core.deps import tool_input_files
+from pytexmk.core.engine import _persist_build_state
 from pytexmk.core.preflight import check_project
 from pytexmk.core.state import BuildState
 from pytexmk.diagnostics import LogSummary, report_summary
@@ -438,7 +439,7 @@ def test_tool_inputs_are_read_from_aux(tmp_path, monkeypatch):
     (tmp_path / "refs" / "chapter1.bib").write_text("@book{a}", encoding="utf-8")
     (tmp_path / "refs" / "common.bib").write_text("@book{b}", encoding="utf-8")
 
-    inputs = _tool_input_files("main", "Build", "main")
+    inputs = tool_input_files("main", "Build", "main")
     assert {p.name for p in inputs} == {"chapter1.bib", "common.bib"}
     # 系统自带的 plain.bst 不在项目里，不进入依赖快照
     assert all(p.suffix == ".bib" for p in inputs)
@@ -452,7 +453,7 @@ def test_tool_inputs_from_bcf(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     (tmp_path / "refs.bib").write_text("@book{a}", encoding="utf-8")
-    inputs = _tool_input_files("main", "Build", "main")
+    inputs = tool_input_files("main", "Build", "main")
     assert [p.name for p in inputs] == ["refs.bib"]
 
 
@@ -599,7 +600,7 @@ def test_explicit_file_alias_beats_config_default(tmp_path):
 
 
 def test_shell_escape_off_flag_is_distribution_specific():
-    from pytexmk.compile import shell_escape_off_flag
+    from pytexmk.core.runner import shell_escape_off_flag
 
     assert shell_escape_off_flag() in {"--disable-write18", "-no-shell-escape"}
 

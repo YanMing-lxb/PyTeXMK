@@ -14,15 +14,15 @@
  =======================================================================
 
  -----------------------------------------------------------------------
-模块职责边界（架构 FR-A3）：负责【实际 subprocess 级编译执行 + 对检测的最小必要组合调用】。
+模块职责边界（五层架构 core 层）：【实际 subprocess 级编译执行 + 对检测的最小必要组合调用】。
   具体职责：
     1. LaTeX / BibTeX / Biber / bib2gls / MakeIndex / Glossaries / dvipdfmx 的真实 subprocess 调用。
     2. 原生目录构建（-output-directory）：辅助文件不再往返搬运。
   调用依赖关系拓扑：
-    compile_engine.RUN 实例化 CompileLaTeX 执行实际编译 + 检测编排。
+    core.engine.run(plan) 实例化 CompileLaTeX 执行实际编译 + 检测编排。
     CompileLaTeX 通过 self.detector 持有 CompilationDetector 引用，检测方法直接走 .detector.*。
   下游依赖：
-    subprocess_runner / file_ops / version / pytexlogs / detection / diagnostics。
+    io.process / io.file_ops / io.env / base / diagnostics / core.detector
 """
 
 import contextlib
@@ -36,7 +36,8 @@ from pathlib import Path
 from pytexmk.base.console import console
 from pytexmk.base.exit import EXIT_COMPILE_FAILED, exit_pytexmk
 from pytexmk.base.i18n import set_language
-from pytexmk.detection import BibEngine
+from pytexmk.core.detector import BibEngine
+from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from pytexmk.diagnostics import report_failure
 from pytexmk.io.env import is_dir_writable
 from pytexmk.io.file_ops import FileMoveRemoveManager
@@ -235,6 +236,7 @@ class CompileLaTeX:
         interaction=None,
         jobname=None,
         max_extra_args=None,
+        index_options: IndexOptions = DEFAULT_INDEX_OPTIONS,
     ):
         self.logger = logging.getLogger(__name__)
 
@@ -258,7 +260,7 @@ class CompileLaTeX:
             outdir, auxdir, self.jobname, stream_output=self.non_quiet
         )
 
-        from .detection import CompilationDetector
+        from .detector import CompilationDetector
         self.detector = CompilationDetector(
             project_name=self.project_name,
             compiled_program=self.compiled_program,
@@ -270,6 +272,7 @@ class CompileLaTeX:
             MRO=self.MRO,
             jobname=self.jobname,
             native=self.native,
+            index_options=index_options,
         )
 
     # ------------------------------------------------------------------ 失败收尾

@@ -13,7 +13,7 @@
 
 import pytest
 
-from pytexmk.detection import (
+from pytexmk.core.detector import (
     _PERMANENT_PATTERN_TOKENS,
     RERUN_LOG_PATTERNS,
     CompilationDetector,

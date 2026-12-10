@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .base.i18n import set_language
+from .core import indextools as det_indextools
+from .core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from .io.layout import (
     AUX_SUFFIXES,
     FLS_IGNORED_SUFFIXES,
@@ -837,6 +839,7 @@ def build_pack(
     interaction: str | None = None,
     extra_args: list[str] | None = None,
     max_extra: int = 8,
+    index: IndexOptions = DEFAULT_INDEX_OPTIONS,
     on_validation_start: Callable[[], None] | None = None,
     on_validation_round: Callable[[str, int, float], None] | None = None,
 ) -> PackResult:
@@ -866,6 +869,7 @@ def build_pack(
             interaction=interaction,
             extra_args=extra_args,
             max_extra=max_extra,
+            index=index,
             on_validation_start=on_validation_start,
             on_validation_round=on_validation_round,
         )
@@ -957,6 +961,7 @@ def build_pack(
             interaction=interaction,
             extra_args=extra_args,
             max_extra=max_extra,
+            index=index,
             on_validation_start=on_validation_start,
             on_validation_round=on_validation_round,
         )
@@ -1371,7 +1376,7 @@ def _em_detect_backends(aux_content: str, bcf_content: str) -> _EmBackends:
     ``\\bibcite`` 判成内嵌文献表，就会漏收 ``.bbl``。bib2gls 与文献引擎解耦，
     必须独立识别，纯术语表文档也能命中。
     """
-    from . import detection as det
+    from .core import detector as det
 
     info = _EmBackends()
     info.bib2gls = bool(
@@ -1401,7 +1406,7 @@ def _em_collect_artifacts(
     过期的 ``.nls`` / ``.ind`` 或无关命名索引带入包内。返回
     ``(产物, 后端名, 必备缺失, 可选缺失)``。
     """
-    from . import detection as det
+    from .core import detector as det
 
     artifacts: list[Path] = []
     backends: list[str] = []
@@ -1484,7 +1489,7 @@ def _em_collect_artifacts(
 
     # ── glossaries / glossaries-extra（bib2gls 分支已在文献段处理）──
     if not info.bib2gls:
-        specs = det._glossaries_discover(jobname, aux_content, log_content, auxdir)
+        specs = det_indextools.glossaries_discover(jobname, aux_content, log_content, auxdir)
         if specs:
             backends.append("glossaries")
         for spec in specs:
@@ -1664,15 +1669,16 @@ def _default_em_validator(
     interaction: str | None,
     extra_args: list[str] | None,
     max_extra: int,
+    index: IndexOptions = DEFAULT_INDEX_OPTIONS,
     on_validation_round: Callable[[str, int, float], None] | None = None,
 ) -> EmValidation:
     """在解包目录里复用现有引擎选择与编译流程做一次验证构建。"""
     import contextlib
 
-    from . import compile_engine
+    from .core import engine as engine_module
+    from .core.plan import BuildPlan
 
     validation = EmValidation(engine=engine)
-    runtime: dict = {}
     out_files = [f"{project_name}{suffix}" for suffix in OUT_SUFFIXES]
     aux_files = [f"{project_name}{suffix}" for suffix in AUX_SUFFIXES]
     round_times: list[float] = []
@@ -1684,26 +1690,26 @@ def _default_em_validator(
 
     try:
         with contextlib.chdir(unpacked):
-            compile_engine.RUN(
-                runtime,
-                project_name,
-                engine,
-                out_files,
-                aux_files,
-                str(unpacked / "Build"),
-                str(unpacked / "Auxiliary"),
+            plan = BuildPlan(
+                project_name=project_name,
+                engine=engine,
+                out_files=tuple(out_files),
+                aux_files=tuple(aux_files),
+                outdir=str(unpacked / "Build"),
+                auxdir=str(unpacked / "Auxiliary"),
                 non_quiet=False,
                 draft=False,
                 shell_escape=shell_escape,
                 synctex=False,
                 native=False,
-                extra_args=extra_args,
+                extra_args=tuple(extra_args or ()),
                 interaction=interaction,
                 jobname=project_name,
                 max_extra=max_extra,
                 quiet=True,
-                round_callback=_on_round,
+                index=index,
             )
+            engine_module.run(plan, round_callback=_on_round)
     except SystemExit as exc:
         validation.ok = False
         validation.error = _("编译进程退出码 ") + str(exc.code)
@@ -1718,7 +1724,7 @@ def _default_em_validator(
     log_content = (
         log_path.read_text(encoding="utf-8", errors="replace") if log_path and log_path.exists() else ""
     )
-    from . import detection as det
+    from .core import detector as det
 
     validation.undefined_refs = sorted(
         {m.group(1) for m in det._UNDEFINED_REF_PATTERN.finditer(log_content)}
@@ -1780,6 +1786,7 @@ def _run_validation(
     interaction: str | None,
     extra_args: list[str] | None,
     max_extra: int,
+    index: IndexOptions = DEFAULT_INDEX_OPTIONS,
     on_validation_start: Callable[[], None] | None,
     on_validation_round: Callable[[str, int, float], None] | None,
 ) -> EmValidation:
@@ -1804,6 +1811,7 @@ def _run_validation(
         unpacked,
         project_name,
         engine,
+        index=index,
         on_validation_round=on_validation_round,
         **options,
     )
@@ -1883,6 +1891,7 @@ def build_pack_em(
     interaction: str | None,
     extra_args: list[str] | None,
     max_extra: int,
+    index: IndexOptions = DEFAULT_INDEX_OPTIONS,
     on_validation_start: Callable[[], None] | None = None,
     on_validation_round: Callable[[str, int, float], None] | None = None,
 ) -> PackResult:
@@ -1949,7 +1958,7 @@ def build_pack_em(
 
         # 2) 从原项目本轮 auxdir 收录文献/索引产物；不再在平铺暂存稿另跑一次构建，
         #    也不回读旧目录里过期的同名 .nls / .ind。
-        from . import detection as det
+        from .core import detector as det
 
         aux_path = _locate_build_file(auxdir, root, f"{project_name}.aux")
         bcf_path = _locate_build_file(auxdir, root, f"{project_name}.bcf")
@@ -2030,6 +2039,7 @@ def build_pack_em(
             interaction=interaction,
             extra_args=extra_args,
             max_extra=max_extra,
+            index=index,
             on_validation_start=on_validation_start,
             on_validation_round=on_validation_round,
         )

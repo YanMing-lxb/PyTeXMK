@@ -5,7 +5,7 @@
 """
 import pytest
 
-from pytexmk.compile_engine import _first_round_stop_reason
+from pytexmk.core.engine import _first_round_stop_reason
 
 
 @pytest.mark.parametrize(

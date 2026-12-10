@@ -29,8 +29,9 @@ from ..base.messages import (
     wrap_display as _wrap_display,
 )
 from ..base.timing import time_count, time_print
-from ..compile_engine import RUN, _build_key
+from ..core import engine as build_engine
 from ..core.integrity import repair_auxiliary_files
+from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
 from ..core.state import BuildState, _digest_file
 from ..diagnostics import report_summary
 from ..io import layout
@@ -490,6 +491,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
                 interaction=getattr(state, "interaction", None) or None,
                 extra_args=getattr(args, "extra_args", None),
                 max_extra=getattr(state, "max_extra_compilations", 8),
+                index=getattr(state, "index_options", DEFAULT_INDEX_OPTIONS),
                 on_validation_start=on_validation_start,
                 on_validation_round=print_compile_round,
             )
@@ -820,36 +822,37 @@ def _prepare_project_state(state: WorkflowState) -> None:
 
 
 def _run_latex(state: WorkflowState, args) -> None:
-    """调用主编译入口 RUN。
+    """组装 BuildPlan 并调用主编译入口 run。
 
     批次子项目（``_batch_child``）与投稿包编译段（``submission_pack``）同属分段
-    面板子流程：静默 RUN 内部阶段横幅 / 每轮检测报告 / 收尾横幅，分步结论由
+    面板子流程：静默运行内部阶段横幅 / 每轮检测报告 / 收尾横幅，分步结论由
     CuratedPanel 回填，口径与 ``-ap`` 批量子项目一致。
     """
     curated_child = bool(
         getattr(args, "_batch_child", False)
         or getattr(args, "submission_pack", False)
     )
-    RUN(
-        state.runtime_dict,
-        state.project_name,
-        state.compiled_program,
-        state.out_files,
-        state.aux_files,
-        state.outdir,
-        state.auxdir,
+    plan = BuildPlan(
+        project_name=state.project_name,
+        engine=state.compiled_program,
+        out_files=tuple(state.out_files),
+        aux_files=tuple(state.aux_files),
+        outdir=state.outdir,
+        auxdir=state.auxdir,
         non_quiet=state.non_quiet,
-        draft=args.draft,
+        draft=bool(args.draft),
         shell_escape=state.shell_escape,
         synctex=state.synctex,
         native=state.native_build,
-        extra_args=state.extra_args,
+        extra_args=tuple(state.extra_args or ()),
         interaction=state.interaction or None,
         jobname=state.output_name,
         max_extra=state.max_extra_compilations,
         quiet=curated_child,
-        round_callback=state.round_callback,
+        index=getattr(state, "index_options", DEFAULT_INDEX_OPTIONS),
     )
+    outcome = build_engine.run(plan, round_callback=state.round_callback)
+    state.runtime_dict.update(outcome.runtime)
 
 
 @dataclass(slots=True)
@@ -1367,9 +1370,9 @@ def _outputs_present(state: WorkflowState, tracker: BuildState | None = None) ->
 
 
 def _current_build_key(state: WorkflowState) -> str:
-    """按当前 state 计算构建参数指纹（与 compile_engine 落盘时同口径）。"""
+    """按当前 state 计算构建参数指纹（与 core.engine 落盘时同口径）。"""
     from ..base.version import __version__
-    from ..compile import (
+    from ..core.runner import (
         detect_shell_escape,
         effective_interaction,
         normalize_shell_escape_flag,
@@ -1382,13 +1385,13 @@ def _current_build_key(state: WorkflowState) -> str:
         if recorded is not None:
             shell_escape = recorded
         else:
-            from ..compile_engine import _iter_tex_sources
+            from ..core.deps import iter_tex_sources
 
-            shell_escape = detect_shell_escape(_iter_tex_sources(state.project_name))
+            shell_escape = detect_shell_escape(iter_tex_sources(state.project_name))
     else:
         shell_escape = normalize_shell_escape_flag(state.shell_escape)
 
-    return _build_key({
+    return build_engine.build_key({
         "engine": state.compiled_program,
         "interaction": effective_interaction(state.interaction),
         "shell_escape": bool(shell_escape),
@@ -1408,9 +1411,9 @@ def _current_build_key(state: WorkflowState) -> str:
 
 def _iter_source_files_for_state(state: WorkflowState):
     """C1：源快照覆盖 .tex + .fls 依赖（图片/宏包/bib）。"""
-    from ..compile_engine import _iter_source_files
+    from ..core.deps import iter_source_files
 
-    yield from _iter_source_files(state.project_name, state.auxdir, fls_name=state.output_name)
+    yield from iter_source_files(state.project_name, state.auxdir, fls_name=state.output_name)
 
 
 def _report_skipped_compile(state: WorkflowState) -> None:

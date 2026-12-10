@@ -1,7 +1,7 @@
 """运行时长统计口径：重复工具累加与明细键。"""
 
 from pytexmk.base import timing
-from pytexmk.compile_engine import _accumulate_tool_time  # noqa: PLC2701
+from pytexmk.core.engine import _accumulate_tool_time  # noqa: PLC2701
 
 
 def test_repeated_tool_time_is_accumulated_not_overwritten():

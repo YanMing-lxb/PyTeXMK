@@ -20,7 +20,7 @@ import pytexmk
 from pytexmk import synctex
 from pytexmk.cli import cli_compile
 from pytexmk.config import DEFAULT_CONFIG
-from pytexmk.detection import CompilationDetector
+from pytexmk.core.detector import CompilationDetector
 from pytexmk.io import process as subprocess_runner
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
@@ -107,7 +107,7 @@ def test_bib2gls_flag_lives_on_detector_not_detection_result():
     这条断言就是 R4 的成因备忘：引擎若再写回
     ``getattr(detection, "bib2gls_mode", False)``，会静默失效。
     """
-    from pytexmk.detection import DetectionResult
+    from pytexmk.core.detector import DetectionResult
 
     assert "bib2gls_mode" not in DetectionResult._fields
 

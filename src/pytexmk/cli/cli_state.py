@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..core.plan import IndexOptions
 from ..core.project import MainFileOperation
 from ..diagnostics import LogSummary
 from ..io.file_ops import FileMoveRemoveManager
@@ -84,6 +85,8 @@ class WorkflowState:
     out_files: list[str] = field(default_factory=list)
     aux_files: list[str] = field(default_factory=list)
     aux_regex_files: list[str] = field(default_factory=list)
+    #: ``[index]`` 段的两个可配置项；随 BuildPlan 进检测器，不再是模块级全局。
+    index_options: IndexOptions = field(default_factory=IndexOptions)
 
     def refresh_file_lists(self, name: str | None = None) -> None:
         """按 ``name``（缺省 ``output_name``）重算输出/辅助文件清单。

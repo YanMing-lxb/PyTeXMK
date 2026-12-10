@@ -4,7 +4,7 @@
 """
 import pytest
 
-from pytexmk.compile import BibEngine, CompileLaTeX
+from pytexmk.core.runner import BibEngine, CompileLaTeX
 
 
 def _model(tmp_path, non_quiet: bool) -> CompileLaTeX:

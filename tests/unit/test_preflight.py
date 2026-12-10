@@ -3,13 +3,13 @@
 import re
 from pathlib import Path
 
-from pytexmk.core.preflight import check_project
-from pytexmk.detection import (
+from pytexmk.core.indextools import (
     IndexSpec,
     _index_glossaries_cmd_builder_v2,
     _nomencl_cmd_builder,
-    configure_index,
 )
+from pytexmk.core.plan import IndexOptions
+from pytexmk.core.preflight import check_project
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 
@@ -206,24 +206,18 @@ def test_preflight_depth_is_configurable(tmp_path):
 
 
 def test_index_style_file_is_configurable():
-    configure_index("custom.ist")
-    try:
-        spec = IndexSpec(ext_in="nlo", ext_out="nls")
-        cmd = _nomencl_cmd_builder("proj", spec)
-    finally:
-        configure_index("nomencl.ist")
+    spec = IndexSpec(ext_in="nlo", ext_out="nls")
+    cmd = _nomencl_cmd_builder("proj", spec, IndexOptions(nomencl_ist="custom.ist"))
     assert "custom.ist" in cmd[1]
 
 
 def test_glossaries_makeglossaries_tool_is_configurable():
     """多 glossary 项目可切到 makeglossaries；默认仍保持 makeindex。"""
     ctx = {"backend": {"backend": "makeindex", "lang": "english"}, "name": "main", "glg": "glg"}
-    configure_index(glossaries_tool="makeglossaries")
-    try:
-        spec = IndexSpec(ext_in="glo", ext_out="gls", ctx=ctx)
-        cmd = _index_glossaries_cmd_builder_v2("proj", spec)
-    finally:
-        configure_index(glossaries_tool="makeindex")
+    spec = IndexSpec(ext_in="glo", ext_out="gls", ctx=ctx)
+    cmd = _index_glossaries_cmd_builder_v2(
+        "proj", spec, IndexOptions(glossaries_tool="makeglossaries")
+    )
     assert cmd == ["makeglossaries", "makeglossaries proj"]
 
 

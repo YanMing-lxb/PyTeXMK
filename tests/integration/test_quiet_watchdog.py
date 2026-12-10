@@ -18,7 +18,7 @@ import time
 import pytest
 
 from pytexmk.base import console as ui_theme
-from pytexmk.compile import CompileLaTeX, effective_interaction
+from pytexmk.core.runner import CompileLaTeX, effective_interaction
 from pytexmk.io import process as subprocess_runner
 
 

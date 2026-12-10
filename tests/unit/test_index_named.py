@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pytexmk.cli.cli_compile import _collect_named_index_aux, _sweep_stale_root_aux
-from pytexmk.detection import CompilationDetector
+from pytexmk.core.detector import CompilationDetector
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 AUX = "Auxiliary"

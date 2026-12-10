@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk import compile as compile_module
-from pytexmk.compile import (
+from pytexmk.core import runner as compile_module
+from pytexmk.core.runner import (
     CompileLaTeX,
     absolutize_xindy_tokens,
     is_xindy_command,

@@ -10,11 +10,11 @@ from pypdf import PdfWriter
 
 from pytexmk.cli import cli_compile, cli_watch, cli_workflow
 from pytexmk.cli.cli_state import WorkflowState
-from pytexmk.compile_engine import _iter_source_files
 from pytexmk.core.context import AmbiguousProjectError, ContextResolver
+from pytexmk.core.deps import iter_source_files
+from pytexmk.core.detector import BibEngine, CompilationDetector
 from pytexmk.core.preflight import check_project
 from pytexmk.core.state import BuildState
-from pytexmk.detection import BibEngine, CompilationDetector
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.process import MySubProcess, SubprocessFailedError
 
@@ -128,7 +128,7 @@ def test_preflight_and_cache_use_explicit_non_tex_input(tmp_path, monkeypatch):
     tracker = BuildState(aux, "main")
 
     def inputs():
-        return list(_iter_source_files("main", str(aux)))
+        return list(iter_source_files("main", str(aux)))
 
     assert body in inputs()
     assert generated not in inputs()

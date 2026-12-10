@@ -16,7 +16,7 @@ from pytexmk import synctex as synctex_mod
 from pytexmk.base.console import get_text_len, total_len
 from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_args import build_parser
-from pytexmk.compile import CompileLaTeX
+from pytexmk.core.runner import CompileLaTeX
 from pytexmk.io.process import (
     format_command,
     shorten_command,

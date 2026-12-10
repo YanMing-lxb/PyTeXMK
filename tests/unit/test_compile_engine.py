@@ -8,7 +8,7 @@
 
 import pytest
 
-from pytexmk.compile_engine import (
+from pytexmk.core.engine import (
     ACTIONABLE_DIMS,
     DEFAULT_MAX_EXTRA_COMPILATIONS,
     _convergence_stop_reason,

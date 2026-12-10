@@ -3,8 +3,8 @@
 import zipfile
 from pathlib import Path
 
-from pytexmk.compile import CompileLaTeX, detect_shell_escape
 from pytexmk.core.project import MainFileOperation
+from pytexmk.core.runner import CompileLaTeX, detect_shell_escape
 from pytexmk.core.state import BuildState
 from pytexmk.io.pdf import TMP_SUFFIX, PdfFileOperation
 from pytexmk.submission import EmValidation, build_pack, scan_compat
@@ -32,7 +32,7 @@ def test_native_biber_reads_control_file_from_auxdir(tmp_path, monkeypatch):
     实际写在 ``Auxiliary/``；biber 找不到控制文件，真实 MiKTeX 端到端会以
     退出码 5 失败。这里只验证命令构造，避免测试依赖本机 biber。
     """
-    from pytexmk.detection import BibEngine
+    from pytexmk.core.detector import BibEngine
 
     model = CompileLaTeX(
         project_name="main",
@@ -216,7 +216,7 @@ def test_build_state_stores_build_key(tmp_path):
 
 
 def test_source_snapshot_includes_image_via_fls(tmp_path, monkeypatch):
-    from pytexmk.compile_engine import _iter_source_files
+    from pytexmk.core.deps import iter_source_files
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.tex").write_text("\\documentclass{article}", encoding="utf-8")
@@ -225,18 +225,18 @@ def test_source_snapshot_includes_image_via_fls(tmp_path, monkeypatch):
     aux = tmp_path / "Auxiliary"
     aux.mkdir()
     (aux / "main.fls").write_text(f"INPUT {tmp_path / 'main.tex'}\nINPUT {fig}\n", encoding="utf-8")
-    names = {Path(p).name for p in _iter_source_files("main", str(aux))}
+    names = {Path(p).name for p in iter_source_files("main", str(aux))}
     assert "fig.png" in names
 
 
 def test_source_fallback_excludes_main_output_pdf(tmp_path, monkeypatch):
     """没有 .fls 时，根目录的 main.pdf 是输出而非输入，必须排除。"""
-    from pytexmk.compile_engine import _iter_source_files
+    from pytexmk.core.deps import iter_source_files
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.tex").write_text("\\documentclass{article}", encoding="utf-8")
     (tmp_path / "main.pdf").write_bytes(b"%PDF-1.4\n")
-    names = {Path(p).name for p in _iter_source_files("main", "Auxiliary")}
+    names = {Path(p).name for p in iter_source_files("main", "Auxiliary")}
     assert "main.tex" in names
     assert "main.pdf" not in names
 

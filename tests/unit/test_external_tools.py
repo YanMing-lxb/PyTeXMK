@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from pytexmk.compile import CompileLaTeX
-from pytexmk.compile_engine import _run_pythontex_if_present
+from pytexmk.core.engine import _run_pythontex_if_present
+from pytexmk.core.runner import CompileLaTeX
 
 
 def _model(tmp_path: Path, *, native: bool = True) -> CompileLaTeX:
