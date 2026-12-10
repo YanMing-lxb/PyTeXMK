@@ -10,11 +10,13 @@ from typing import Any
 
 from rich.text import Text
 
-from ..base.console import presenter
+from ..base.console import console, presenter
 from ..base.i18n import set_language
-from ..base.messages import panel_kv, phase_header
+from ..base.messages import panel_kv, panel_rule, phase_header, print_message
+from ..core.subprojects import SubprojectEntry, scan_settings
 
 _ = set_language("cli_workflow")
+_subproject = set_language("subproject")
 
 
 def is_curated(args: Any) -> bool:
@@ -114,3 +116,100 @@ class CuratedPanel:
             for line in self.state.warning_block.splitlines():
                 presenter.print(line, markup=False)
 
+
+def panel_fields(item: Any) -> tuple[str, str, str | None, bool, list[str], bool]:
+    """把 SubprojectEntry / 合并 dict / 旧二元组归一化为面板展示字段。"""
+    if isinstance(item, SubprojectEntry):
+        return item.label, item.rel, item.main, item.ambiguous, list(item.candidates), item.manual
+    if isinstance(item, dict):
+        return (
+            item.get("name") or "",
+            item.get("path") or "",
+            item.get("main"),
+            bool(item.get("ambiguous")),
+            list(item.get("candidates") or []),
+            bool(item.get("manual")),
+        )
+    return item[0], item[1], None, False, [], False
+
+
+def relative_display(path: Path, root: Path | None) -> str:
+    """面板里路径按项目根相对显示（原生分隔符）；根缺失或路径不在项目内时退回原样。"""
+    if root is not None:
+        try:
+            return str(path.resolve().relative_to(root.resolve()))
+        except (OSError, ValueError):
+            pass
+    return str(path)
+
+
+def print_subproject_panel(
+    entries: list[Any],
+    *,
+    config: dict[str, Any] | None = None,
+    stats: dict[str, int] | None = None,
+    rc_path: Path | None = None,
+    root: Path | None = None,
+) -> None:
+    """参照投稿包面板风格打印子项目清单：横幅 + KV 汇总 + 逐条标签/路径/主文件。
+
+    条目行带状态徽标：手写保留 / 歧义 / 无主文件 / 自动新增；汇总区给出
+    自动新增、手写保留、失效淘汰计数与相对路径的 rc 文件位置。
+    """
+    print_message(_subproject("子项目清单已扫描"), "additional")
+
+    panel_kv(_subproject("子项目数量"), str(len(entries)))
+    if config is not None:
+        depth, _exclude = scan_settings(config)
+        panel_kv(_subproject("扫描深度"), str(depth))
+    ambiguous = [item for item in entries if panel_fields(item)[3]]
+    if ambiguous:
+        panel_kv(_subproject("歧义主文件"), str(len(ambiguous)), value_style="yellow")
+    if stats:
+        panel_kv(_subproject("自动新增"), str(stats.get("added_auto", 0)))
+        panel_kv(_subproject("手写保留"), str(stats.get("kept_manual", 0)))
+        dropped = stats.get("dropped", 0)
+        if dropped:
+            panel_kv(_subproject("失效淘汰"), str(dropped), value_style="yellow")
+    if rc_path is not None:
+        panel_kv(_subproject("配置文件"), relative_display(rc_path, root))
+
+    for item in entries:
+        label, rel, main, ambiguous, _candidates, manual = panel_fields(item)
+        badges: list[tuple[str, str]] = []
+        if manual:
+            badges.append((_subproject("保留"), "cyan"))
+        else:
+            badges.append((_subproject("自动"), "green"))
+        if main:
+            main_display = f"{main}.tex"
+            value_style = "yellow" if ambiguous else ""
+        else:
+            main_display = _subproject("未识别主文件")
+            value_style = "yellow"
+            badges.append((_subproject("无主文件"), "yellow"))
+        if ambiguous:
+            badges.append((_subproject("歧义"), "yellow"))
+
+        value = Text()
+        value.append(f"{str(Path(rel))}  ·  {main_display}", style=value_style or None)
+        for badge_text, badge_style in badges:
+            value.append("  ")
+            value.append(badge_text, style=badge_style)
+        panel_kv(label, value)
+
+    console.print()
+    panel_rule("=", style="white")
+    compilable = [item for item in entries if panel_fields(item)[2]]
+    if compilable:
+        first_label = panel_fields(compilable[0])[0]
+        console.print(_subproject("编译示例: pytexmk -s %(label)s") % {"label": first_label})
+
+    dropped_entries = (stats or {}).get("dropped_entries") or []
+    if dropped_entries:
+        items = ", ".join(f"{name} ({path})" for name, path in dropped_entries)
+        console.print(
+            _subproject("已清理 %(n)s 个无效子项目别名: %(items)s")
+            % {"n": len(dropped_entries), "items": items},
+            style="yellow",
+        )

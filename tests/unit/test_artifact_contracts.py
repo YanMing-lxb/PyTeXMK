@@ -19,7 +19,8 @@ from types import SimpleNamespace
 import pytest
 
 from pytexmk import submission
-from pytexmk.cli import cli_compile, cli_config, cli_context
+from pytexmk.cli import cli_compile, cli_context
+from pytexmk.cli import inspect as cli_config
 from pytexmk.cli.cli_state import WorkflowState
 from pytexmk.core import integrity as aux_repair
 

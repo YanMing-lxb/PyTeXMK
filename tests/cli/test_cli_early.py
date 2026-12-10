@@ -10,7 +10,8 @@ import pytest
 
 from pytexmk.base.console import console
 from pytexmk.base.exit import EXIT_CONFIG_ERROR
-from pytexmk.cli import cli_config, cli_early
+from pytexmk.cli import cli_early
+from pytexmk.cli import inspect as cli_config
 
 LOGGER = logging.getLogger("test.cli_early")
 

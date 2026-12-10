@@ -8,15 +8,13 @@ from pytexmk.base.exit import EXIT_ERROR, exit_pytexmk
 from pytexmk.base.i18n import set_language
 from pytexmk.io.file_ops import atomic_write_text
 
+from .draft import add_draft_option, remove_draft_option
 from .subprojects import has_magic
 
 _ = set_language("tex_project")
 
 #: 匹配 ``\documentclass[opts]{class}``（跳过被注释掉的行首命令）。
 #: 开/关草稿模式共用同一个模式与同一个替换函数，避免两处正则漂移。
-_DOCUMENTCLASS_RE = re.compile(
-    r"(?<!%)(?<!% )(?<!%  )\\documentclass(?:\[(?P<opts>[^\]]*)\])?\{(?P<class>[^\}]*)\}"
-)
 
 
 def standardize_name(compiled_program: str) -> str:
@@ -250,16 +248,10 @@ class MainFileOperation:
             atomic_write_text(marker, f"{file_path.resolve()}\n")
         except OSError as exc:
             self.logger.warning(_("写入草稿标记失败，崩溃后可能无法自动恢复: ") + str(exc))
-
-        def _draft_substitution(match: re.Match[str]) -> str:
-            options = self._documentclass_options(match["opts"] or "", True)
-            opts = f"[{options}]" if options else ""
-            return f"\\documentclass{opts}{{{match['class']}}}"
-
         try:
             with file_path.open("r", encoding="utf-8", newline="") as handle:
                 content = handle.read()
-            modified_content = _DOCUMENTCLASS_RE.sub(_draft_substitution, content)
+            modified_content = add_draft_option(content)
             if modified_content == content:
                 self.logger.info(_("未匹配到内容, 文件未修改."))
                 return
@@ -297,7 +289,7 @@ class MainFileOperation:
         try:
             with file_path.open("r", encoding="utf-8", newline="") as handle:
                 content = handle.read()
-            cleaned = _DOCUMENTCLASS_RE.sub(self._undraft_substitution, content)
+            cleaned = remove_draft_option(content)
             if cleaned != content:
                 atomic_write_text(file_path, cleaned)
                 self.logger.info(_("关闭草稿模式"))
@@ -345,7 +337,7 @@ class MainFileOperation:
                     continue
                 with path.open("r", encoding="utf-8", newline="") as handle:
                     content = handle.read()
-                cleaned = _DOCUMENTCLASS_RE.sub(self._undraft_substitution, content)
+                cleaned = remove_draft_option(content)
                 if cleaned != content:
                     atomic_write_text(path, cleaned)
                     self.logger.info(_("关闭草稿模式"))
@@ -365,20 +357,3 @@ class MainFileOperation:
             except OSError as exc:
                 self.logger.warning(_("删除草稿标记失败: ") + str(exc))
         self._draft_marker = None
-
-    def _undraft_substitution(self, match: re.Match[str]) -> str:
-        """把一个 ``\\documentclass`` 匹配去掉 draft 选项。"""
-        options = self._documentclass_options(match["opts"] or "", False)
-        opts = f"[{options}]" if options else ""
-        return f"\\documentclass{opts}{{{match['class']}}}"
-
-    @staticmethod
-    def _documentclass_options(options: str, enable_draft: bool) -> str:
-        """按逗号切分 \\documentclass 选项，增/删 draft 后保持其余选项的原有顺序。"""
-        current = [opt.strip() for opt in options.split(",") if opt.strip()]
-        if enable_draft:
-            if "draft" not in current:
-                current.append("draft")
-        else:
-            current = [opt for opt in current if opt != "draft"]
-        return ",".join(current)

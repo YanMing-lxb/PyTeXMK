@@ -95,7 +95,7 @@ def run_workflow(
 
     # -e/--explain 只读配置，不应被 -c 等清理动作抢先执行
     if getattr(args, "explain", False):
-        from .cli_config import explain
+        from .inspect import explain
 
         # 解释的是“真正会执行的计划”：命令行的构建覆盖项（目前只有 -pa）必须与
         # 编译共用同一套合并逻辑，否则 explain 显示的是配置默认值，实际编译又是另一套。

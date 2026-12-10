@@ -6,11 +6,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rich.text import Text
-
-from pytexmk.base.console import console
 from pytexmk.base.i18n import set_language
-from pytexmk.base.messages import panel_kv, panel_rule, print_message
+from pytexmk.config.rc import (
+    BARE_KEY_RE,
+    SUBPROJECTS_HEADER_RE,
+    build_block,
+    collect_entries,
+    path_key,
+    read_section,
+)
 from pytexmk.io.file_ops import atomic_write_text
 from pytexmk.io.layout import EXCLUDED_DIRS, GENERATED_DIRS
 
@@ -34,12 +38,8 @@ DEFAULT_EXCLUDE_DIRS = (
 )
 
 #: 托管段里由工具维护的表头。`-ls` 会写回本段并更新该表头。
-_MANAGED_HEADER = "# 子项目清单（由 pytexmk -ls 维护）：标签 = 相对路径\n"
-_MANAGED_HEADER_PREFIX = "# 子项目清单（由 pytexmk"
 #: TOML 裸键允许的字符；中文/含斜杠的别名必须加引号。
-_BARE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 #: `[subprojects]` 表头允许行尾注释，避免同步时另起一个重名表。
-_SUBPROJECTS_HEADER_RE = re.compile(r"^\s*\[subprojects\]\s*(#.*)?$")
 
 #: 扫描器只读文件头：主文件判定与 magic root 共用同一次读取。
 _HEADER_BYTES = 16 * 1024
@@ -199,7 +199,7 @@ def _assign_labels(entries: list[SubprojectEntry]) -> None:
     def _chain_for(entry: SubprojectEntry) -> list[str]:
         parts = Path(entry.rel).parts
         leaf = Path(entry.rel).name.strip()
-        if not leaf or not _BARE_KEY_RE.fullmatch(leaf):
+        if not leaf or not BARE_KEY_RE.fullmatch(leaf):
             return [entry.rel]
         chain = [leaf]
         base = leaf
@@ -242,7 +242,7 @@ def discover_subprojects(root: Path, config: dict[str, Any]) -> list[SubprojectE
     判定：目录内存在主 .tex 即为一子项目；命中后不下钻。
     排除：`. 开头`、内置非法目录、根配置 outdir/auxdir 动态黑名单、用户 exclude。
     """
-    depth, exclude_names = _scan_settings(config)
+    depth, exclude_names = scan_settings(config)
     dynamic = _dynamic_blacklist(root, config)
     root_resolved = root.resolve()
     found: dict[str, SubprojectEntry] = {}
@@ -293,7 +293,7 @@ def discover_subprojects(root: Path, config: dict[str, Any]) -> list[SubprojectE
     return entries
 
 
-def _scan_settings(config: dict[str, Any]) -> tuple[int, set[str]]:
+def scan_settings(config: dict[str, Any]) -> tuple[int, set[str]]:
     """读取 project_scan.depth / exclude，并规范化为目录名集合。
 
     ``exclude`` 是在内置排除目录之上**追加**的黑名单；取值只取目录 basename，
@@ -354,222 +354,6 @@ def _subproject_rel(
     return None
 
 
-def _escape_toml(text: str) -> str:
-    return text.replace("\\", "\\\\").replace('"', '\\"')
-
-
-def _unquote_toml(token: str) -> str:
-    token = token.strip()
-    if len(token) >= 2 and token[0] == '"' and token[-1] == '"':
-        return token[1:-1].replace('\\"', '"').replace("\\\\", "\\")
-    return token
-
-
-def _format_key(name: str) -> str:
-    """只给 TOML 裸键不接受的别名加引号（`alias` 保持 `alias`，不再变 `"alias"`）。"""
-    return name if _BARE_KEY_RE.fullmatch(name) else f'"{_escape_toml(name)}"'
-
-
-def _format_entry(
-    name: str, path: str, raw_key: str | None = None, comment: str = ""
-) -> str:
-    key = raw_key or _format_key(name)
-    line = f'{key} = "{_escape_toml(path)}"'
-    if comment:
-        line += "  " + comment
-    return line + "\n"
-
-
-def _format_inline_entry(
-    name: str,
-    path: str,
-    main: str | None,
-    raw_key: str | None = None,
-    comment: str = "",
-) -> str:
-    """内联表写法：``键 = { path = "...", main = "..." }``；无 main 时省略该字段。"""
-    key = raw_key or _format_key(name)
-    body = f'path = "{_escape_toml(path)}"'
-    if main:
-        body += f', main = "{_escape_toml(main)}"'
-    line = f"{key} = {{ {body} }}"
-    if comment:
-        line += "  " + comment
-    return line + "\n"
-
-
-def _split_toml_comment(raw: str) -> tuple[str, str]:
-    """拆出行尾注释：引号内的 ``#`` 不算注释，返回 ``(正文, #注释)``。"""
-    body = raw.rstrip("\r\n")
-    in_quote = False
-    escaped = False
-    for index, char in enumerate(body):
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and in_quote:
-            escaped = True
-            continue
-        if char == '"':
-            in_quote = not in_quote
-            continue
-        if char == "#" and not in_quote:
-            return body[:index], body[index:]
-    return body, ""
-
-
-def _split_key_value(text: str) -> tuple[str, str] | None:
-    """在引号外找第一个 ``=``，避免把别名里的等号当成赋值符。"""
-    in_quote = False
-    escaped = False
-    for index, char in enumerate(text):
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and in_quote:
-            escaped = True
-            continue
-        if char == '"':
-            in_quote = not in_quote
-            continue
-        if char == "=" and not in_quote:
-            return text[:index], text[index + 1 :]
-    return None
-
-
-def _split_top_level(text: str, sep: str = ",") -> list[str]:
-    """按顶层分隔符切分（引号/转义内的分隔符不参与切分）。"""
-    parts: list[str] = []
-    buf: list[str] = []
-    in_quote = False
-    escaped = False
-    for char in text:
-        if escaped:
-            buf.append(char)
-            escaped = False
-            continue
-        if char == "\\" and in_quote:
-            buf.append(char)
-            escaped = True
-            continue
-        if char == '"':
-            in_quote = not in_quote
-            buf.append(char)
-            continue
-        if char == sep and not in_quote:
-            parts.append("".join(buf))
-            buf = []
-            continue
-        buf.append(char)
-    parts.append("".join(buf))
-    return [part.strip() for part in parts if part.strip()]
-
-
-def _parse_inline_table(value: str) -> dict[str, str] | None:
-    """解析内联表 ``{ path = "...", main = "..." }``；非内联表返回 None。"""
-    value = value.strip()
-    if not (value.startswith("{") and value.endswith("}")):
-        return None
-    out: dict[str, str] = {}
-    for part in _split_top_level(value[1:-1]):
-        eq = part.find("=")
-        if eq <= 0:
-            continue
-        key = part[:eq].strip()
-        out[key] = _unquote_toml(part[eq + 1 :].strip())
-    return out
-
-
-def _parse_entry(raw: str) -> tuple[str, str | None, str | None, str, str] | None:
-    """解析 `[subprojects]` 里的一行条目；注释/空行/表头返回 None。
-
-    支持两种写法：扁平行 ``键 = "路径"`` 与内联表
-    ``键 = { path = "...", main = "..." }``。返回
-    ``(名称, 路径, main, 原始键写法, 行尾注释)``。行尾注释单独保存，路径没变时
-    仍整行原样写回；路径变了也不丢用户注释。
-    """
-    body, comment = _split_toml_comment(raw)
-    line = body.strip()
-    if not line or line.startswith(("#", ";")) or "=" not in line:
-        return None
-    pair = _split_key_value(line)
-    if pair is None:
-        return None
-    key_part, value_part = pair
-    raw_key = key_part.strip()
-    if not raw_key:
-        return None
-    name = _unquote_toml(raw_key)
-    if not name:
-        return None
-    inline = _parse_inline_table(value_part)
-    if inline is not None:
-        path = inline.get("path") or inline.get("root") or inline.get("dir")
-        main = inline.get("main")
-        return name, path or None, main or None, raw_key, comment
-    path = _unquote_toml(value_part.strip())
-    if not path:
-        return None
-    return name, path, None, raw_key, comment
-
-
-def _read_section(rc_path: Path) -> tuple[list[str], int | None, int]:
-    """读出整个文件的行，以及 `[subprojects]` 段的起止下标。"""
-    lines = rc_path.read_text(encoding="utf-8").splitlines(keepends=True)
-    header_idx = None
-    for i, line in enumerate(lines):
-        if _SUBPROJECTS_HEADER_RE.match(line.rstrip("\r\n")):
-            header_idx = i
-            break
-    if header_idx is None:
-        return lines, None, len(lines)
-
-    end = len(lines)
-    for i in range(header_idx + 1, len(lines)):
-        if lines[i].strip().startswith("["):
-            end = i
-            break
-    return lines, header_idx, end
-
-
-def _collect_entries(section_lines: list[str]) -> list[dict[str, Any]]:
-    """按出现次序收集段内条目，保留原始行与原始键写法。"""
-    result: list[dict[str, Any]] = []
-    for index, raw in enumerate(section_lines):
-        parsed = _parse_entry(raw)
-        if parsed is None:
-            continue
-        name, path, main, raw_key, comment = parsed
-        if not path:
-            continue
-        result.append(
-            {
-                "name": name,
-                "path": path,
-                "main": main,
-                "orig_path": path,
-                "raw_key": raw_key,
-                "raw_line": raw,
-                "comment": comment,
-                "index": index,
-            }
-        )
-    return result
-
-
-def _path_key(root: Path, path: str) -> Path:
-    """把配置里的相对路径归一化为可比较的绝对路径。
-
-    仅用于去重，不改变写回文本：`./chap1`、`chap1/` 与扫描得到的 `chap1`
-    必须视为同一目录，否则会同时保留两条、让 `-ap` 编译两次。
-    """
-    candidate = root / path
-    try:
-        return candidate.resolve()
-    except OSError, RuntimeError:
-        return candidate.absolute()
-
-
 def _merge_manual_entries(
     root: Path, entries: list[SubprojectEntry], existing: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -598,7 +382,7 @@ def _merge_manual_entries(
         disc = by_label.get(name)
         if disc is not None:
             path = disc.rel
-            if _path_key(root, item["path"]) != _path_key(root, disc.rel):
+            if path_key(root, item["path"]) != path_key(root, disc.rel):
                 logger.warning(
                     _("子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: ")
                     % {"name": name}
@@ -606,7 +390,7 @@ def _merge_manual_entries(
                 )
         else:
             path = item["path"]
-        key = _path_key(root, path)
+        key = path_key(root, path)
         if name in seen_names or key in seen_paths:
             continue
 
@@ -648,7 +432,7 @@ def _merge_manual_entries(
 
     added_auto = 0
     for entry in entries:
-        key = _path_key(root, entry.rel)
+        key = path_key(root, entry.rel)
         if entry.label in seen_names or key in seen_paths:
             continue
         seen_names.add(entry.label)
@@ -677,64 +461,6 @@ def _merge_manual_entries(
     return merged, stats
 
 
-def _render_entry(item: dict[str, Any]) -> str:
-    """路径没变且无需写 main 字段时原样保留手写行；需要持久化 main 时升级为内联表。"""
-    raw_line = item.get("raw_line")
-    if raw_line and item["path"] == item["orig_path"] and not item.get("main"):
-        return raw_line if raw_line.endswith("\n") else raw_line + "\n"
-    if item.get("main"):
-        return _format_inline_entry(
-            item["name"],
-            item["path"],
-            item["main"],
-            item.get("raw_key"),
-            item.get("comment", ""),
-        )
-    return _format_entry(
-        item["name"], item["path"], item.get("raw_key"), item.get("comment", "")
-    )
-
-
-def _build_block(
-    merged: list[dict[str, Any]],
-    section_lines: list[str],
-    header_comment: str = "",
-) -> list[str]:
-    """重建 `[subprojects]` 段：旧注释保留，旧条目按原次序写回，新条目追加。"""
-    header = "[subprojects]"
-    if header_comment:
-        header += "  " + header_comment
-    block = [header + "\n", _MANAGED_HEADER]
-    kept_by_index = {
-        item["index"]: item for item in merged if item.get("index") is not None
-    }
-    for index, raw in enumerate(section_lines):
-        stripped = raw.strip()
-        if stripped.startswith(_MANAGED_HEADER_PREFIX):
-            continue
-        item = kept_by_index.get(index)
-        if item is not None:
-            block.append(_render_entry(item))
-            continue
-        if _parse_entry(raw) is not None:
-            continue  # 已失效/重复的旧条目
-        block.append(raw if raw.endswith("\n") else raw + "\n")
-    for item in merged:
-        if item.get("index") is None:
-            block.append(_render_entry(item))
-    return block
-
-
-def load_existing_entries(rc_path: Path) -> list[dict[str, Any]]:
-    """读取 rc 现有 `[subprojects]` 条目（供面板统计与合并复用）。"""
-    if not rc_path.exists():
-        return []
-    lines, header_idx, end = _read_section(rc_path)
-    if header_idx is None:
-        return []
-    return _collect_entries(lines[header_idx + 1 : end])
-
-
 def merge_entries(
     root: Path, entries: list[SubprojectEntry], existing: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -761,17 +487,17 @@ def write_subprojects_to_rc(
     """
     if not rc_path.exists():
         return False
-    lines, header_idx, end = _read_section(rc_path)
+    lines, header_idx, end = read_section(rc_path)
     section_lines = [] if header_idx is None else lines[header_idx + 1 : end]
     if merged is None:
-        existing = _collect_entries(section_lines)
+        existing = collect_entries(section_lines)
         merged, _stats = _merge_manual_entries(rc_path.parent, entries, existing)
     header_comment = ""
     if header_idx is not None:
-        match = _SUBPROJECTS_HEADER_RE.match(lines[header_idx].rstrip("\r\n"))
+        match = SUBPROJECTS_HEADER_RE.match(lines[header_idx].rstrip("\r\n"))
         if match and match.group(1):
             header_comment = match.group(1)
-    block = _build_block(merged, section_lines, header_comment=header_comment)
+    block = build_block(merged, section_lines, header_comment=header_comment)
     # 段与下一个表之间留一个空行；第二次同步会从旧段原样保留这个空行，
     # 这里只在“旧段末尾没有空行且后面紧跟表头”时补一次，保持幂等。
     if (
@@ -798,101 +524,3 @@ def write_subprojects_to_rc(
         logger.error(_("写入子项目清单失败: ") + str(exc))
         return False
     return True
-
-
-def _panel_fields(item: Any) -> tuple[str, str, str | None, bool, list[str], bool]:
-    """把 SubprojectEntry / 合并 dict / 旧二元组归一化为面板展示字段。"""
-    if isinstance(item, SubprojectEntry):
-        return item.label, item.rel, item.main, item.ambiguous, list(item.candidates), item.manual
-    if isinstance(item, dict):
-        return (
-            item.get("name") or "",
-            item.get("path") or "",
-            item.get("main"),
-            bool(item.get("ambiguous")),
-            list(item.get("candidates") or []),
-            bool(item.get("manual")),
-        )
-    return item[0], item[1], None, False, [], False
-
-
-def _relative_display(path: Path, root: Path | None) -> str:
-    """面板里路径按项目根相对显示（原生分隔符）；根缺失或路径不在项目内时退回原样。"""
-    if root is not None:
-        try:
-            return str(path.resolve().relative_to(root.resolve()))
-        except (OSError, ValueError):
-            pass
-    return str(path)
-
-
-def print_subproject_panel(
-    entries: list[Any],
-    *,
-    config: dict[str, Any] | None = None,
-    stats: dict[str, int] | None = None,
-    rc_path: Path | None = None,
-    root: Path | None = None,
-) -> None:
-    """参照投稿包面板风格打印子项目清单：横幅 + KV 汇总 + 逐条标签/路径/主文件。
-
-    条目行带状态徽标：手写保留 / 歧义 / 无主文件 / 自动新增；汇总区给出
-    自动新增、手写保留、失效淘汰计数与相对路径的 rc 文件位置。
-    """
-    print_message(_("子项目清单已扫描"), "additional")
-
-    panel_kv(_("子项目数量"), str(len(entries)))
-    if config is not None:
-        depth, _exclude = _scan_settings(config)
-        panel_kv(_("扫描深度"), str(depth))
-    ambiguous = [item for item in entries if _panel_fields(item)[3]]
-    if ambiguous:
-        panel_kv(_("歧义主文件"), str(len(ambiguous)), value_style="yellow")
-    if stats:
-        panel_kv(_("自动新增"), str(stats.get("added_auto", 0)))
-        panel_kv(_("手写保留"), str(stats.get("kept_manual", 0)))
-        dropped = stats.get("dropped", 0)
-        if dropped:
-            panel_kv(_("失效淘汰"), str(dropped), value_style="yellow")
-    if rc_path is not None:
-        panel_kv(_("配置文件"), _relative_display(rc_path, root))
-
-    for item in entries:
-        label, rel, main, ambiguous, _candidates, manual = _panel_fields(item)
-        badges: list[tuple[str, str]] = []
-        if manual:
-            badges.append((_("保留"), "cyan"))
-        else:
-            badges.append((_("自动"), "green"))
-        if main:
-            main_display = f"{main}.tex"
-            value_style = "yellow" if ambiguous else ""
-        else:
-            main_display = _("未识别主文件")
-            value_style = "yellow"
-            badges.append((_("无主文件"), "yellow"))
-        if ambiguous:
-            badges.append((_("歧义"), "yellow"))
-
-        value = Text()
-        value.append(f"{str(Path(rel))}  ·  {main_display}", style=value_style or None)
-        for badge_text, badge_style in badges:
-            value.append("  ")
-            value.append(badge_text, style=badge_style)
-        panel_kv(label, value)
-
-    console.print()
-    panel_rule("=", style="white")
-    compilable = [item for item in entries if _panel_fields(item)[2]]
-    if compilable:
-        first_label = _panel_fields(compilable[0])[0]
-        console.print(_("编译示例: pytexmk -s %(label)s") % {"label": first_label})
-
-    dropped_entries = (stats or {}).get("dropped_entries") or []
-    if dropped_entries:
-        items = ", ".join(f"{name} ({path})" for name, path in dropped_entries)
-        console.print(
-            _("已清理 %(n)s 个无效子项目别名: %(items)s")
-            % {"n": len(dropped_entries), "items": items},
-            style="yellow",
-        )

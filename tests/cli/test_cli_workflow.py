@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import cli_config, cli_report, cli_workflow
+from pytexmk.cli import cli_report, cli_workflow
+from pytexmk.cli import inspect as cli_config
 
 
 def _args(**overrides):

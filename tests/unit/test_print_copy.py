@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import cli_args, cli_config, cli_early
+from pytexmk.cli import cli_args, cli_early
+from pytexmk.cli import inspect as cli_config
 from pytexmk.cli.cli_state import WorkflowState
 
 
