@@ -5,7 +5,7 @@
 """
 from pathlib import Path
 
-from pytexmk.file_ops import FileMoveRemoveManager
+from pytexmk.io.file_ops import FileMoveRemoveManager
 
 
 def test_replace_failure_keeps_source_and_old_dest(tmp_path, monkeypatch):

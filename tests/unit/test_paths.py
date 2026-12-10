@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-import pytexmk.paths as paths
+from pytexmk.io import paths
 
 
 def test_uses_meipass_when_present(monkeypatch, tmp_path):

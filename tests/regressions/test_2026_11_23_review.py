@@ -14,8 +14,8 @@ from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_state import SUFFIXES_AUX
 from pytexmk.compile_engine import _persist_build_state, _tool_input_files
 from pytexmk.diagnostics import LogSummary, report_summary
-from pytexmk.file_ops import FileMoveRemoveManager
-from pytexmk.pdf_tools import PdfFileOperation, inspect_pdf
+from pytexmk.io.file_ops import FileMoveRemoveManager
+from pytexmk.io.pdf import PdfFileOperation, inspect_pdf
 from pytexmk.preflight import check_project
 from pytexmk.submission import EmValidation
 
@@ -501,7 +501,7 @@ def test_redirected_output_failure_keeps_old_file_and_cleans_tmp(tmp_path):
     import os
     import sys
 
-    from pytexmk.subprocess_runner import MySubProcess
+    from pytexmk.io.process import MySubProcess
 
     target = tmp_path / "diff.tex"
     target.write_text("OLD\n", encoding="utf-8")

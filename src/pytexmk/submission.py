@@ -28,15 +28,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .base.i18n import set_language
-from .fls import iter_fls_inputs
-from .layout import (
+from .io.layout import (
     AUX_SUFFIXES,
     FLS_IGNORED_SUFFIXES,
     OUT_SUFFIXES,
     SUBMISSION_EXCLUDED_DIRS,
 )
-from .preflight import _graphics_path_items, _matching_brace
-from .tex_source import mask_tex_noncode
+from .io.texfiles import graphics_path_items, iter_fls_inputs, mask_tex_noncode, matching_brace
 
 _ = set_language("submission")
 
@@ -1059,7 +1057,7 @@ _REF_COMMAND_RE = re.compile(
     r"(?:\[[^\]]*\])?\{(?P<arg>[^}]*)\}"
 )
 #: ``\graphicspath{{dir/}{dir2/}}``：插图搜索前缀（相对当前 .tex 所在目录）。
-#: 命令只做定位，参数体交给 ``_matching_brace`` 按花括号深度配对，避免 ``[^}]*``
+#: 命令只做定位，参数体交给 ``matching_brace`` 按花括号深度配对，避免 ``[^}]*``
 #: 在第一个内层目录的收尾 ``}`` 处截断，丢掉第二个及以后的搜索目录。
 _GRAPHICSPATH_CMD_RE = re.compile(r"\\graphicspath(?![A-Za-z])\s*")
 #: 含宏变量/参数/插值的 token 无法在打包期静态解析
@@ -1148,10 +1146,10 @@ def _graphics_prefixes(tex_dir: Path, text: str) -> list[Path]:
             index = len(masked) if close < 0 else close + 1
         if index >= len(masked) or masked[index] != "{":
             continue
-        end = _matching_brace(masked, index)
+        end = matching_brace(masked, index)
         if end < 0:
             continue
-        for chunk in _graphics_path_items(masked[index + 1 : end]):
+        for chunk in graphics_path_items(masked[index + 1 : end]):
             if chunk and not _DYNAMIC_TOKEN_RE.search(chunk):
                 prefixes.append((tex_dir / chunk).resolve())
     return prefixes

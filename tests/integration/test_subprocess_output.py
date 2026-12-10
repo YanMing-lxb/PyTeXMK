@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from pytexmk import subprocess_runner
+from pytexmk.io import process as subprocess_runner
 
 
 def _runner(tmp_path, *, stream=True):

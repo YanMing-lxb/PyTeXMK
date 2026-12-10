@@ -10,7 +10,7 @@
 import io
 from types import SimpleNamespace
 
-from pytexmk import subprocess_runner as sr
+from pytexmk.io import process as sr
 
 
 class _ExitedProc:

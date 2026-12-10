@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pytexmk import synctex as synctex_mod
 from pytexmk.cli import cli_compile
-from pytexmk.file_ops import FileMoveRemoveManager
+from pytexmk.io.file_ops import FileMoveRemoveManager
 
 LONG_PREAMBLE_TEX = (
     "\\documentclass{article}\n"

@@ -11,8 +11,8 @@ from rich.text import Text
 from pytexmk.base.console import console
 from pytexmk.base.i18n import set_language
 from pytexmk.base.messages import panel_kv, panel_rule, print_message
-from pytexmk.file_ops import atomic_write_text
-from pytexmk.layout import EXCLUDED_DIRS, GENERATED_DIRS
+from pytexmk.io.file_ops import atomic_write_text
+from pytexmk.io.layout import EXCLUDED_DIRS, GENERATED_DIRS
 
 _ = set_language("subproject")
 logger = logging.getLogger(__name__)

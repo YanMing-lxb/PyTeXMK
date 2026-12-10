@@ -12,8 +12,8 @@ import sys
 
 import pytest
 
-import pytexmk.runtime_env as runtime_env
-from pytexmk.runtime_env import (
+from pytexmk.io import env as runtime_env
+from pytexmk.io.env import (
     bundle_dir,
     child_env,
     ensure_writable_temp,

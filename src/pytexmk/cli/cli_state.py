@@ -10,9 +10,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..diagnostics import LogSummary
-from ..file_ops import FileMoveRemoveManager
-from ..layout import AUX_SUFFIXES, OUT_SUFFIXES, SYNCTEX_SUFFIXES
-from ..pdf_tools import PdfFileOperation
+from ..io.file_ops import FileMoveRemoveManager
+from ..io.layout import AUX_SUFFIXES, OUT_SUFFIXES, SYNCTEX_SUFFIXES
+from ..io.pdf import PdfFileOperation
 from ..tex_project import MainFileOperation
 
 # `-pv` 不带文件名时的哨兵值，须与 cli_args 中 argparse 的 const 保持一致

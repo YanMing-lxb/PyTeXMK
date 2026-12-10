@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.pathid import PathContext, file_key
+from pytexmk.io.paths import PathContext, file_key
 
 
 def test_relative_and_absolute_path_share_key(tmp_path, monkeypatch):

@@ -9,7 +9,7 @@ from pytexmk.detection import (
     _nomencl_cmd_builder,
     configure_index,
 )
-from pytexmk.file_ops import FileMoveRemoveManager
+from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.preflight import check_project
 
 

@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from pytexmk.base.i18n import set_language
-from pytexmk.file_ops import atomic_write_text
-from pytexmk.paths import get_app_path
+from pytexmk.io.file_ops import atomic_write_text
+from pytexmk.io.paths import get_app_path
 
 _ = set_language("config")
 

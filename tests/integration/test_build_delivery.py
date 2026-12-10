@@ -14,9 +14,9 @@ from pytexmk.cli.cli_state import WorkflowState
 from pytexmk.compile_engine import _iter_source_files
 from pytexmk.context import AmbiguousProjectError, ContextResolver
 from pytexmk.detection import BibEngine, CompilationDetector
-from pytexmk.file_ops import FileMoveRemoveManager
+from pytexmk.io.file_ops import FileMoveRemoveManager
+from pytexmk.io.process import MySubProcess, SubprocessFailedError
 from pytexmk.preflight import check_project
-from pytexmk.subprocess_runner import MySubProcess, SubprocessFailedError
 
 _DOCUMENT = r"\documentclass{article}\begin{document}Text\end{document}"
 

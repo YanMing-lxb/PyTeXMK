@@ -1,4 +1,9 @@
-"""跨平台的“文件身份”与“相对化”工具（性能关键的路径层）。
+"""PyTeXMK 应用路径相关工具。
+
+下面这段是原来的模块说明，解释为什么把“路径身份”与“相对化”放在同一层：
+
+
+跨平台的“文件身份”与“相对化”工具（性能关键的路径层）。
 
 为什么单独一个模块
 ------------------
@@ -29,13 +34,30 @@
 1. 身份只用于去重与缓存键，**不能**用于展示：展示路径始终保留调用方给的形式。
 2. 回退键最小化：只做 ``normpath+abspath``；macOS 额外做 NFC 归一化。
    不要加 ``casefold`` —— macOS 可以是大小写敏感卷，折叠会合并两个真实文件。
-3. 不在这里猜缓存失效：内容缓存的作用域由调用方（编译轮次）显式管理。
-"""
+3. 不在这里猜缓存失效：内容缓存的作用域由调用方（编译轮次）显式管理。"""
 
+import importlib.resources
 import os
 import sys
 import unicodedata
 from pathlib import Path
+
+from pytexmk.base.i18n import set_language
+
+_ = set_language("paths")
+
+
+def get_app_path():
+    """获取 PyTeXMK 应用根路径（兼容 Nuitka 打包/frozen 运行）。"""
+    if hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return Path(importlib.resources.files("pytexmk"))
+
+# ---------------------------------------------------------------------------
+# 文件身份与相对化（原 pathid.py）
+# ---------------------------------------------------------------------------
 
 #: `file_key` 的两种前缀，方便调用方断言与日志排查
 _KEY_INODE = "ino"

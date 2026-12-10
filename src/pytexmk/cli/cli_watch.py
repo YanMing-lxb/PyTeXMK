@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ..base.console import console
 from ..base.i18n import set_language
-from ..layout import (
+from ..io.layout import (
     DEPENDENCY_SUFFIXES,
     OUT_SUFFIXES,
     SOURCE_SNAPSHOT_EXCLUDED_SUFFIXES,

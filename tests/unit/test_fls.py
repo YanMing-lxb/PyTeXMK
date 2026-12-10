@@ -1,6 +1,6 @@
 """`.fls` 解析单一入口的回归测试。"""
 
-from pytexmk.fls import iter_fls_inputs
+from pytexmk.io.texfiles import iter_fls_inputs
 
 
 def test_iter_fls_inputs_reads_input_lines(tmp_path):

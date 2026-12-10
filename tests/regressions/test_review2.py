@@ -17,11 +17,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytexmk
-from pytexmk import subprocess_runner, synctex
+from pytexmk import synctex
 from pytexmk.cli import cli_compile
 from pytexmk.config import DEFAULT_CONFIG
 from pytexmk.detection import CompilationDetector
-from pytexmk.file_ops import FileMoveRemoveManager
+from pytexmk.io import process as subprocess_runner
+from pytexmk.io.file_ops import FileMoveRemoveManager
 
 DATA_DIR = Path(pytexmk.__file__).parent / "data"
 

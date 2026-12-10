@@ -2,7 +2,7 @@
 
 这个模块的输出会被直接切片回原文，长度或换行一变，调用方的行列号就全错。
 """
-from pytexmk.tex_source import first_comment_index, mask_tex_noncode
+from pytexmk.io.texfiles import first_comment_index, mask_tex_noncode
 
 
 def test_mask_keeps_length_and_newlines():

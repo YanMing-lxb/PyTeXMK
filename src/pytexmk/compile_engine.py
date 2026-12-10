@@ -53,9 +53,9 @@ from pytexmk.compile import (
     normalize_shell_escape_flag,
 )
 from pytexmk.detection import BIBTEX_STYLE_PATTERN
-from pytexmk.fls import iter_fls_records
-from pytexmk.layout import DEPENDENCY_SUFFIXES, GENERATED_DIRS
-from pytexmk.pathid import PathContext, file_key, stat_or_none
+from pytexmk.io.layout import DEPENDENCY_SUFFIXES, GENERATED_DIRS
+from pytexmk.io.paths import PathContext, file_key, stat_or_none
+from pytexmk.io.texfiles import iter_fls_records
 from pytexmk.tex_project import MainFileOperation, standardize_name
 
 _ = set_language("compile_engine")

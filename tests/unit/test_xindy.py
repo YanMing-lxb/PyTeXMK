@@ -11,7 +11,7 @@ from pytexmk.compile import (
     is_xindy_command,
     xindy_fallback_workdirs,
 )
-from pytexmk.subprocess_runner import SubprocessFailedError
+from pytexmk.io.process import SubprocessFailedError
 
 BASE_TOKENS = [
     "xindy", "-L", "english", "-I", "xindy",

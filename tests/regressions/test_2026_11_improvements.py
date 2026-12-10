@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pytexmk.build_state import BuildState
 from pytexmk.compile import CompileLaTeX, detect_shell_escape
-from pytexmk.pdf_tools import TMP_SUFFIX, PdfFileOperation
+from pytexmk.io.pdf import TMP_SUFFIX, PdfFileOperation
 from pytexmk.submission import EmValidation, build_pack, scan_compat
 from pytexmk.tex_project import MainFileOperation
 
@@ -67,7 +67,7 @@ def test_pdf_repair_failure_keeps_original_and_no_residue(tmp_path, monkeypatch)
     original = b"%PDF-1.4 broken but precious"
     pdf.write_bytes(original)
 
-    monkeypatch.setattr("pytexmk.pdf_tools.shutil.which", lambda name: None)
+    monkeypatch.setattr("pytexmk.io.pdf.shutil.which", lambda name: None)
 
     class BoomReader:
         def __init__(self, *a, **k):
@@ -84,7 +84,7 @@ def test_pdf_repair_failure_keeps_original_and_no_residue(tmp_path, monkeypatch)
 def test_pdf_repair_success_replaces_atomically(tmp_path, monkeypatch):
     """修复成功：内容被替换、大小合理，且没有任何临时/备份残留。"""
     pdf = _blank_pdf(tmp_path / "fig.pdf")
-    monkeypatch.setattr("pytexmk.pdf_tools.shutil.which", lambda name: None)
+    monkeypatch.setattr("pytexmk.io.pdf.shutil.which", lambda name: None)
     PdfFileOperation()._repair_one(pdf)
     assert pdf.exists() and pdf.stat().st_size > 0
     assert list(tmp_path.glob(f"*{TMP_SUFFIX}")) == []
@@ -97,7 +97,7 @@ def test_pdf_repair_scopes_to_fls_references(tmp_path, monkeypatch):
     used = _blank_pdf(root / "figs" / "used.pdf") if (root / "figs").mkdir() is None else None
     unused = _blank_pdf(root / "figs" / "unused.pdf")
     (root / "main.fls").write_text(f"INPUT {used}\n", encoding="utf-8")
-    monkeypatch.setattr("pytexmk.pdf_tools.shutil.which", lambda name: None)
+    monkeypatch.setattr("pytexmk.io.pdf.shutil.which", lambda name: None)
     PdfFileOperation().pdf_repair("main", str(root), str(root / "Build"))
     assert used.exists() and unused.exists()
     assert list(root.rglob(f"*{TMP_SUFFIX}")) == []

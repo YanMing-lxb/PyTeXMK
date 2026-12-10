@@ -17,9 +17,9 @@ import time
 
 import pytest
 
-from pytexmk import subprocess_runner
 from pytexmk.base import console as ui_theme
 from pytexmk.compile import CompileLaTeX, effective_interaction
+from pytexmk.io import process as subprocess_runner
 
 
 def _compile(stdout_path=None, **kwargs):

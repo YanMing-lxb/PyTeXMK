@@ -8,7 +8,7 @@ from ..base.exit import EXIT_CONFIG_ERROR, exit_pytexmk
 from ..base.i18n import set_language
 from ..base.messages import panel_kv, panel_rule, print_message
 from ..config import ConfigParser
-from ..paths import get_app_path
+from ..io.paths import get_app_path
 from ..subproject_scanner import (
     discover_subprojects,
     load_existing_entries,

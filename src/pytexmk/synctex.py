@@ -33,7 +33,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pytexmk.runtime_env import child_env
+from pytexmk.io.env import child_env
 
 _PAGE_RE = re.compile(r"Page:\s*(\d+)")
 #: 坐标必须允许负号与小数：synctex 的 y 轴向下为正，部分版面会给出负值；

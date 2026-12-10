@@ -14,9 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk import pdf_tools
 from pytexmk.build_state import BuildState
 from pytexmk.cli import cli_compile
+from pytexmk.io import pdf as pdf_tools
 
 
 def _write_pdf(path: Path, pages: int = 1) -> None:

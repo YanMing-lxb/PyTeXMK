@@ -5,11 +5,11 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
-from pytexmk import subprocess_runner
 from pytexmk.cli import cli_compile
 from pytexmk.diagnostics import LogSummary
-from pytexmk.file_ops import atomic_write_text
-from pytexmk.subprocess_runner import MySubProcess
+from pytexmk.io import process as subprocess_runner
+from pytexmk.io.file_ops import atomic_write_text
+from pytexmk.io.process import MySubProcess
 from pytexmk.tex_project import MainFileOperation
 
 

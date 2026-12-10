@@ -14,8 +14,8 @@ from types import SimpleNamespace
 from pytexmk.base.messages import STOP_REASON_MESSAGES
 from pytexmk.cli import cli_compile, cli_context, cli_workflow
 from pytexmk.cli.cli_state import SUFFIXES_AUX
-from pytexmk.file_ops import FileMoveRemoveManager
-from pytexmk.layout import AUX_SUFFIXES
+from pytexmk.io.file_ops import FileMoveRemoveManager
+from pytexmk.io.layout import AUX_SUFFIXES
 from pytexmk.preflight import check_project
 from pytexmk.submission import scan_compat
 

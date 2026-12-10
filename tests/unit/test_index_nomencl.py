@@ -9,7 +9,7 @@
 import pytest
 
 from pytexmk.detection import CompilationDetector
-from pytexmk.file_ops import FileMoveRemoveManager
+from pytexmk.io.file_ops import FileMoveRemoveManager
 
 AUX = "Auxiliary"
 

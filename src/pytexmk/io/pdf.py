@@ -30,7 +30,8 @@ from rich.text import Text
 from pytexmk.base.console import console
 from pytexmk.base.i18n import set_language
 from pytexmk.base.messages import panel_kv, print_message
-from pytexmk.fls import iter_fls_inputs
+
+from .texfiles import iter_fls_inputs
 
 _ = set_language("pdf_tools")
 

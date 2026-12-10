@@ -1,12 +1,50 @@
-"""极简 TeX 源扫描辅助：把注释、verbatim 与行内 ``\\verb`` 屏蔽成空格。
+"""``.fls``（LaTeX ``-recorder``）INPUT 行的唯一解析入口。
+
+``compile_engine``、``submission``、``pdf_tools`` 过去各自复制了一份
+``startswith("INPUT ")`` + 切片 + ``splitlines`` 逻辑；三份的编码、反斜杠
+规范化和异常处理并不完全一致。这里只负责“读出原始路径字符串”，
+“是否属于项目根 / 是否保留某类后缀”由调用方决定。
+
+下面这段是原来的模块说明：
+
+
+极简 TeX 源扫描辅助：把注释、verbatim 与行内 ``\\verb`` 屏蔽成空格。
 
 目的不是做完整 TeX 词法分析，而是让“按正则找命令”的调用方（preflight、
 投稿兼容性扫描）不会把注释或 verbatim 里的 ``\\input`` / ``\\usepackage``
 当成真实命令。返回值与输入**等长**，换行保持不变，因此调用方仍可直接用
-命中的下标切片原文。
-"""
+命中的下标切片原文。"""
 
 import re
+from collections.abc import Iterator
+from pathlib import Path
+
+
+def iter_fls_records(fls_path: str | Path) -> Iterator[tuple[str, str]]:
+    """按顺序读取 recorder 的工作目录与输入输出记录。"""
+    try:
+        with Path(fls_path).open(encoding="utf-8", errors="surrogateescape") as stream:
+            for line in stream:
+                kind, _, path = line.partition(" ")
+                if kind in {"PWD", "INPUT", "OUTPUT"} and path.strip():
+                    yield kind, path.strip()
+    except OSError:
+        return
+
+
+def iter_fls_inputs(fls_path: str | Path) -> Iterator[str]:
+    """逐行产出 ``.fls`` 中 ``INPUT`` 后的原始路径字符串。
+
+    文件不可读时返回空迭代器（与旧实现“没有依赖”语义一致）；不在这里
+    ``resolve``、不按后缀过滤，避免把三种业务过滤重新混进解析层。
+    """
+    for kind, path in iter_fls_records(fls_path):
+        if kind == "INPUT":
+            yield path
+
+# ---------------------------------------------------------------------------
+# TeX 源扫描（原 tex_source.py）
+# ---------------------------------------------------------------------------
 
 #: 内容不是代码、不能被命令扫描命中的环境。只列最常用的几个：
 #: 自定义环境仍按普通正文处理，避免为了“猜作者语义”引入误判。
@@ -191,3 +229,55 @@ def first_comment_index(line: str) -> int:
             return index
         index += 1
     return length
+
+# ---------------------------------------------------------------------------
+# 花括号配对与 graphicspath 拆项（原 preflight.py 私有助手）
+# ---------------------------------------------------------------------------
+
+def matching_brace(text: str, open_index: int) -> int:
+    """返回与 ``{`` 匹配的 ``}`` 下标；找不到返回 -1。"""
+    depth = 0
+    index = open_index
+    while index < len(text):
+        char = text[index]
+        if char == "\\":
+            index += 2  # 跳过转义字符/控制序列的第一个字符
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+        index += 1
+    return -1
+
+
+def graphics_path_items(content: str) -> list[str]:
+    """把 ``\\graphicspath`` 的参数体拆成目录列表。
+
+    每项由花括号包住，条目之间既可相邻（``{{a/}{b/}}``）也可用逗号分隔
+    （``{{a/},{b/}}``）；末项为空（``{{a/},}``）等价于当前目录，只当分隔符
+    忽略。注释已在上层 ``_clean`` 阶段剥离。
+    """
+    items: list[str] = []
+    index = 0
+    while index < len(content):
+        char = content[index]
+        if char in " \t\r\n,":
+            index += 1
+            continue
+        if char == "{":
+            end = matching_brace(content, index)
+            if end < 0:
+                break
+            items.append(content[index + 1 : end])
+            index = end + 1
+            continue
+        # 容错：未加花括号的 ``\graphicspath{fig/}`` 也按目录处理。
+        end = index
+        while end < len(content) and content[end] not in ",{} \t\r\n":
+            end += 1
+        items.append(content[index:end])
+        index = end
+    return [item.strip() for item in items if item.strip()]

@@ -18,10 +18,10 @@ from types import SimpleNamespace
 import pytest
 from rich.console import Console
 
-from pytexmk import subprocess_runner
 from pytexmk.base import console as ui_theme
 from pytexmk.base.console import setup_logger
 from pytexmk.cli import cli_args, cli_context
+from pytexmk.io import process as subprocess_runner
 
 
 class _StubState:

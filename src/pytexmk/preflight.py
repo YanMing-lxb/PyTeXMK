@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pytexmk.tex_source import mask_tex_noncode
+from pytexmk.io.texfiles import graphics_path_items, mask_tex_noncode, matching_brace
 
 _BIB_RE = re.compile(r"\\bibliography\{([^}]*)\}")
 _ADD_BIB_RE = re.compile(r"\\addbibresource(?:\[[^\]]*\])?\{([^}]*)\}")
@@ -45,25 +45,6 @@ _DEF_ENV_RE = re.compile(r"\\(?:newenvironment|renewenvironment)")
 GRAPHIC_EXTS = (".pdf", ".png", ".jpg", ".jpeg", ".eps", ".svg", ".PDF", ".PNG", ".JPG")
 
 
-def _matching_brace(text: str, open_index: int) -> int:
-    """返回与 ``{`` 匹配的 ``}`` 下标；找不到返回 -1。"""
-    depth = 0
-    index = open_index
-    while index < len(text):
-        char = text[index]
-        if char == "\\":
-            index += 2  # 跳过转义字符/控制序列的第一个字符
-            continue
-        if char == "{":
-            depth += 1
-        elif char == "}":
-            depth -= 1
-            if depth == 0:
-                return index
-        index += 1
-    return -1
-
-
 def _brace_groups_after(text: str, start: int, limit: int) -> list[tuple[int, int]]:
     """收集命令之后的花括号组，最多 ``limit`` 个。"""
     groups: list[tuple[int, int]] = []
@@ -71,7 +52,7 @@ def _brace_groups_after(text: str, start: int, limit: int) -> list[tuple[int, in
     while index < len(text) and len(groups) < limit:
         char = text[index]
         if char == "{":
-            end = _matching_brace(text, index)
+            end = matching_brace(text, index)
             if end < 0:
                 break
             groups.append((index, end + 1))
@@ -277,46 +258,16 @@ def check_project(
     return report
 
 
-def _graphics_path_items(content: str) -> list[str]:
-    """把 ``\\graphicspath`` 的参数体拆成目录列表。
-
-    每项由花括号包住，条目之间既可相邻（``{{a/}{b/}}``）也可用逗号分隔
-    （``{{a/},{b/}}``）；末项为空（``{{a/},}``）等价于当前目录，只当分隔符
-    忽略。注释已在上层 ``_clean`` 阶段剥离。
-    """
-    items: list[str] = []
-    index = 0
-    while index < len(content):
-        char = content[index]
-        if char in " \t\r\n,":
-            index += 1
-            continue
-        if char == "{":
-            end = _matching_brace(content, index)
-            if end < 0:
-                break
-            items.append(content[index + 1 : end])
-            index = end + 1
-            continue
-        # 容错：未加花括号的 ``\graphicspath{fig/}`` 也按目录处理。
-        end = index
-        while end < len(content) and content[end] not in ",{} \t\r\n":
-            end += 1
-        items.append(content[index:end])
-        index = end
-    return [item.strip() for item in items if item.strip()]
-
-
 def _graphics_dirs(text: str, root: Path) -> list[Path]:
     """解析 ``\\graphicspath`` 声明，把声明目录纳入图片存在性检查。"""
     dirs: list[Path] = []
     for match in _GRAPHICS_PATH_CMD_RE.finditer(text):
         if match.end() >= len(text) or text[match.end()] != "{":
             continue
-        end = _matching_brace(text, match.end())
+        end = matching_brace(text, match.end())
         if end < 0:
             continue
-        for item in _graphics_path_items(text[match.end() + 1 : end]):
+        for item in graphics_path_items(text[match.end() + 1 : end]):
             candidate = (root / item.strip().strip('"')).resolve()
             if candidate not in dirs:
                 dirs.append(candidate)

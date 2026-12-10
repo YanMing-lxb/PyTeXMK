@@ -38,9 +38,9 @@ from pytexmk.base.exit import EXIT_COMPILE_FAILED, exit_pytexmk
 from pytexmk.base.i18n import set_language
 from pytexmk.detection import BibEngine
 from pytexmk.diagnostics import report_failure
-from pytexmk.file_ops import FileMoveRemoveManager
-from pytexmk.runtime_env import is_dir_writable
-from pytexmk.subprocess_runner import MySubProcess, SubprocessFailedError
+from pytexmk.io.env import is_dir_writable
+from pytexmk.io.file_ops import FileMoveRemoveManager
+from pytexmk.io.process import MySubProcess, SubprocessFailedError
 
 # xindy 家族的工具名（texindy 只是带默认样式的包装）
 _XINDY_TOOLS = frozenset({"xindy", "texindy"})
