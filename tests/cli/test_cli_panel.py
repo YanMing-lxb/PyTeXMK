@@ -128,17 +128,14 @@ def test_run_latex_quiet_for_curated_subprocess(tmp_path, monkeypatch):
     monkeypatch.setattr("pytexmk.core.engine.run", fake_run)
     state = _latex_state(tmp_path)
 
-    cli_compile._run_latex(
-        state, SimpleNamespace(draft=False, submission_pack=False, _batch_child=False)
-    )
+    args = SimpleNamespace(draft=False, submission_pack=False, _batch_child=False)
+    cli_compile._run_latex(cli_compile._build_plan(state, args), state)
     assert captured["quiet"] is False
 
-    cli_compile._run_latex(
-        state, SimpleNamespace(draft=False, submission_pack=True, _batch_child=False)
-    )
+    args = SimpleNamespace(draft=False, submission_pack=True, _batch_child=False)
+    cli_compile._run_latex(cli_compile._build_plan(state, args), state)
     assert captured["quiet"] is True
 
-    cli_compile._run_latex(
-        state, SimpleNamespace(draft=False, submission_pack=False, _batch_child=True)
-    )
+    args = SimpleNamespace(draft=False, submission_pack=False, _batch_child=True)
+    cli_compile._run_latex(cli_compile._build_plan(state, args), state)
     assert captured["quiet"] is True

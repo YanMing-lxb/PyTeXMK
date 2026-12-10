@@ -16,6 +16,7 @@ from pytexmk import synctex as synctex_mod
 from pytexmk.base.console import get_text_len, total_len
 from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_args import build_parser
+from pytexmk.core import delivery
 from pytexmk.core.runner import CompileLaTeX
 from pytexmk.io.process import (
     format_command,
@@ -205,18 +206,18 @@ def _write_valid_pdf(path: Path) -> None:
         writer.write(handle)
 
 
-def test_build_key_changes_with_synctex_toggle(tmp_path):
-    assert cli_compile._current_build_key(
-        _build_key_state(tmp_path, True)
-    ) != cli_compile._current_build_key(_build_key_state(tmp_path, False))
+def test_build_key_changes_with_synctex_toggle(tmp_path, make_plan):
+    assert delivery.current_build_key(
+        make_plan(_build_key_state(tmp_path, True))
+    ) != delivery.current_build_key(make_plan(_build_key_state(tmp_path, False)))
 
 
-def test_outputs_present_needs_pdf_only_when_synctex_disabled(tmp_path):
+def test_outputs_present_needs_pdf_only_when_synctex_disabled(tmp_path, make_plan):
     _write_valid_pdf(tmp_path / "main.pdf")
     enabled = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=True)
     disabled = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=False)
-    assert not cli_compile._outputs_present(enabled)
-    assert cli_compile._outputs_present(disabled)
+    assert not delivery.outputs_present(make_plan(enabled))
+    assert delivery.outputs_present(make_plan(disabled))
 
 
 def test_check_signature_has_no_page_parameter():

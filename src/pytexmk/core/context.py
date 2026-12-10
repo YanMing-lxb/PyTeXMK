@@ -3,12 +3,13 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pytexmk.base.exit import EXIT_ERROR, EXIT_PROJECT_NOT_FOUND, PyTeXMKError
 from pytexmk.base.i18n import set_language
 
 _ = set_language("context")
 
 
-class ProjectNotFoundError(Exception):
+class ProjectNotFoundError(PyTeXMKError):
     """子项目名称未命中根配置 [subprojects] 时抛出。
 
     参数:
@@ -22,7 +23,10 @@ class ProjectNotFoundError(Exception):
         suggestions = ""
         if self.available:
             suggestions = _("，可用别名: %(s)s") % {"s": ", ".join(sorted(self.available))}
-        super().__init__(_("未找到子项目: %(name)s") % {"name": name} + suggestions)
+        super().__init__(
+            EXIT_PROJECT_NOT_FOUND,
+            _("未找到子项目: %(name)s") % {"name": name} + suggestions,
+        )
 
 
 class AmbiguousProjectError(ProjectNotFoundError):
@@ -31,19 +35,20 @@ class AmbiguousProjectError(ProjectNotFoundError):
     def __init__(self, name: str, matches: list[str]):
         self.name = name
         self.available = matches
-        Exception.__init__(
+        PyTeXMKError.__init__(
             self,
+            EXIT_PROJECT_NOT_FOUND,
             _("子项目 %(name)s 匹配多个目标，请指定完整别名: %(matches)s")
             % {"name": name, "matches": ", ".join(sorted(matches))},
         )
 
 
-class SubprojectNoMainError(Exception):
+class SubprojectNoMainError(PyTeXMKError):
     """子项目目录存在，但目录内识别不到可编译的主 .tex。"""
 
     def __init__(self, target: Path):
         self.target = target
-        super().__init__(_("目录下未识别到主 .tex: ") + str(target))
+        super().__init__(EXIT_ERROR, _("目录下未识别到主 .tex: ") + str(target))
 
 
 @dataclass

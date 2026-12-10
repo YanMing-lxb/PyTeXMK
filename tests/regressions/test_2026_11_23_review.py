@@ -11,6 +11,7 @@ import pytest
 
 from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_state import SUFFIXES_AUX
+from pytexmk.core import delivery
 from pytexmk.core.deps import tool_input_files
 from pytexmk.core.engine import _persist_build_state
 from pytexmk.core.preflight import check_project
@@ -192,7 +193,7 @@ def test_zero_page_pdf_is_not_deliverable(tmp_path):
     assert status.reason == "no-pages"
 
 
-def test_validate_archive_rejects_stale_pdf(tmp_path, monkeypatch):
+def test_validate_archive_rejects_stale_pdf(tmp_path, monkeypatch, make_plan):
     """刚生成的旧 PDF 也不能被当成本轮成功产物。"""
     monkeypatch.chdir(tmp_path)
     build = tmp_path / "Build"
@@ -219,16 +220,16 @@ def test_validate_archive_rejects_stale_pdf(tmp_path, monkeypatch):
         recorded.append(message)
         raise _Fail(message)
 
-    monkeypatch.setattr(cli_compile, "_fail_compile", _raise)
+    monkeypatch.setattr(delivery, "_fail", _raise)
     with pytest.raises(_Fail):
-        cli_compile._validate_archive(
-            state,
-            cli_compile.ArchiveResult(had_pdf=False, moved=0, source_pdf=None),
+        delivery.validate(
+            make_plan(state),
+            delivery.ArchiveResult(had_pdf=False, moved=0, source_pdf=None),
         )
     assert recorded and "没有生成新 PDF" in recorded[0]
 
 
-def test_validate_archive_accepts_fresh_pdf(tmp_path, monkeypatch):
+def test_validate_archive_accepts_fresh_pdf(tmp_path, monkeypatch, make_plan):
     monkeypatch.chdir(tmp_path)
     build = tmp_path / "Build"
     build.mkdir()
@@ -245,15 +246,15 @@ def test_validate_archive_accepts_fresh_pdf(tmp_path, monkeypatch):
         runtime_dict={},
     )
     monkeypatch.setattr(
-        cli_compile, "_fail_compile", lambda *_a, **_k: pytest.fail("不应判失败")
+        delivery, "_fail", lambda *_a, **_k: pytest.fail("不应判失败")
     )
-    cli_compile._validate_archive(
-        state,
-        cli_compile.ArchiveResult(had_pdf=True, moved=1, source_pdf=None),
+    delivery.validate(
+        make_plan(state),
+        delivery.ArchiveResult(had_pdf=True, moved=1, source_pdf=None),
     )
 
 
-def test_archive_leftover_source_is_failure(tmp_path, monkeypatch):
+def test_archive_leftover_source_is_failure(tmp_path, monkeypatch, make_plan):
     """搬移没完成时，源目录里仍留着 PDF；不能只看目标目录有没有文件。"""
     monkeypatch.chdir(tmp_path)
     state = SimpleNamespace(
@@ -271,22 +272,22 @@ def test_archive_leftover_source_is_failure(tmp_path, monkeypatch):
     class _Fail(Exception):
         pass
 
-    def _raise(_state, message, **_kwargs):
+    def _raise(_plan, message, **_kwargs):
         reasons.append(message)
         raise _Fail(message)
 
-    monkeypatch.setattr(cli_compile, "_fail_compile", _raise)
+    monkeypatch.setattr(delivery, "_fail", _raise)
     with pytest.raises(_Fail):
-        cli_compile._validate_archive(
-            state,
-            cli_compile.ArchiveResult(
+        delivery.validate(
+            make_plan(state),
+            delivery.ArchiveResult(
                 had_pdf=True, moved=0, source_pdf=Path("Auxiliary/main.pdf")
             ),
             )
     assert reasons and "归档失败" in reasons[0]
 
 
-def test_archive_same_directory_does_not_claim_source_leftover(tmp_path, monkeypatch):
+def test_archive_same_directory_does_not_claim_source_leftover(tmp_path, monkeypatch, make_plan):
     """`-o .` 且辅助目录也是 `.` 时，PDF 本来就在目标位置，不能误判搬移失败。"""
     monkeypatch.chdir(tmp_path)
     _write_pdf(tmp_path / "main.pdf")
@@ -301,7 +302,7 @@ def test_archive_same_directory_does_not_claim_source_leftover(tmp_path, monkeyp
         runtime_dict={},
         mro=FileMoveRemoveManager(),
     )
-    archive = cli_compile._archive_outputs(state)
+    archive = delivery.archive(make_plan(state), mover=state.mro)
     assert archive.had_pdf is True
     assert archive.source_pdf is None
 
@@ -350,13 +351,13 @@ def test_diagnostics_reusable_requires_log_digest(tmp_path):
         converged=True,
         diagnostics=tracker.log_record(),
     )
-    assert cli_compile._diagnostics_reusable(tracker)
+    assert delivery.diagnostics_reusable(tracker)
 
     log.unlink()
-    assert not cli_compile._diagnostics_reusable(tracker)
+    assert not delivery.diagnostics_reusable(tracker)
 
 
-def test_build_key_changes_with_max_runs(tmp_path):
+def test_build_key_changes_with_max_runs(tmp_path, make_plan):
     """轮次预算属于构建参数：0 与 8 不能共用复用基线。"""
     state = SimpleNamespace(
         args=SimpleNamespace(draft=False),
@@ -372,9 +373,9 @@ def test_build_key_changes_with_max_runs(tmp_path):
         max_extra_compilations=0,
         project_name="main",
     )
-    key0 = cli_compile._current_build_key(state)
+    key0 = delivery.current_build_key(make_plan(state))
     state.max_extra_compilations = 8
-    assert key0 != cli_compile._current_build_key(state)
+    assert key0 != delivery.current_build_key(make_plan(state))
 
 
 # ---------------------------------------------------------------- P1：预检

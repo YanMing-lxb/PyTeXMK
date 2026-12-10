@@ -22,6 +22,7 @@ from pytexmk import submission
 from pytexmk.cli import cli_compile, cli_context
 from pytexmk.cli import inspect as cli_config
 from pytexmk.cli.cli_state import WorkflowState
+from pytexmk.core import delivery
 from pytexmk.core import integrity as aux_repair
 
 
@@ -42,7 +43,7 @@ def _workflow_state(**overrides) -> WorkflowState:
 # ---------------------------------------------------------------- SyncTeX sidecar
 
 
-def test_plain_synctex_is_archived_like_gzip(tmp_path, monkeypatch):
+def test_plain_synctex_is_archived_like_gzip(tmp_path, monkeypatch, make_plan):
     """`-synctex=-1` 产出明文 sidecar：必须和 PDF 一起归档，不能留在辅助目录。"""
     monkeypatch.chdir(tmp_path)
     aux = tmp_path / "Auxiliary"
@@ -53,7 +54,7 @@ def test_plain_synctex_is_archived_like_gzip(tmp_path, monkeypatch):
     (aux / "main.synctex").write_text("SyncTeX Version:1\n", encoding="utf-8")
 
     state = _workflow_state()
-    result = cli_compile._archive_outputs(state)  # noqa: SLF001
+    result = delivery.archive(make_plan(state))
 
     assert (build / "main.pdf").exists()
     assert (build / "main.synctex").exists()

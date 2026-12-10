@@ -65,6 +65,7 @@ class BuildPlan:
     auxdir: str | Path
     non_quiet: bool
     draft: bool
+    force_rebuild: bool = False      # -f：只影响"能否复用"，不改变编译命令
     shell_escape: str | bool = "true"
     synctex: bool = True
     native: bool = False

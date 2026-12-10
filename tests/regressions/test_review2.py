@@ -20,6 +20,7 @@ import pytexmk
 from pytexmk import synctex
 from pytexmk.cli import cli_compile
 from pytexmk.config import DEFAULT_CONFIG
+from pytexmk.core import delivery
 from pytexmk.core.detector import CompilationDetector
 from pytexmk.io import process as subprocess_runner
 from pytexmk.io.file_ops import FileMoveRemoveManager
@@ -115,7 +116,7 @@ def test_bib2gls_flag_lives_on_detector_not_detection_result():
 # ---------------------------------------------------------------------- R5
 
 
-def test_sweep_keeps_user_style_files(tmp_path, monkeypatch):
+def test_sweep_keeps_user_style_files(tmp_path, monkeypatch, make_plan):
     """同名但内容不同的 .xdy/.ist 是用户手写样式，必须保留。"""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "Auxiliary").mkdir()
@@ -124,13 +125,13 @@ def test_sweep_keeps_user_style_files(tmp_path, monkeypatch):
     (tmp_path / "main.ist").write_text(";; user makeindex style", encoding="utf-8")
 
     state = SimpleNamespace(auxdir="Auxiliary", aux_files=["main.ist", "main.xdy"])
-    cli_compile._sweep_stale_root_aux(state)
+    delivery.sweep_stale_root_aux(make_plan(state))
 
     assert (tmp_path / "main.xdy").exists()
     assert (tmp_path / "main.ist").exists()
 
 
-def test_sweep_removes_identical_root_copy(tmp_path, monkeypatch):
+def test_sweep_removes_identical_root_copy(tmp_path, monkeypatch, make_plan):
     """内容完全一致时，根目录那份只是旧副本，可以安全删除。"""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "Auxiliary").mkdir()
@@ -138,14 +139,14 @@ def test_sweep_removes_identical_root_copy(tmp_path, monkeypatch):
     (tmp_path / "Auxiliary" / "main.xdy").write_text(";; same", encoding="utf-8")
 
     state = SimpleNamespace(auxdir="Auxiliary", aux_files=["main.xdy"])
-    cli_compile._sweep_stale_root_aux(state)
+    delivery.sweep_stale_root_aux(make_plan(state))
 
     assert not (tmp_path / "main.xdy").exists()
 
 
 def test_index_artifact_suffixes_exclude_user_inputs():
     """`.ist` 是 makeindex 的输入样式文件，不能进"自动删除"清单。"""
-    assert ".ist" not in cli_compile.INDEX_ARTIFACT_SUFFIXES
+    assert ".ist" not in delivery.INDEX_ARTIFACT_SUFFIXES
 
 
 # ---------------------------------------------------------------------- R6

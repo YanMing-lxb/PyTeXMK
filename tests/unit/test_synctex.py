@@ -14,7 +14,7 @@ import types
 from pathlib import Path
 
 from pytexmk import synctex as synctex_mod
-from pytexmk.cli import cli_compile
+from pytexmk.core import delivery
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 LONG_PREAMBLE_TEX = (
@@ -182,8 +182,8 @@ def test_move_specific_files_same_dir_keeps_files(tmp_path):
 def test_same_directory_detection(tmp_path):
     twin = tmp_path / "sub"
     twin.mkdir()
-    assert cli_compile._same_directory(tmp_path, str(tmp_path) + os.sep)
-    assert not cli_compile._same_directory(tmp_path, twin)
+    assert delivery.same_directory(tmp_path, str(tmp_path) + os.sep)
+    assert not delivery.same_directory(tmp_path, twin)
 
 
 def _write_valid_pdf(path: Path) -> None:
@@ -195,20 +195,21 @@ def _write_valid_pdf(path: Path) -> None:
         writer.write(handle)
 
 
-def test_outputs_present_requires_synctex(tmp_path):
+def test_outputs_present_requires_synctex(tmp_path, make_plan):
     """只查 PDF 会让“被删掉 synctex”的工程永远跳过编译、永远跳不了转。"""
     state = types.SimpleNamespace(outdir=str(tmp_path), output_name="main")
-    assert not cli_compile._outputs_present(state)
+    plan = make_plan(state)
+    assert not delivery.outputs_present(plan)
 
     _write_valid_pdf(tmp_path / "main.pdf")
-    assert not cli_compile._outputs_present(state)
+    assert not delivery.outputs_present(plan)
 
     (tmp_path / "main.synctex.gz").write_bytes(b"fake")
-    assert cli_compile._outputs_present(state)
+    assert delivery.outputs_present(plan)
 
     (tmp_path / "main.synctex.gz").unlink()
     (tmp_path / "main.synctex").write_bytes(b"fake")
-    assert cli_compile._outputs_present(state)
+    assert delivery.outputs_present(plan)
 
 
 def test_aux_suffixes_do_not_glob_gz():

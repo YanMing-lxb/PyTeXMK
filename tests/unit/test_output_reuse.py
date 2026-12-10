@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import cli_compile
+from pytexmk.core import delivery
 from pytexmk.core.state import BuildState
 from pytexmk.io import pdf as pdf_tools
 
@@ -100,46 +100,48 @@ def test_record_outputs_stores_identity_and_detects_replacement(tmp_path):
     assert not state.output_stat_matches("pdf", pdf)
 
 
-def test_outputs_present_trusts_record_when_identity_matches(tmp_path, monkeypatch):
+def test_outputs_present_trusts_record_when_identity_matches(tmp_path, monkeypatch, make_plan):
     pdf = tmp_path / "main.pdf"
     _write_pdf(pdf, pages=4)
     state = BuildState(tmp_path, "main")
     state.record_outputs(pdf, None)
 
     calls: list[str] = []
-    original = cli_compile.inspect_pdf
+    original = delivery.inspect_pdf
 
-    monkeypatch.setattr(cli_compile, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
+    monkeypatch.setattr(delivery, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
     scope = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=False)
-    assert cli_compile._outputs_present(scope, state)
+    plan = make_plan(scope)
+    assert delivery.outputs_present(plan, state)
     assert calls == []
 
     # 文件被替换后必须回到真正的校验
     _write_pdf(pdf, pages=1)
-    assert cli_compile._outputs_present(scope, state)
+    assert delivery.outputs_present(plan, state)
     assert calls == [str(pdf)]
 
 
-def test_outputs_present_without_record_still_parses(tmp_path, monkeypatch):
+def test_outputs_present_without_record_still_parses(tmp_path, monkeypatch, make_plan):
     """旧状态文件没有 ``pdf_stat``：必须回落到解析，不能靠“记录像是有”蒙混。"""
     pdf = tmp_path / "main.pdf"
     _write_pdf(pdf)
     calls: list[str] = []
-    original = cli_compile.inspect_pdf
+    original = delivery.inspect_pdf
 
-    monkeypatch.setattr(cli_compile, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
+    monkeypatch.setattr(delivery, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
     scope = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=False)
-    assert cli_compile._outputs_present(scope, BuildState(tmp_path, "main"))
+    assert delivery.outputs_present(make_plan(scope), BuildState(tmp_path, "main"))
     assert calls == [str(pdf)]
 
 
-def test_outputs_match_record_skips_digest_when_identity_matches(tmp_path):
+def test_outputs_match_record_skips_digest_when_identity_matches(tmp_path, make_plan):
     pdf = tmp_path / "main.pdf"
     _write_pdf(pdf)
     state = BuildState(tmp_path, "main")
     state.record_outputs(pdf, None)
     scope = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=False)
-    assert cli_compile._outputs_match_record(state, scope)
+    plan = make_plan(scope)
+    assert delivery.outputs_match_record(plan, state)
 
     _write_pdf(pdf, pages=2)
-    assert not cli_compile._outputs_match_record(state, scope)
+    assert not delivery.outputs_match_record(plan, state)

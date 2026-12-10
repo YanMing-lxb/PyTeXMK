@@ -12,8 +12,10 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from pytexmk.cli.cli_compile import _collect_named_index_aux, _sweep_stale_root_aux
+from pytexmk.cli.cli_compile import _collect_named_index_aux
+from pytexmk.core import delivery
 from pytexmk.core.detector import CompilationDetector
+from pytexmk.core.plan import BuildPlan
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 AUX = "Auxiliary"
@@ -39,6 +41,21 @@ def _state(auxdir: str = AUX, output_name: str = "main") -> SimpleNamespace:
         auxdir=auxdir,
         output_name=output_name,
         aux_files=[f"{output_name}.aux", f"{output_name}.idx", f"{output_name}.ind"],
+    )
+
+
+def _plan(state: SimpleNamespace) -> BuildPlan:
+    """只有 sweep 相关的三个字段有实际意义，其余取最小合法值。"""
+    return BuildPlan(
+        project_name="main",
+        engine="XeLaTeX",
+        out_files=("main.pdf",),
+        aux_files=tuple(state.aux_files),
+        outdir="Build",
+        auxdir=state.auxdir,
+        non_quiet=False,
+        draft=False,
+        jobname=state.output_name,
     )
 
 
@@ -146,7 +163,7 @@ def test_sweep_stale_root_aux_removes_shadowed_copies(tmp_path, monkeypatch):
     (tmp_path / "main.ind").write_text("old\n", encoding="utf-8")
     (tmp_path / AUX / "main.ind").write_text("new\n", encoding="utf-8")
     state = _state()
-    _sweep_stale_root_aux(state)
+    delivery.sweep_stale_root_aux(_plan(state))
     assert not (tmp_path / "main.ind").exists()
     assert (tmp_path / AUX / "main.ind").read_text(encoding="utf-8") == "new\n"
 
@@ -158,7 +175,7 @@ def test_sweep_stale_root_aux_moves_orphan_copies(tmp_path, monkeypatch):
     (tmp_path / "author.idx").write_text("keep\n", encoding="utf-8")
     state = _state()
     state.aux_files.append("author.idx")
-    _sweep_stale_root_aux(state)
+    delivery.sweep_stale_root_aux(_plan(state))
     assert not (tmp_path / "author.idx").exists()
     assert (tmp_path / AUX / "author.idx").read_text(encoding="utf-8") == "keep\n"
 
@@ -171,5 +188,5 @@ def test_sweep_stale_root_aux_leaves_unrelated_files(tmp_path, monkeypatch):
     (tmp_path / AUX / "main.bbl").write_text("generated\n", encoding="utf-8")
     state = _state()
     state.aux_files.append("main.bbl")
-    _sweep_stale_root_aux(state)
+    delivery.sweep_stale_root_aux(_plan(state))
     assert Path("main.bbl").exists()

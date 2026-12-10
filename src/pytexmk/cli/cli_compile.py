@@ -1,7 +1,6 @@
 """PyTeXMK CLI 常规编译流程：清理、修复、编译与收尾。"""
 
 import contextlib
-import filecmp
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,14 +28,13 @@ from ..base.messages import (
     wrap_display as _wrap_display,
 )
 from ..base.timing import time_count, time_print
+from ..core import delivery
 from ..core import engine as build_engine
 from ..core.integrity import repair_auxiliary_files
 from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
-from ..core.state import BuildState, _digest_file
+from ..core.state import BuildState
 from ..diagnostics import report_summary
-from ..io import layout
 from ..io.file_ops import iter_matched_files
-from ..io.pdf import inspect_pdf
 from .cli_panel import CuratedPanel, is_curated, print_compile_round
 from .cli_state import WorkflowState
 
@@ -670,7 +668,7 @@ def _clean(args, state: WorkflowState) -> tuple[list[Path], list[tuple[Path, str
 
     # -c 只看辅助目录；-C 再连同项目根目录里的同名副本一起清理。
     folders = [state.auxdir]
-    if args.clean_out and not _same_directory(state.auxdir, "."):
+    if args.clean_out and not delivery.same_directory(state.auxdir, "."):
         folders.append(".")
 
     targets: list[Path] = []
@@ -720,6 +718,38 @@ def _clean(args, state: WorkflowState) -> tuple[list[Path], list[tuple[Path, str
     )
 
 
+def _build_plan(state: WorkflowState, args) -> BuildPlan:
+    """把当前状态固化为一次构建的输入。
+
+    "能否复用"与"真正编译"必须看同一份计划，否则判定与执行会因为两套
+    字段拼装而漂移。
+    """
+    curated_child = bool(
+        getattr(args, "_batch_child", False)
+        or getattr(args, "submission_pack", False)
+    )
+    return BuildPlan(
+        project_name=state.project_name,
+        engine=state.compiled_program,
+        out_files=tuple(state.out_files),
+        aux_files=tuple(state.aux_files),
+        outdir=state.outdir,
+        auxdir=state.auxdir,
+        non_quiet=state.non_quiet,
+        draft=bool(args.draft),
+        force_rebuild=bool(getattr(args, "force_rebuild", False)),
+        shell_escape=state.shell_escape,
+        synctex=state.synctex,
+        native=state.native_build,
+        extra_args=tuple(state.extra_args or ()),
+        interaction=state.interaction or None,
+        jobname=state.output_name,
+        max_extra=state.max_extra_compilations,
+        quiet=curated_child,
+        index=getattr(state, "index_options", DEFAULT_INDEX_OPTIONS),
+    )
+
+
 def _compile(args, state: WorkflowState) -> bool:
     """执行一次完整编译：原生目录构建 → 编译 → 归档结果 → 诊断摘要。
 
@@ -728,6 +758,9 @@ def _compile(args, state: WorkflowState) -> bool:
     不再返回一个被调用方忽略的 False。
     """
     _apply_build_overrides(args, state)
+    # 命名索引的产物主干不是 jobname；先补齐清单，计划、搬运与清理才认得它们。
+    _collect_named_index_aux(state)
+    plan = _build_plan(state, args)
     batch_child = bool(getattr(args, "_batch_child", False))
     panel: CuratedPanel | None = None
     if is_curated(args):
@@ -746,36 +779,32 @@ def _compile(args, state: WorkflowState) -> bool:
             # 预检阻断不是“可以继续的提示”：必须让调用方看到非零退出码。
             exit_pytexmk(EXIT_COMPILE_FAILED)
 
-    if _can_skip_compile(args, state):
+    if delivery.can_skip(plan).skip:
         if panel is None:
             _report_skipped_compile(state)
         else:
             presenter.print("  " + _("源文件未变，复用上次编译产物"), style="dim")
         # 跳过编译不等于跳过诊断：日志分析照常执行，终端仍显示警告 / 错误。
-        _finish_compile(state, status="skipped")
+        _finish_compile(state, plan, status="skipped")
         if panel is not None:
             panel.postprocess()
         return True
 
-    _prepare_project_state(state)
-    before = capture_engine_outputs(state)
-    _run_latex(state, args)
+    _prepare_project_state(state, plan)
+    before = delivery.capture(plan)
+    _run_latex(plan, state)
 
     if not batch_child and panel is None:
         print_message(_("开始后处理"), "additional")
-    publish_compiled_outputs(state, before)
-    _finish_compile(state)
+    delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+    _finish_compile(state, plan)
     if panel is not None:
         panel.postprocess()
     return True
 
 
-def _prepare_project_state(state: WorkflowState) -> None:
+def _prepare_project_state(state: WorkflowState, plan: BuildPlan) -> None:
     """编译前整理辅助文件：原生目录直接写 auxdir，传统模式先搬到根目录。"""
-    # imakeidx 的命名索引（\makeindex[name=author] → author.idx/ind）主干不是
-    # jobname，静态 aux_files 覆盖不到；补进列表后搬运/清理才认得它们。
-    _collect_named_index_aux(state)
-
     if state.native_build:
         # 原生目录构建：辅助文件直接由 TeX 写进 auxdir，不再往返搬运（3.7）
         Path(state.auxdir).mkdir(parents=True, exist_ok=True)
@@ -787,17 +816,17 @@ def _prepare_project_state(state: WorkflowState) -> None:
         )
         # 切换过 --no-native 的项目根目录会残留同名辅助文件，而 TeX 找输入时
         # 根目录优先于 auxdir —— 不清掉它们，`\printindex` 读到的就是旧 .ind。
-        _sweep_stale_root_aux(state)
+        delivery.sweep_stale_root_aux(plan)
         _repair_truncated_aux_files(state)
         _warn_if_last_compile_interrupted(state)
         return
 
     runtime_move_aux_root, aux_moved_count, _err = time_count(
-        state.mro.move_specific_files, state.aux_files, state.auxdir, "."
+        state.mro.move_specific_files, list(plan.aux_files), state.auxdir, "."
     )
     state.runtime_dict["move_aux_root"] = runtime_move_aux_root
 
-    aux_exist_count = sum(1 for f in state.aux_files if Path(f).exists())
+    aux_exist_count = sum(1 for f in plan.aux_files if Path(f).exists())
     if aux_exist_count == 0:
         console.print("[green]" + _("未检测到已有辅助文件，进行初始化") + "[/green]")
     else:
@@ -821,224 +850,37 @@ def _prepare_project_state(state: WorkflowState) -> None:
         )
 
 
-def _run_latex(state: WorkflowState, args) -> None:
-    """组装 BuildPlan 并调用主编译入口 run。
+def _run_latex(plan: BuildPlan, state: WorkflowState) -> None:
+    """调用主编译入口 run，并把运行时计时回填到 CLI 状态。
 
-    批次子项目（``_batch_child``）与投稿包编译段（``submission_pack``）同属分段
-    面板子流程：静默运行内部阶段横幅 / 每轮检测报告 / 收尾横幅，分步结论由
-    CuratedPanel 回填，口径与 ``-ap`` 批量子项目一致。
+    批次子项目（``_batch_child``）与投稿包编译段（``submission_pack``）的
+    quiet 开关已在 ``_build_plan`` 固化，这里不再重复判断。
     """
-    curated_child = bool(
-        getattr(args, "_batch_child", False)
-        or getattr(args, "submission_pack", False)
-    )
-    plan = BuildPlan(
-        project_name=state.project_name,
-        engine=state.compiled_program,
-        out_files=tuple(state.out_files),
-        aux_files=tuple(state.aux_files),
-        outdir=state.outdir,
-        auxdir=state.auxdir,
-        non_quiet=state.non_quiet,
-        draft=bool(args.draft),
-        shell_escape=state.shell_escape,
-        synctex=state.synctex,
-        native=state.native_build,
-        extra_args=tuple(state.extra_args or ()),
-        interaction=state.interaction or None,
-        jobname=state.output_name,
-        max_extra=state.max_extra_compilations,
-        quiet=curated_child,
-        index=getattr(state, "index_options", DEFAULT_INDEX_OPTIONS),
-    )
     outcome = build_engine.run(plan, round_callback=state.round_callback)
     state.runtime_dict.update(outcome.runtime)
 
 
-@dataclass(slots=True)
-class ArchiveResult:
-    """一次归档的可核对结果。
-
-    ``had_pdf``     归档前编译落点是否有本轮产生的 PDF；
-    ``moved``       实际搬动的文件个数（PDF + SyncTeX）；
-    ``source_pdf``  归档后编译落点仍残留的 PDF；非空说明搬移没有真正完成。
-    """
-
-    had_pdf: bool
-    moved: int
-    source_pdf: Path | None
 
 
-def capture_engine_outputs(state: WorkflowState) -> dict[str, tuple]:
-    """记录编译落点的同名产物，供归档识别本轮新文件。"""
-    source = Path(state.auxdir if state.native_build else ".")
-    try:
-        return {
-            name: signature for name in state.out_files
-            if (signature := _output_signature(source / name)) is not None
-        }
-    except OSError as exc:
-        _fail_compile(state, _("无法读取编译产物: ") + str(exc))
 
 
-def publish_compiled_outputs(
-    state: WorkflowState, before: dict[str, tuple], *, archive_aux: bool = True,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+def _finish_compile(
+    state: WorkflowState, plan: BuildPlan, *, status: str = "ok",
 ) -> None:
-    """归档本轮写入的 PDF/SyncTeX，并校验可交付结果。"""
-    after = capture_engine_outputs(state)
-    produced = [name for name, signature in after.items() if signature != before.get(name)]
-    if _engine_reported_no_pages(state):
-        produced.clear()
-    archive = _archive_outputs(state, produced, archive_aux=archive_aux)
-    _validate_archive(state, archive)
-
-
-def _engine_reported_no_pages(state: WorkflowState) -> bool:
-    """最后一轮没有页面时，即使前一轮生成过 PDF 也不能交付。"""
-    folder = Path(state.auxdir if state.native_build else ".")
-    try:
-        with (folder / f"{state.output_name}.log").open("rb") as log:
-            log.seek(max(0, log.seek(0, 2) - 8192))
-            tail = b"\n" + log.read()
-    except OSError:
-        return False
-    return tail.rfind(b"\nNo pages of output.") > tail.rfind(b"\nOutput written on ")
-
-
-def _output_signature(path: Path) -> tuple[int, int, int, int, int, str | None] | None:
-    """区分本轮写入和原地残留的产物，兼容时间戳精度较低的文件系统。"""
-    try:
-        stamp = path.stat()
-    except FileNotFoundError:
-        return None
-    return (
-        stamp.st_dev, stamp.st_ino, stamp.st_size, stamp.st_mtime_ns,
-        stamp.st_ctime_ns, _digest_file(path),
-    )
-
-
-def _archive_outputs(
-    state: WorkflowState, produced: list[str] | None = None, *, archive_aux: bool = True,
-) -> ArchiveResult:
-    """把 PDF / SyncTeX 从编译落点搬到 outdir，返回可核对的归档结果。"""
-    # 若 outdir 与源目录是同一个目录，跳过搬移 —— 否则 src 与 dest 是同一文件，
-    # 旧实现会“先删 dest 再 move”，等于把刚编译出来的 PDF/SyncTeX 直接删掉。
-    archive_src = state.auxdir if state.native_build else "."
-    pdf_in_src = Path(archive_src) / f"{state.output_name}.pdf"
-    if produced is None:
-        produced = [name for name in state.out_files if (Path(archive_src) / name).is_file()]
-    had_pdf = pdf_in_src.name in produced
-    delivered = produced if had_pdf else []
-    archived = _("PDF / synctex") if state.synctex else "PDF"
-    moved = 0
-    pdf_published = False
-    same_directory = _same_directory(archive_src, state.outdir)
-    if same_directory:
-        console.print(
-            "[yellow]"
-            + _("输出目录与辅助目录相同，%(p)s 已在目标位置，跳过归档") % {"p": archived}
-            + "[/yellow]"
-        )
-    elif had_pdf:
-        console.print("[yellow]" + _("归档 %(p)s 到输出目录...") % {"p": archived} + "[/yellow]")
-        pdf_move = time_count(
-            state.mro.move_specific_files, [pdf_in_src.name], archive_src, state.outdir
-        )
-        moved = pdf_move.value
-        elapsed = pdf_move.seconds
-        sidecars = [name for name in delivered if name != pdf_in_src.name]
-        pdf_published = moved == 1
-        if pdf_published and sidecars:
-            sync_move = time_count(
-                state.mro.move_specific_files, sidecars, archive_src, state.outdir
-            )
-            moved += sync_move.value
-            elapsed += sync_move.seconds
-        state.runtime_dict["move_out_outdir"] = round(elapsed, 4)
-
-    if archive_aux and not state.native_build:
-        # 本轮新建的命名索引（首次出现的主干）只有编译后才在磁盘上看到
-        _collect_named_index_aux(state)
-        console.print("[yellow]" + _("移动辅助文件到辅助目录...") + "[/yellow]")
-        runtime_move_aux_auxdir = time_count(
-            state.mro.move_specific_files, state.aux_files, ".", state.auxdir
-        ).seconds
-        state.runtime_dict["move_aux_auxdir"] = runtime_move_aux_auxdir
-
-    # 只有真的尝试过搬移，才把“源目录仍残留 PDF”当作归档失败；
-    # outdir 与 auxdir 相同（如 `-o .`）时 PDF 本来就在目标位置，不能误判。
-    leftover = pdf_in_src if had_pdf and not same_directory and pdf_in_src.exists() else None
-    if had_pdf and not same_directory and moved != len(delivered) and leftover is None:
-        if pdf_published:
-            _discard_stale_synctex(state)
-        _fail_compile(state, _("编译产物未能完整归档: ") + str(state.outdir))
-    if had_pdf and leftover is None:
-        _discard_stale_synctex(state, keep=tuple(delivered))
-    return ArchiveResult(had_pdf=had_pdf, moved=moved, source_pdf=leftover)
-
-
-def _validate_archive(
-    state: WorkflowState,
-    archive: ArchiveResult,
-) -> None:
-    """归档后的硬校验：产物必须是**本轮的、完整的、有页面的** PDF。
-
-    旧实现只查 outdir 里“有没有同名文件”。于是：搬移失败时看的是旧 PDF；
-    编译没产出 PDF 时看的是上一轮 PDF；被覆盖成文本的文件也照样算成功。
-    归档结果必须包含本轮写入的 PDF，且文件可解析并至少有一页。
-    """
-    out_pdf = Path(state.outdir) / f"{state.output_name}.pdf"
-    if archive.source_pdf is not None:
-        _fail_compile(
-            state,
-            _("编译产物归档失败：%(p)s 仍留在 %(s)s（可能被占用或目录不可写）")
-            % {"p": out_pdf, "s": archive.source_pdf.parent},
-        )
-
-    if not archive.had_pdf:
-        _fail_compile(state, _("本轮编译没有生成新 PDF: ") + str(out_pdf))
-    status = inspect_pdf(out_pdf)
-    if not status.ok:
-        reason_text = {
-            "missing": _("输出目录里没有 PDF（编译可能未产出页面）"),
-            "empty": _("PDF 是空文件"),
-            "not-pdf": _("PDF 文件内容不是有效的 PDF（可能被其他程序覆盖）"),
-            "no-pages": _("PDF 没有页面（文档为空或只含不可排版内容）"),
-            "corrupt": _("PDF 结构损坏，无法解析"),
-            "unreadable": _("PDF 无法读取（可能被占用）"),
-        }.get(status.reason, _("PDF 校验失败"))
-        _fail_compile(
-            state,
-            _("编译产物校验失败: %(p)s（%(r)s）") % {"p": out_pdf, "r": reason_text},
-        )
-
-    out_sync = _find_synctex_sidecar(state.outdir, state.output_name)
-    if state.synctex and out_sync is None:
-        console.print(
-            "[yellow]"
-            + _("提示：输出目录里缺少 SyncTeX 定位文件（%(n)s.synctex 或 .synctex.gz），编辑器将无法反向跳转")
-            % {"n": state.output_name}
-            + "[/yellow]"
-        )
-
-
-def _find_synctex_sidecar(outdir: str | Path, jobname: str) -> Path | None:
-    """按 jobname 找实际存在的 SyncTeX 文件（压缩格式优先）。"""
-    for suffix in layout.SYNCTEX_SUFFIXES:
-        candidate = Path(outdir) / f"{jobname}{suffix}"
-        if candidate.exists():
-            return candidate
-    return None
-
-
-def _fail_compile(state: WorkflowState, message: str) -> None:
-    """产物不可交付时统一以 ``EXIT_COMPILE_FAILED`` 退出。"""
-    _discard_build_state(state)
-    console.print("[bold red]" + message + "[/bold red]")
-    exit_pytexmk(EXIT_COMPILE_FAILED)
-
-
-def _finish_compile(state: WorkflowState, *, status: str = "ok") -> None:
     """编译结束后的日志分析：保持终端警告 / 错误展示，不自动写报告。
 
     ``status="skipped"`` 用于“源文件未变、复用上次产物”的路径：仍要读取
@@ -1056,7 +898,7 @@ def _finish_compile(state: WorkflowState, *, status: str = "ok") -> None:
     state.last_summary = summary
     state.warning_block = summary.warning_block
     if status != "skipped":
-        _record_output_digests(state)
+        delivery.record_output_digests(plan)
     if not summary.available:
         return
     if summary.errors and not curated:
@@ -1068,23 +910,8 @@ def _finish_compile(state: WorkflowState, *, status: str = "ok") -> None:
         )
 
 
-def _record_output_digests(state: WorkflowState) -> None:
-    """把本轮 PDF/SyncTeX 的摘要写进构建基线（配对校验的依据）。"""
-    with contextlib.suppress(Exception):
-        outdir = Path(state.outdir)
-        pdf = outdir / f"{state.output_name}.pdf"
-        sync: Path | None = None
-        if getattr(state, "synctex", True):
-            sync = _find_synctex_sidecar(outdir, state.output_name)
-        BuildState(state.auxdir, state.output_name).record_outputs(pdf, sync)
 
 
-def _same_directory(left: str | Path, right: str | Path) -> bool:
-    """两个目录路径是否指向同一位置（用于避免“自己搬给自己”）。"""
-    try:
-        return Path(left).resolve() == Path(right).resolve()
-    except OSError:
-        return str(left) == str(right)
 
 
 def _run_preflight(state: WorkflowState):
@@ -1138,41 +965,9 @@ def _apply_build_overrides(
         )
 
 
-def _discard_stale_synctex(state: WorkflowState, *, keep: tuple[str, ...] = ()) -> None:
-    """新 PDF 已归档，清掉未随它生成的同名 SyncTeX。"""
-    name = getattr(state, "output_name", None)
-    if not name:
-        return
-    for suffix in layout.SYNCTEX_SUFFIXES:
-        filename = f"{name}{suffix}"
-        if filename in keep:
-            continue
-        path = Path(state.outdir) / filename
-        try:
-            path.unlink(missing_ok=True)
-        except OSError as exc:
-            _fail_compile(state, _("无法清除旧 SyncTeX: ") + f"{path}: {exc}")
 
 
 #: 命名索引（imakeidx）的产物后缀：主干不是 jobname，静态 aux_files 覆盖不到
-NAMED_INDEX_SUFFIXES = layout.NAMED_INDEX_SUFFIXES
-
-#: 只由索引工具生成的辅助后缀。native 构建前清理根目录残留时只动这些，
-#: 避免把用户手放的 .bbl / .aux 之类一并处理。
-#: 这里**不含** `.ist`：makeindex 的样式文件是用户输入，删掉就等于静默删源码。
-INDEX_ARTIFACT_SUFFIXES = layout.INDEX_ARTIFACT_SUFFIXES
-
-#: 可能由用户手写、不能无条件删除的索引类后缀：即使 auxdir 已有同名文件，
-#: 也要先确认两份内容一致（即根目录只是同一产物的旧副本）才删。
-_USER_EDITABLE_INDEX_SUFFIXES = layout.INDEX_USER_EDITABLE_SUFFIXES
-
-
-def _same_bytes(left: Path, right: Path) -> bool:
-    """两份文件内容是否完全相同；读不了就当不同（保守，宁可保留）。"""
-    try:
-        return filecmp.cmp(left, right, shallow=False)
-    except OSError:
-        return False
 
 
 def _collect_named_index_aux(state: WorkflowState) -> None:
@@ -1181,68 +976,13 @@ def _collect_named_index_aux(state: WorkflowState) -> None:
     根目录与 auxdir 都会被扫描，主干取自磁盘上真实存在的 ``*.idx``；与 jobname
     同名的那份已在静态列表里，跳过。补进列表后，非 native 的“辅助文件→auxdir”、
     ``-ca`` 清理、``-C`` 递归清理才会认得 ``author.idx`` / ``author.ind``。
+    规则本体在 ``core.delivery.named_index_aux``，这里只负责回写 CLI 状态。
     """
-    for base in (Path(), Path(state.auxdir)):
-        for idx_file in base.glob("*.idx"):
-            stem = idx_file.stem
-            if stem == state.output_name:
-                continue
-            for suffix in NAMED_INDEX_SUFFIXES:
-                name = f"{stem}{suffix}"
-                if name not in state.aux_files:
-                    state.aux_files.append(name)
+    state.aux_files = list(
+        delivery.named_index_aux(state.auxdir, state.output_name, state.aux_files)
+    )
 
 
-def _sweep_stale_root_aux(state: WorkflowState) -> None:
-    """native 构建前清掉根目录里残留的索引类辅助文件。
-
-    TeX 找输入文件时根目录优先于 ``-output-directory``：如果之前用过
-    ``--no-native``（文件留在根目录），本次 native 构建新生成的 ``auxdir/main.ind``
-    会被根目录那份旧 ``main.ind`` 遮住，``\\printindex`` 打出来的是旧索引。
-    这里对索引类后缀做一次清理：auxdir 已有同名文件就删根目录的旧副本，
-    auxdir 还没有就把它挪进去。
-    """
-    auxdir = Path(state.auxdir)
-    # `auxdir = "."`（或等价路径）时，根目录副本与辅助目录里的就是同一批文件：
-    # 旧实现把 main.ind 移进 "."（自己搬给自己）后又被删除，有效索引直接消失。
-    if _same_directory(auxdir, "."):
-        return
-    for name in state.aux_files:
-        suffix = Path(name).suffix
-        if suffix not in INDEX_ARTIFACT_SUFFIXES:
-            continue
-        root_copy = Path(name)
-        aux_copy = auxdir / name
-        if not root_copy.exists():
-            continue
-        try:
-            if root_copy.resolve() == aux_copy.resolve():
-                continue
-            if aux_copy.exists():
-                if suffix in _USER_EDITABLE_INDEX_SUFFIXES and not _same_bytes(
-                    root_copy, aux_copy
-                ):
-                    # 同名但内容不同：根目录这份可能是用户手写的样式文件，
-                    # 删掉就再也回不来了。保留并明确告知，让用户自己决定。
-                    console.print(
-                        "[yellow]"
-                        + _(
-                            "根目录 %(f)s 与辅助目录同名但内容不同，已保留（疑似手写样式文件）"
-                        )
-                        % {"f": name}
-                        + "[/yellow]"
-                    )
-                    continue
-                root_copy.unlink()
-                console.print(
-                    "[dim]" + _("清理根目录残留的辅助文件: %(f)s") % {"f": name} + "[/dim]"
-                )
-            else:
-                auxdir.mkdir(parents=True, exist_ok=True)
-                root_copy.replace(aux_copy)
-        except OSError:
-            # 文件被占用（编辑器/预览器）时保持原样，不能因此让编译失败
-            continue
 
 
 def _repair_truncated_aux_files(state: WorkflowState) -> None:
@@ -1266,154 +1006,16 @@ def _repair_truncated_aux_files(state: WorkflowState) -> None:
         )
 
 
-def _can_skip_compile(args, state: WorkflowState) -> bool:
-    """判断本次是否可以整次跳过编译（源文件与产物都和上次一致）。
-
-    必要条件缺一不可：
-      1. 上次编译判定为收敛（存在无法消除的残留警告时也照样算收敛，
-         因为再编译也改变不了它们）；
-      2. 所有 ``.tex`` 源文件的 ``(size, mtime_ns)`` 与上次快照一致；
-      3. 构建参数指纹（换引擎/换目录/开关 shell-escape/轮次预算）与上次一致；
-      4. 构建产物摘要与上次基线一致；
-      5. PDF **与 .synctex.gz 都在** outdir 里 —— 只查 PDF 会漏掉“编辑器清理脚本
-         删了 synctex.gz”的情形，那样跳过后永远不会自愈，跳转一直是死的；
-      6. 日志摘要仍与磁盘上的 ``.log`` 一致（否则终端会漏报真实警告）；
-      7. PDF/SyncTeX 仍是上次一起产出的那一对。
-    用户显式指定 ``-f/--force-rebuild`` 或 ``-d/--draft`` 时永不跳过。
-
-    判定按“代价从低到高”排序：源文件没动是最常见的失效原因，先查它就能在
-    一次目录遍历后返回，不必再算 6 个产物摘要、PDF 摘要与 pypdf 解析。
-    """
-    if getattr(args, "force_rebuild", False) or getattr(args, "draft", False):
-        return False
-
-    try:
-        tracker = BuildState(state.auxdir, state.output_name)
-        if not tracker.was_converged():
-            return False
-        if not tracker.sources_unchanged(_iter_source_files_for_state(state)):
-            return False
-        # 换引擎/换目录/开关 shell-escape/改轮次预算后，"源文件没动"不再成立：
-        # 两个不可比的 PDF 会被当成同一个。
-        previous_key = tracker.build_key()
-        if not previous_key or previous_key != _current_build_key(state):
-            return False
-        if not tracker.baseline_matches_current():
-            return False
-        if not _outputs_present(state, tracker):
-            return False
-        # 复用产物必须同时能复用**诊断**：日志被删除/清空/替换后，PyTeXLogs
-        # 只会返回全零摘要，终端会漏报真实的警告 / 错误。
-        if not _diagnostics_reusable(tracker):
-            return False
-        # PDF 与 SyncTeX 必须仍是上次一起产出的那一对；外部替换任意一份都重编。
-        return _outputs_match_record(tracker, state)
-    except Exception:  # 状态文件不可用就老老实实编译
-        return False
 
 
-def _outputs_match_record(tracker: BuildState, state: WorkflowState) -> bool:
-    """outdir 的 PDF/SyncTeX 是否与上次记录的摘要一致。
-
-    摘要只有在“文件确实变了”时才重算：``(size, mtime_ns)`` 与记录一致即可
-    证明没被替换过，此时再读一遍 1 MB 的 PDF 只为验证一个已知结论，纯属浪费。
-    """
-    record = tracker.output_record()
-    if not record or not record.get("pdf"):
-        return False
-    outdir = Path(state.outdir)
-    pdf = outdir / f"{state.output_name}.pdf"
-    if not tracker.output_stat_matches("pdf", pdf) and record.get("pdf") != _digest_file(pdf):
-        return False
-    if not getattr(state, "synctex", True):
-        return record.get("synctex") is None and _find_synctex_sidecar(outdir, state.output_name) is None
-    synced = [
-        outdir / f"{state.output_name}{suffix}" for suffix in layout.SYNCTEX_SUFFIXES
-        if (outdir / f"{state.output_name}{suffix}").is_file()
-    ]
-    if len(synced) != 1:
-        return False
-    if tracker.output_stat_matches("synctex", synced[0]):
-        return True
-    return record.get("synctex") == _digest_file(synced[0])
 
 
-def _diagnostics_reusable(tracker: BuildState) -> bool:
-    """上一轮记录的日志摘要是否仍与磁盘上的 ``.log`` 一致。"""
-    record = tracker.diagnostics_record()
-    if not record.get("available"):
-        return False
-    log_path = tracker.log_path()
-    if not log_path.is_file():
-        return False
-    return record.get("digest") == _digest_file(log_path)
 
 
-def _outputs_present(state: WorkflowState, tracker: BuildState | None = None) -> bool:
-    """outdir 里是否同时有**可交付**的 PDF 与 SyncTeX（缺任一都必须重编）。
-
-    PDF 不能只查存在：被覆盖成文本、解析失败或零页的旧文件同样会让缓存跳过，
-    用户拿到的就是一份坏产物。
-
-    传入 ``tracker`` 时先比身份：上次成功构建已把 ``(size, mtime_ns)`` 与摘要
-    一起落盘，身份一致就说明是本轮验过的那份 PDF，无需再让 pypdf 解析一遍
-    （0.86 MB 论文 ≈ 117 ms，Linux 上还有 ~118 ms 的 ``import pypdf``）。
-    """
-    outdir = Path(state.outdir)
-    pdf = outdir / f"{state.output_name}.pdf"
-    if tracker is None or not tracker.output_stat_matches("pdf", pdf):
-        if not inspect_pdf(pdf).ok:
-            return False
-    if not getattr(state, "synctex", True):
-        return True
-    return _find_synctex_sidecar(outdir, state.output_name) is not None
 
 
-def _current_build_key(state: WorkflowState) -> str:
-    """按当前 state 计算构建参数指纹（与 core.engine 落盘时同口径）。"""
-    from ..base.version import __version__
-    from ..core.runner import (
-        detect_shell_escape,
-        effective_interaction,
-        normalize_shell_escape_flag,
-    )
-
-    if str(state.shell_escape).lower() == "auto":
-        # 源文件未变时没有必要把全部 .tex 再读一遍判断 \write18/minted；
-        # 上次成功构建已把实际生效值落盘，直接复用。旧状态没有该字段时才扫描。
-        recorded = BuildState(state.auxdir, state.output_name).shell_escape_record()
-        if recorded is not None:
-            shell_escape = recorded
-        else:
-            from ..core.deps import iter_tex_sources
-
-            shell_escape = detect_shell_escape(iter_tex_sources(state.project_name))
-    else:
-        shell_escape = normalize_shell_escape_flag(state.shell_escape)
-
-    return build_engine.build_key({
-        "engine": state.compiled_program,
-        "interaction": effective_interaction(state.interaction),
-        "shell_escape": bool(shell_escape),
-        "synctex": bool(state.synctex),
-        "draft": bool(getattr(state.args, "draft", False)),
-        "native": bool(state.native_build),
-        "outdir": str(state.outdir),
-        "auxdir": str(state.auxdir),
-        "extra_args": list(state.extra_args),
-        "jobname": state.output_name,
-        # 轮次预算必须进复用键：`--max-runs 0` 与默认 8 的收敛程度不同，
-        # 旧实现漏了它，改预算后仍会复用上一轮 PDF。
-        "max_extra": int(getattr(state, "max_extra_compilations", 8)),
-        "version": __version__,
-    })
 
 
-def _iter_source_files_for_state(state: WorkflowState):
-    """C1：源快照覆盖 .tex + .fls 依赖（图片/宏包/bib）。"""
-    from ..core.deps import iter_source_files
-
-    yield from iter_source_files(state.project_name, state.auxdir, fls_name=state.output_name)
 
 
 def _report_skipped_compile(state: WorkflowState) -> None:

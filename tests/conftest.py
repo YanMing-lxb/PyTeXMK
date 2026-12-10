@@ -106,3 +106,42 @@ def make_parser():
         return parser
 
     return _make
+
+
+@pytest.fixture
+def make_plan():
+    """返回一个函数：把 WorkflowState（或测试假 state）映射成 BuildPlan。
+
+    只做字段改名与默认值兜底，不做任何业务判定——判定逻辑必须在
+    ``pytexmk.core.delivery`` 里被真实执行，测试不得复制一份。
+    """
+    from pytexmk.core.plan import BuildPlan
+
+    def _make(state, **overrides) -> BuildPlan:
+        args = getattr(state, "args", None)
+        fields = {
+            "project_name": (
+                getattr(state, "project_name", "")
+                or getattr(state, "output_name", "")
+                or "main"
+            ),
+            "engine": getattr(state, "compiled_program", "XeLaTeX"),
+            "out_files": tuple(getattr(state, "out_files", ()) or ()),
+            "aux_files": tuple(getattr(state, "aux_files", ()) or ()),
+            "outdir": getattr(state, "outdir", "Build"),
+            "auxdir": getattr(state, "auxdir", "Auxiliary"),
+            "non_quiet": bool(getattr(state, "non_quiet", False)),
+            "draft": bool(getattr(args, "draft", False)),
+            "force_rebuild": bool(getattr(args, "force_rebuild", False)),
+            "shell_escape": getattr(state, "shell_escape", "true"),
+            "synctex": bool(getattr(state, "synctex", True)),
+            "native": bool(getattr(state, "native_build", False)),
+            "extra_args": tuple(getattr(state, "extra_args", ()) or ()),
+            "interaction": getattr(state, "interaction", "") or None,
+            "jobname": getattr(state, "output_name", "") or None,
+            "max_extra": getattr(state, "max_extra_compilations", 8),
+        }
+        fields.update(overrides)
+        return BuildPlan(**fields)
+
+    return _make

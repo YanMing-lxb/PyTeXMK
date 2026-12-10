@@ -83,9 +83,9 @@ def test_build_options_carry_version_and_all_knobs():
     assert build_key(options) == build_key(dict(BASE))
 
 
-def test_auto_shell_escape_reuses_recorded_value(tmp_path, monkeypatch):
+def test_auto_shell_escape_reuses_recorded_value(tmp_path, monkeypatch, make_plan):
     """源未变时 auto 不应再全量扫描 .tex；直接复用上次落盘值。"""
-    from pytexmk.cli import cli_compile
+    from pytexmk.core import delivery
     from pytexmk.core.state import BuildState
 
     BuildState(tmp_path, "main").save_round(
@@ -110,5 +110,5 @@ def test_auto_shell_escape_reuses_recorded_value(tmp_path, monkeypatch):
         raise AssertionError("源未变时不应扫描 .tex")
 
     monkeypatch.setattr("pytexmk.core.runner.detect_shell_escape", _boom)
-    key = cli_compile._current_build_key(state)
+    key = delivery.current_build_key(make_plan(state))
     assert key.startswith("sha256:")

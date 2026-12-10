@@ -8,8 +8,10 @@ from types import SimpleNamespace
 import pytest
 from pypdf import PdfWriter
 
-from pytexmk.cli import cli_compile, cli_watch, cli_workflow
+from pytexmk.base.exit import PyTeXMKError
+from pytexmk.cli import cli_watch, cli_workflow
 from pytexmk.cli.cli_state import WorkflowState
+from pytexmk.core import delivery
 from pytexmk.core.context import AmbiguousProjectError, ContextResolver
 from pytexmk.core.deps import iter_source_files
 from pytexmk.core.detector import BibEngine, CompilationDetector
@@ -40,7 +42,7 @@ def _write_pdf(path):
 
 
 @pytest.mark.parametrize("same_directory", [False, True])
-def test_recent_pdf_is_preserved_when_engine_outputs_nothing(tmp_path, same_directory):
+def test_recent_pdf_is_preserved_when_engine_outputs_nothing(tmp_path, same_directory, make_plan):
     state = _state(tmp_path)
     if same_directory:
         state.outdir = state.auxdir
@@ -48,19 +50,21 @@ def test_recent_pdf_is_preserved_when_engine_outputs_nothing(tmp_path, same_dire
     _write_pdf(old_pdf)
     old_content = old_pdf.read_bytes()
 
-    before = cli_compile.capture_engine_outputs(state)
-    with pytest.raises(SystemExit) as exc:
-        cli_compile.publish_compiled_outputs(state, before)
-    assert exc.value.code == 5
+    plan = make_plan(state)
+    before = delivery.capture(plan)
+    with pytest.raises(PyTeXMKError) as excinfo:
+        delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+    assert excinfo.value.code == 5
     assert old_pdf.read_bytes() == old_content
 
 
-def test_publication_failure_does_not_pair_new_synctex_with_previous_pdf(tmp_path, monkeypatch):
+def test_publication_failure_does_not_pair_new_synctex_with_previous_pdf(tmp_path, monkeypatch, make_plan):
     state = _state(tmp_path)
     aux, out = Path(state.auxdir), Path(state.outdir)
     _write_pdf(out / "main.pdf")
     (out / "main.synctex.gz").write_bytes(b"previous")
-    before = cli_compile.capture_engine_outputs(state)
+    plan = make_plan(state)
+    before = delivery.capture(plan)
     _write_pdf(aux / "main.pdf")
     (aux / "main.synctex.gz").write_bytes(b"current")
 
@@ -70,38 +74,40 @@ def test_publication_failure_does_not_pair_new_synctex_with_previous_pdf(tmp_pat
         return 0
 
     monkeypatch.setattr(state.mro, "move_specific_files", fail_after_staging)
-    with pytest.raises(SystemExit) as exc:
-        cli_compile.publish_compiled_outputs(state, before)
-    assert exc.value.code == 5
+    with pytest.raises(PyTeXMKError) as excinfo:
+        delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+    assert excinfo.value.code == 5
     assert (out / "main.synctex.gz").read_bytes() == b"previous"
     assert (out / ".pdf-recovery").is_file()
 
 
-def test_no_pages_in_final_log_rejects_pdf_left_by_earlier_round(tmp_path):
+def test_no_pages_in_final_log_rejects_pdf_left_by_earlier_round(tmp_path, make_plan):
     state = _state(tmp_path)
-    before = cli_compile.capture_engine_outputs(state)
+    plan = make_plan(state)
+    before = delivery.capture(plan)
     aux = Path(state.auxdir)
     _write_pdf(aux / "main.pdf")
     (aux / "main.log").write_text("This is pdfTeX\nNo pages of output.\n", encoding="utf-8")
 
-    with pytest.raises(SystemExit) as exc:
-        cli_compile.publish_compiled_outputs(state, before)
-    assert exc.value.code == 5
+    with pytest.raises(PyTeXMKError) as excinfo:
+        delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+    assert excinfo.value.code == 5
     assert not (Path(state.outdir) / "main.pdf").exists()
 
 
 @pytest.mark.parametrize("same_directory", [False, True])
-def test_archiving_new_pdf_replaces_old_synctex_format(tmp_path, same_directory):
+def test_archiving_new_pdf_replaces_old_synctex_format(tmp_path, same_directory, make_plan):
     state = _state(tmp_path)
     if same_directory:
         state.outdir = state.auxdir
     aux, out = Path(state.auxdir), Path(state.outdir)
     (out / "main.synctex.gz").write_bytes(b"previous")
-    before = cli_compile.capture_engine_outputs(state)
+    plan = make_plan(state)
+    before = delivery.capture(plan)
 
     _write_pdf(aux / "main.pdf")
     (aux / "main.synctex").write_bytes(b"current")
-    cli_compile.publish_compiled_outputs(state, before)
+    delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
 
     assert (out / "main.synctex").read_bytes() == b"current"
     assert not (out / "main.synctex.gz").exists()

@@ -6,6 +6,7 @@ import sys
 from types import SimpleNamespace
 
 from pytexmk.cli import cli_compile
+from pytexmk.core import delivery
 from pytexmk.core.project import MainFileOperation
 from pytexmk.diagnostics import LogSummary
 from pytexmk.io import process as subprocess_runner
@@ -65,7 +66,7 @@ def test_skipped_finish_compile_reads_log_and_hints(capsys, monkeypatch):
 
     monkeypatch.setattr(cli_compile, "report_summary", fake_summary)
 
-    cli_compile._finish_compile(state, status="skipped")
+    cli_compile._finish_compile(state, None, status="skipped")
 
     assert "write_report" not in calls["summary_kwargs"]
     out = capsys.readouterr().out
@@ -80,6 +81,7 @@ def test_compile_routes_skip_through_finish(monkeypatch):
         output_name="main",
         outdir="Build",
         auxdir="Auxiliary",
+        aux_files=[],
         runtime_dict={},
         preflight_enabled=False,
     )
@@ -87,7 +89,10 @@ def test_compile_routes_skip_through_finish(monkeypatch):
     calls = {}
 
     monkeypatch.setattr(cli_compile, "_apply_build_overrides", lambda *_a, **_k: None)
-    monkeypatch.setattr(cli_compile, "_can_skip_compile", lambda *_a: True)
+    monkeypatch.setattr(cli_compile, "_build_plan", lambda *_a: None)
+    monkeypatch.setattr(
+        "pytexmk.core.delivery.can_skip", lambda *_a: SimpleNamespace(skip=True)
+    )
     monkeypatch.setattr(cli_compile, "_report_skipped_compile", lambda *_a: None)
 
     def fake_finish(*_args, **kwargs):
@@ -122,12 +127,12 @@ def test_atomic_write_text_replaces_file_without_temp_residue(tmp_path):
     assert not list(tmp_path.glob(".config.toml.tmp-*"))
 
 
-def test_no_synctex_removes_stale_synctex(tmp_path):
+def test_no_synctex_removes_stale_synctex(tmp_path, make_plan):
     state = SimpleNamespace(outdir=str(tmp_path), output_name="main")
     stale = tmp_path / "main.synctex.gz"
     stale.write_bytes(b"old")
 
-    cli_compile._discard_stale_synctex(state)
+    delivery.discard_stale_synctex(make_plan(state))
 
     assert not stale.exists()
 
