@@ -1,0 +1,49 @@
+PyTeXMK 版本: <VER>
+PyTeXMK 开始运行...
+配置来源
+  用户: 
+<HOME>/.
+pytexmkrc
+  项目: 
+<PROJ>/.
+pytexmkrc
+合并后的配置
+{
+  "build": {
+    "extra_args": [],
+    "interaction": "",
+    "max_extra_compilations": 8,
+    "native": "auto",
+    "shell_escape": "true",
+    "synctex": true
+  },
+  "compiled_program": "XeLaTeX",
+  "default_file": "main",
+  "folder": {
+    "auxdir": "./Auxiliary/",
+    "outdir": "./Build/"
+  },
+  "index": {
+    "glossaries_tool": "makeindex",
+    "index_style_file": "nomencl.ist"
+  },
+  "pdf": {
+    "pdf_preview_status": false,
+    "pdf_viewer": "default"
+  },
+  "preflight": {
+    "depth": 2,
+    "enabled": true
+  },
+  "project_scan": {
+    "depth": 5,
+    "exclude": []
+  },
+  "quiet_mode": true,
+  "submission": {
+    "keep_preamble": false,
+    "output_dir": "./Submission/",
+    "preset": "default",
+    "reproducible": true
+  }
+}

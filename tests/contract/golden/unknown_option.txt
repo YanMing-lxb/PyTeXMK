@@ -1,0 +1,7 @@
+
+[stderr]
+Usage: pytexmk [-v] [-h] [-r] [-p] [-x] [-l] [-d] [-c] [-C] [-ca] [-Ca] [-nq] [-pa ARG] [-sp] [-w]
+               [-e] [-sc] [-ap] [--jobs N] [-vb] [-rp [PDF ...]] [-f] [-pv [FILE_NAME]] [-s NAME]
+               [-ls] [-i] [-iu]
+               [document]
+pytexmk: error: unrecognized arguments: --synctex

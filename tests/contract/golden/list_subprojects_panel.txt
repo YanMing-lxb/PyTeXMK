@@ -1,0 +1,21 @@
+PyTeXMK 版本: <VER>
+PyTeXMK 开始运行...
+
+==============================================================================
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXX| 子项目清单已扫描 |XXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+==============================================================================
+
+  子项目数量     : 2
+  扫描深度       : 5
+  自动新增       : 2
+  手写保留       : 0
+  配置文件       : .pytexmkrc
+  chap1          : chap1  ·  main.tex  自动
+  chap2          : chap2  ·  main.tex  自动
+
+==============================================================================
+编译示例: pytexmk -s chap1
+已生成根项目配置文件 
+<PROJ>/.
+pytexmkrc
+已更新 .pytexmkrc 中的 [subprojects] 段

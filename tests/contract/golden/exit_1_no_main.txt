@@ -1,0 +1,5 @@
+PyTeXMK 版本: <VER>
+PyTeXMK 开始运行...
+ERROR    文件不存在于当前路径下, 请检查终端显示路径是否是项目路径
+WARNING  当前终端路径: .
+PyTeXMK 遇到错误，已退出

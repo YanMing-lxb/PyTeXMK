@@ -1,0 +1,73 @@
+# ============================================================
+# PyTeXMK 项目配置文件示例 (.pytexmkrc)
+# 全部为可选配置；缺失时使用内置默认值静默运行。
+# 本文件由 `pytexmk -i` 生成；重复执行会直接覆盖已有文件。
+# ============================================================
+
+# 主文件名（不包含扩展名）
+default_file = "main"
+
+# 编译器：XeLaTeX / PdfLaTeX / LuaLaTeX
+compiled_program = "XeLaTeX"
+
+# 安静模式（true 表示不把 TeX 编译过程输出到终端；
+# 只影响子进程输出与控制台回显，不改变 TeX 的 -interaction；
+# 需要 batchmode 请在 [build] 段设置 interaction = "batchmode"）
+quiet_mode = true
+
+# ---- 目录 ------------------------------------------------------
+[folder]
+auxdir = "./Auxiliary/"   # 辅助文件目录
+outdir = "./Build/"       # 输出 PDF 目录
+
+# ---- PDF 预览 --------------------------------------------------
+[pdf]
+pdf_preview_status = false  # 编译结束后是否打开 PDF
+pdf_viewer = "default"      # default 为默认阅读器
+
+# ---- 索引 ------------------------------------------------------
+[index]
+# 输入/输出后缀由程序按索引包（makeidx/nomencl/imakeidx/glossaries）自动识别，
+# 不需要（也不支持）在此配置。
+index_style_file = "nomencl.ist"  # 输入样式文件
+glossaries_tool = "makeindex"     # makeindex | makeglossaries（多 glossary 建议后者）
+
+# ---- 投稿打包（pytexmk -sp）------------------------------------
+[submission]
+reproducible = true              # 固定时间戳/排序，保证打包可复现
+output_dir = "./Submission/"     # 投稿包输出目录
+keep_preamble = false            # true = 保留原导言区（默认注释 fontspec/unicode-math/ctex）
+preset = "default"               # 打包预设：default 保留目录结构；em = Editorial Manager 平铺 ZIP + 上传指南
+
+# ---- 编译前检查 ------------------------------------------------
+[preflight]
+enabled = true           # 编译前检查缺失的 \end{document}、.bib、图片等
+depth = 2                # \input/\include 递归检查层数；长文档可调大
+
+# ---- 构建行为 --------------------------------------------------
+[build]
+native = "auto"            # auto | true | false：是否用 -output-directory 原生构建
+shell_escape = "true"      # true | false | auto：默认开启；auto 只在 minted/pythontex/\write18 时开
+synctex = true             # 是否生成 .synctex.gz（关闭后编辑器无法正/反向跳转）
+interaction = ""           # batchmode | nonstopmode | errorstopmode（留空 = nonstopmode，与安静模式无关）
+max_extra_compilations = 8 # 额外编译轮次上限
+
+# ---- 子项目清单（由 pytexmk -ls 维护） -------------------------
+# 通常无需手写：`pytexmk -ls` 扫描子项目并写回本段，清单同时解析目录内主文件。
+# 标签规则：叶子目录名优先；叶子撞名用「父目录-叶子」消歧；非法叶子退回相对路径。
+# 写回时保留仍指向真实路径的手写别名、段内注释与原有次序；失效条目会被清掉。
+# 扁平写法（-ls 写回均为此形式）：name = "相对路径"
+# 分组写法仅读取支持（main 为主文件 stem，不带 .tex；不参与写回）：
+# [subprojects]
+# Review = "Review"
+# Initial = "Cover/Initial"
+
+# ---- 子项目发现规则（以根配置为准，-ls/-s 不修改本段） ----
+# [project_scan]
+# depth = 5        # 最大扫描深度
+# exclude = []     # 额外排除的目录名（覆盖默认排除清单之外的自定义项）
+
+[subprojects]
+# 子项目清单（由 pytexmk -ls 维护）：标签 = 相对路径
+chap1 = { path = "chap1", main = "main" }
+chap2 = { path = "chap2", main = "main" }

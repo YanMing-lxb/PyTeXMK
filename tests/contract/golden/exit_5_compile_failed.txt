@@ -1,0 +1,30 @@
+PyTeXMK 版本: <VER>
+PyTeXMK 开始运行...
+通过根目录下唯一主文件指定待编译主文件为: main.tex
+
+==============================================================================
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX| 开始预处理 |XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+==============================================================================
+
+原生目录构建：辅助文件直接写入 ./Auxiliary/
+
+==============================================================================
+XXXXXXXXXXXXXXXXXXXXXXXXXXXX| 1 次 XeLaTeX 编译 |XXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+==============================================================================
+
+运行命令: xelatex -shell-escape -recorder -file-line-error -halt-on-error
+          -synctex=1 -interaction=nonstopmode -output-directory=Auxiliary
+          -jobname=main main.tex
+正在XeLaTeX…
+ERROR    XeLaTeX 编译失败, 请查看日志文件以获取详细信息: Auxiliary/main.log:76
+编译失败，发现 1 个错误
+================================ 错误汇总 · 1 ================================
++-- [一般编译] · 1 -----------------------------------------------------------
+    [E] main.tex:3 --> Undefined control sequence.
+        ↳ 未定义命令
+          `/undefinedmacro`：检查拼写/大小写；若是宏包提供的命令，确认对应
+          /usepackage 已加载。
+完整日志: Auxiliary/main.log
+排查入口: pytexlogs check Auxiliary/main.log --open
+下一步：先修上面的 ERROR（按 file:line 定位）再重跑；只剩排版/字体警告且 PDF 正常时可继续。
+编译失败，已退出

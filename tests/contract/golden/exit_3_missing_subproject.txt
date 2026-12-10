@@ -1,0 +1,5 @@
+PyTeXMK 版本: <VER>
+PyTeXMK 开始运行...
+ERROR    未找到子项目: no-such-subproject
+WARNING  可运行 pytexmk -ls 写回子项目清单, 或检查根配置  段
+未找到指定的子项目，已退出
