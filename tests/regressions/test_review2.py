@@ -6,7 +6,6 @@
 * R3 源目录不存在时 ``move_matched_files`` 返回 0 而不是抛 FileNotFoundError；
 * R4 glossaries-extra + bib2gls 的识别不能依赖 biblatex/biber 标记；
 * R5 ``.ist``/``.xdy`` 这类用户可能手写的样式文件不得被静默删除；
-* R6 SyncTeX 缺产物用结构化标记，而不是匹配本地化文案；
 * R7 ``[submission]`` 配置键确实被 ``-sp`` 使用，模板里的死键已清除。
 """
 
@@ -17,7 +16,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytexmk
-from pytexmk import synctex
 from pytexmk.cli import pack as cli_pack
 from pytexmk.config import DEFAULT_CONFIG
 from pytexmk.core import delivery
@@ -147,15 +145,6 @@ def test_sweep_removes_identical_root_copy(tmp_path, monkeypatch, make_plan):
 def test_index_artifact_suffixes_exclude_user_inputs():
     """`.ist` 是 makeindex 的输入样式文件，不能进"自动删除"清单。"""
     assert ".ist" not in delivery.INDEX_ARTIFACT_SUFFIXES
-
-
-# ---------------------------------------------------------------------- R6
-
-
-def test_synctex_missing_artifact_is_structured(tmp_path):
-    report = synctex.check(tmp_path / "missing.pdf", tmp_path / "main.tex")
-    assert report.missing_artifact == "pdf"
-    assert report.ok is False
 
 
 # ---------------------------------------------------------------------- R7

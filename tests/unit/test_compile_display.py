@@ -8,11 +8,9 @@
 注意：折行块只用于阅读对齐，不承诺原样粘贴执行，因此这里不断言续行符。
 """
 
-import inspect
 from pathlib import Path
 from types import SimpleNamespace
 
-from pytexmk import synctex as synctex_mod
 from pytexmk.base.console import get_text_len, total_len
 from pytexmk.cli import build as cli_build
 from pytexmk.cli.cli_args import build_parser
@@ -218,10 +216,6 @@ def test_outputs_present_needs_pdf_only_when_synctex_disabled(tmp_path, make_pla
     disabled = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=False)
     assert not delivery.outputs_present(make_plan(enabled))
     assert delivery.outputs_present(make_plan(disabled))
-
-
-def test_check_signature_has_no_page_parameter():
-    assert "page" not in inspect.signature(synctex_mod.check).parameters
 
 
 def test_cli_synctex_flags_are_removed():

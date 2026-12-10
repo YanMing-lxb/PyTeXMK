@@ -207,9 +207,9 @@ def _submission_pack(args, state: WorkflowState) -> None:
     """生成投稿 zip，打印摘要；正文不做自动转换，问题在面板下方逐条报出。"""
     from ..core.submission import (
         MissingFlsError,
-        _validation_warning_items,
         build_pack,
         count_submission_files,
+        validation_warning_items,
     )
 
     submit_dir = state.submission_output_dir
@@ -342,7 +342,7 @@ def _submission_pack(args, state: WorkflowState) -> None:
     if validation is not None:
         validation_warnings = {
             f"{label}: {', '.join(names)}"
-            for label, names in _validation_warning_items(validation)
+            for label, names in validation_warning_items(validation)
         }
         warnings = [warning for warning in warnings if warning not in validation_warnings]
     _print_pack_warnings(warnings)

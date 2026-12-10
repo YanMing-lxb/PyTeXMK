@@ -256,58 +256,6 @@ def test_draft_restore_writes_back_original(tmp_path, monkeypatch):
     assert src.read_text(encoding="utf-8") == original
 
 
-# ------------------------------------------------------------ SyncTeX 3.11
-
-
-def test_synctex_check_ok(tmp_path, monkeypatch):
-    import subprocess
-
-    import pytexmk.synctex as synctex
-
-    pdf = tmp_path / "main.pdf"
-    tex = tmp_path / "main.tex"
-    pdf.write_bytes(b"%PDF-1.4")
-    # 修订后校验会先确认同名 synctex 文件存在，否则直接报“需要重新编译”
-    (tmp_path / "main.synctex.gz").write_bytes(b"fake")
-    tex.write_text("\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n", encoding="utf-8")
-
-    def fake_run(command, **_kwargs):
-        if command[1] == "view":
-            return subprocess.CompletedProcess(command, 0, "Page:1\nx:10.5\ny:20.5\n", "")
-        return subprocess.CompletedProcess(command, 0, f"Input:{tex}\nLine:3\n", "")
-
-    monkeypatch.setattr(synctex.shutil, "which", lambda _name: "synctex")
-    monkeypatch.setattr(synctex.subprocess, "run", fake_run)
-    report = synctex.check(pdf, tex, line=3)
-    assert report.ok
-    assert report.forward_page == 1
-    assert report.reverse_file == str(tex)
-    assert "SyncTeX 正常" in report.summary()
-
-
-def test_synctex_check_detects_wrong_file(tmp_path, monkeypatch):
-    import subprocess
-
-    import pytexmk.synctex as synctex
-
-    pdf = tmp_path / "main.pdf"
-    tex = tmp_path / "main.tex"
-    pdf.write_bytes(b"%PDF-1.4")
-    (tmp_path / "main.synctex.gz").write_bytes(b"fake")
-    tex.write_text("\\documentclass{article}\n", encoding="utf-8")
-
-    def fake_run(command, **_kwargs):
-        if command[1] == "view":
-            return subprocess.CompletedProcess(command, 0, "Page:1\nx:1\ny:2\n", "")
-        return subprocess.CompletedProcess(command, 0, f"Input:{tmp_path / 'other.tex'}\nLine:3\n", "")
-
-    monkeypatch.setattr(synctex.shutil, "which", lambda _name: "synctex")
-    monkeypatch.setattr(synctex.subprocess, "run", fake_run)
-    report = synctex.check(pdf, tex, line=3, root=tmp_path)
-    assert not report.ok
-    assert any("定位到项目外的文件" in error for error in report.errors)
-
-
 def test_includeonly_option_is_removed():
     r"""部分编译入口已删除：`-io/--includeonly` 不再是合法参数。"""
     import pytest

@@ -46,8 +46,8 @@ from .verify import (
     _manifest_checklist,
     _run_validation,
     _sanitize_manifest_lines,
-    _validation_warning_items,
     _write_diagnostic_log,
+    validation_warning_items,
 )
 
 _ = set_language("submission")
@@ -444,7 +444,7 @@ def build_pack(
             warnings=bib_warnings
             + [
                 f"{label}: {', '.join(names)}"
-                for label, names in _validation_warning_items(validation)
+                for label, names in validation_warning_items(validation)
             ],
         )
         # 与 zip 同目录的 <包名>.log：终端只提示路径，明细全部落盘。
@@ -681,7 +681,7 @@ def build_pack_em(
             warnings=warnings
             + [
                 f"{label}: {', '.join(names)}"
-                for label, names in _validation_warning_items(validation)
+                for label, names in validation_warning_items(validation)
             ],
         )
         result.log_path = result.zip_path.with_suffix(".log")

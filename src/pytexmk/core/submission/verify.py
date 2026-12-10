@@ -83,7 +83,7 @@ def _probe_engine(engine: str) -> tuple[str, str]:
     return version, distribution
 
 
-def _validation_warning_items(validation: EmValidation) -> list[tuple[str, list[str]]]:
+def validation_warning_items(validation: EmValidation) -> list[tuple[str, list[str]]]:
     """告警级验证信号：未定义交叉引用 / 文献引用；不阻断候选包发布。
 
     返回 ``(标签, 名称清单)`` 列表，供面板黄色告警与诊断日志复用同一口径。
@@ -384,7 +384,7 @@ def _diagnostic_log_text(result: PackResult) -> str:
                 lines.append(f"{_('- 验证 PDF 页数')}: {validation.pdf_pages}")
             if validation.rounds is not None:
                 lines.append(f"{_('- 验证轮数')}: {validation.rounds}")
-            for label, names in _validation_warning_items(validation):
+            for label, names in validation_warning_items(validation):
                 lines.append(f"- {label}: {', '.join(names)}")
         else:
             lines.append(_("- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"))
@@ -440,7 +440,7 @@ def _em_diagnostic_text(
             lines.append(f"{_('- 验证 PDF 页数')}: {validation.pdf_pages}")
         if result.notes_path is not None:
             lines.append(f"{_('- 上传指南')}: {result.notes_path}")
-        for label, names in _validation_warning_items(validation):
+        for label, names in validation_warning_items(validation):
             lines.append(f"- {label}: {', '.join(names)}")
     else:
         lines.append(_("- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"))

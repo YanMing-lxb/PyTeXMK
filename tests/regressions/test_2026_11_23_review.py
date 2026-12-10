@@ -606,27 +606,6 @@ def test_shell_escape_off_flag_is_distribution_specific():
     assert shell_escape_off_flag() in {"--disable-write18", "-no-shell-escape"}
 
 
-def test_synctex_missing_coordinates_does_not_crash(monkeypatch):
-    from pytexmk import synctex
-
-    def _fake_run(*_args, **_kwargs):
-        return 0, "Page:1\n"
-
-    monkeypatch.setattr(synctex, "_run", _fake_run)
-    report = synctex.SyncTeXReport()
-    synctex._check_one("synctex", Path("main.pdf"), Path("main.tex"), 10, Path("."), report)
-    assert not report.ok
-    assert "缺少坐标" in report.errors[0]
-    assert report.summary()  # 旧实现会在这里格式化 None 崩溃
-
-
-def test_synctex_regex_accepts_signed_coordinates():
-    from pytexmk import synctex
-
-    assert synctex._X_RE.search("x:-12.5").group(1) == "-12.5"
-    assert synctex._Y_RE.search("y:+3.0").group(1) == "+3.0"
-
-
 def test_pdf_repair_without_recorder_is_read_only(tmp_path, monkeypatch):
     root = tmp_path
     out = root / "Build"

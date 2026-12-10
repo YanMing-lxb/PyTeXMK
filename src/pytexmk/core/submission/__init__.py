@@ -86,8 +86,8 @@ from .verify import (
     _probe_engine,
     _run_validation,
     _sanitize_manifest_lines,
-    _validation_warning_items,
     _write_diagnostic_log,
+    validation_warning_items,
 )
 
 #: 对外出口：公开 API 与既有测试直接引用的内部符号一并转发，保证模块级访问面不变。
@@ -119,7 +119,7 @@ __all__ = [
     "_NO_FILE_RE",
     "_MIKTEX_MARKERS",
     "_probe_engine",
-    "_validation_warning_items",
+    "validation_warning_items",
     "_default_em_validator",
     "_run_validation",
     "EmEntry",
