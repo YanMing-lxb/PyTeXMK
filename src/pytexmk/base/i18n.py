@@ -136,7 +136,9 @@ def set_language(lang_file):
     elif getattr(sys, "frozen", False):
         locale_path = Path(sys.executable).parent / "locale"
     else:
-        locale_path = Path(__file__).resolve().parent / "locale"
+        # 本模块从 pytexmk/language.py 搬到 pytexmk/base/i18n.py，locale/ 仍在包根：
+        # 这里必须多跳一级，否则英文界面会静默回退成中文
+        locale_path = Path(__file__).resolve().parent.parent / "locale"
 
     if raw.startswith("zh"):
         translation = gettext.NullTranslations()

@@ -93,20 +93,17 @@ if sys.platform == "win32":
     sys.stderr = _swap("stderr", sys.stderr, readable=False, writable=True)
     sys.stdin = _swap("stdin", sys.stdin, readable=True, writable=False)
 
-_VERSION_FLAGS = frozenset({"-v", "--version"})
-
-
 def _print_version_and_return() -> bool:
     """``python -m pytexmk.cli --version`` 的轻量快速路径。
 
-    ``_launcher`` 只覆盖安装入口与 ``python -m pytexmk``；直接跑
+    判定与打印都在 ``base.version`` 里，与安装入口共用同一份实现；直接跑
     ``python -m pytexmk.cli`` 时曾先导入 ``cli_args``（连带 rich/argparse），
     使版本号查询多花约 70 ms。这里在导入 CLI 解析器之前直接返回。
     """
-    if len(sys.argv) == 2 and sys.argv[1] in _VERSION_FLAGS:
-        from pytexmk.version import __version__, script_name
+    from pytexmk.base.version import is_version_request, print_version
 
-        print(f"{script_name} {__version__}")
+    if is_version_request(sys.argv):
+        print_version()
         return True
     return False
 
@@ -131,13 +128,13 @@ def main():
     try:
         run_workflow(args)
     except KeyboardInterrupt:
-        from ..language import set_language
+        from ..base.i18n import set_language
 
         _ = set_language("cli_workflow")
         message = _("PyTeXMK 已被用户中断")
         try:
             # 确保 console 已初始化（如果在 _ = set_language 之前就按 Ctrl+C）
-            from pytexmk.ui_theme import console
+            from pytexmk.base.console import console
 
             console.print()
             console.print("[bold yellow]" + message + "[/bold yellow]")

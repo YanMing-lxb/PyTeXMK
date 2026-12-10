@@ -8,7 +8,7 @@ from io import StringIO
 import pytest
 from rich.console import Console
 
-import pytexmk.ui_messages as ui_messages
+from pytexmk.base import messages as ui_messages
 
 
 @pytest.fixture

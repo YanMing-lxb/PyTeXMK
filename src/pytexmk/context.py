@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pytexmk.language import set_language
+from pytexmk.base.i18n import set_language
 
 _ = set_language("context")
 

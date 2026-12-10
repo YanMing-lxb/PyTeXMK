@@ -29,7 +29,7 @@ elif sys.platform == "linux":
 
 
 def _read_version():
-    version_file = SRC_DIR / "version.py"
+    version_file = SRC_DIR / "base" / "version.py"
     match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', version_file.read_text(encoding="utf-8"))
     if match:
         return match.group(1)

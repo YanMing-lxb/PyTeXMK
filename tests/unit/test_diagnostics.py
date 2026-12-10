@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from pytexmk import diagnostics
-from pytexmk.timing import get_text_len
+from pytexmk.base.console import get_text_len
 
 # 0.6.3 的 diagnose 展示层契约：等级顺序取自库、hint 带 tool_name 作用域、
 # JSON issue 带稳定 rule_id、报告路径以实际落盘结果为准、摘要宽度跟随 78 列横幅。

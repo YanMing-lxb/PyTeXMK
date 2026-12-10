@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from pytexmk.base.console import console
+from pytexmk.base.exit import EXIT_CONFIG_ERROR
 from pytexmk.cli import cli_config, cli_early
-from pytexmk.lifecycle import EXIT_CONFIG_ERROR
-from pytexmk.ui_theme import console
 
 LOGGER = logging.getLogger("test.cli_early")
 

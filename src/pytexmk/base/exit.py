@@ -1,8 +1,8 @@
 """PyTeXMK 生命周期管理：统一退出流程。"""
 import sys
 
-from pytexmk.language import set_language
-from pytexmk.ui_theme import console
+from pytexmk.base.console import console
+from pytexmk.base.i18n import set_language
 
 _ = set_language("lifecycle")
 

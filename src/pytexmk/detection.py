@@ -44,7 +44,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from pytexmk.language import set_language
+from pytexmk.base.i18n import set_language
 
 _ = set_language("detection")
 

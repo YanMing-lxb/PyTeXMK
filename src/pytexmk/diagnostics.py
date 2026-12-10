@@ -21,9 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pytexmk.language import get_locale_lang, set_language
-from pytexmk.timing import get_text_len, total_len
-from pytexmk.ui_theme import console
+from pytexmk.base.console import console, get_text_len, total_len
+from pytexmk.base.i18n import get_locale_lang, set_language
 
 _ = set_language("diagnostics")
 
@@ -63,7 +62,7 @@ def _run_pipeline(
 
 def _version_string() -> str:
     try:
-        from pytexmk.version import __version__
+        from pytexmk.base.version import __version__
 
         return __version__
     except Exception:

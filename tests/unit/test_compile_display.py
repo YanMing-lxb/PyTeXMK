@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pytexmk import synctex as synctex_mod
+from pytexmk.base.console import get_text_len, total_len
 from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_args import build_parser
 from pytexmk.compile import CompileLaTeX
@@ -21,7 +22,6 @@ from pytexmk.subprocess_runner import (
     shorten_command,
     wrap_command,
 )
-from pytexmk.timing import get_text_len, total_len
 
 PREFIX = " " * get_text_len("运行命令: ")
 

@@ -34,7 +34,7 @@ from shared.utils import console, run_command
 
 
 def _get_version():
-    version_file = Path("src/pytexmk/version.py")
+    version_file = Path("src/pytexmk/base/version.py")
     if not version_file.exists():
         raise FileNotFoundError(f"文件 {version_file} 不存在")
 

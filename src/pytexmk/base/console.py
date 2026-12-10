@@ -1,39 +1,102 @@
-"""
- =======================================================================
- ····Y88b···d88P················888b·····d888·d8b·······················
- ·····Y88b·d88P·················8888b···d8888·Y8P·······················
- ······Y88o88P··················88888b·d88888···························
- ·······Y888P··8888b···88888b···888Y88888P888·888·88888b·····d88b·······
- ········888······"88b·888·"88b·888·Y888P·888·888·888·"88b·d88P"88b·····
- ········888···d888888·888··888·888··Y8P··888·888·888··888·888··888·····
- ········888··888··888·888··888·888···"···888·888·888··888·Y88b·888·····
- ········888··"Y888888·888··888·888·······888·888·888··888··"Y88888·····
- ·······························································888·····
- ··························································Y8b·d88P·····
- ···························································"Y88P"······
- =======================================================================
+"""终端输出通道：Console 单例、可切换流、显示宽度度量与日志配置。
 
- -----------------------------------------------------------------------
-Author       : 焱铭
-Date         : 2024-07-23 20:20:00 +0800
-LastEditTime : 2025-05-06 22:08:13 +0800
-Github       : https://github.com/YanMing-lxb/
-FilePath     : /PyTeXMK/src/pytexmk/logger_config.py
-Description  :
- -----------------------------------------------------------------------
+合并自原 ``ui_theme`` 与 ``logger_config``：两者共用同一个 Console 流，
+"流被谁切走"本来是一件事，拆在两个模块里只会让切换点分散。
 """
 
 import logging
 import shutil
+import sys
+import unicodedata
 
 from rich.console import Console
-from rich.logging import RichHandler  # 导入rich库的日志处理模块
+from rich.logging import RichHandler
 from rich.text import Text
+from rich.theme import Theme
 
-from pytexmk.language import set_language
-from pytexmk.ui_theme import console_stream, custom_theme
+from pytexmk.base.i18n import set_language
 
 _ = set_language("logger_config")
+
+#: 终端版式宽度：横幅、分隔线、面板统一按这个宽度排版
+total_len = 78
+
+
+def get_text_len(text: str) -> int:
+    """按终端显示宽度计算字符串长度（东亚宽字符算 2 列）。"""
+    return sum(2 if unicodedata.east_asian_width(ch) in {"W", "F"} else 1 for ch in text)
+
+
+custom_theme = Theme(
+    {
+        "success": "bold green",
+        "warning": "bold yellow",
+        "error": "bold red",
+        "info": "bold blue",
+        "status": "bold cyan",
+        "time": "bold magenta",
+    }
+)
+
+
+class _SwappableStream:
+    """rich Console 只持有一个流引用；``--json`` 时要整体切到 stderr。
+
+    ``Console`` 在构造时就固定了 ``file``，事后给 ``console.file`` 赋值没有 setter，
+    所以这里包一层代理：所有模块共享同一个 ``console``，切目标只改代理内部引用。
+
+    没有显式切换时按 ``sys.stdout`` **动态**解析：rich 原本就是写时取 ``sys.stdout``，
+    若在导入期就钉住真实流，``contextlib.redirect_stdout`` / pytest ``capsys`` 之类
+    重定向会全部失效（rich 输出跑到原始终端，调用方拿不到）。
+    """
+
+    def __init__(self, override=None):
+        self._override = override
+
+    @property
+    def _target(self):
+        return self._override if self._override is not None else sys.stdout
+
+    def switch_to(self, target) -> None:
+        self._override = target
+
+    def restore(self) -> None:
+        """回到“跟随 ``sys.stdout``”的默认状态。"""
+        self._override = None
+
+    def write(self, text) -> None:
+        self._target.write(text)
+
+    def flush(self) -> None:
+        self._target.flush()
+
+    def isatty(self) -> bool:
+        return bool(getattr(self._target, "isatty", lambda: False)())
+
+    def fileno(self) -> int:
+        return self._target.fileno()
+
+    @property
+    def encoding(self) -> str:
+        return getattr(self._target, "encoding", "utf-8") or "utf-8"
+
+    @property
+    def errors(self) -> str:
+        return getattr(self._target, "errors", "strict") or "strict"
+
+    def close(self) -> None:  # rich 退出时可能调用，代理本身不能关掉真实流
+        return None
+
+
+console_stream = _SwappableStream()
+console = Console(theme=custom_theme, legacy_windows=False, file=console_stream)
+
+# curated 分段面板专用通道：批次子项目/投稿包静默原始 chatter 时，面板阶段头、
+# 逐轮行与后处理块仍要实时落到真实 stdout；独立代理不被 ``suppressed_output``
+# 切到 devnull。缺省同样跟随 ``sys.stdout``，capsys / redirect_stdout 可捕获。
+presenter_stream = _SwappableStream()
+presenter = Console(theme=custom_theme, legacy_windows=False, file=presenter_stream)
+
 
 #: 日志正文的最大显示宽度。终端更窄时跟随终端，避免在窄窗口里反复折行。
 LOG_LINE_WIDTH = 100

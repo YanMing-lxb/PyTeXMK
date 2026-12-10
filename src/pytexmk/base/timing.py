@@ -12,22 +12,18 @@ import logging
 import math
 import re
 import time
-import unicodedata
 from typing import NamedTuple
 
 from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from pytexmk.language import set_language
-from pytexmk.ui_theme import console
+from pytexmk.base.console import console, total_len
+from pytexmk.base.i18n import set_language
 
 logger = logging.getLogger(__name__)
 
 _ = set_language("timing")
-
-total_len = 78
-
 
 class Timed(NamedTuple):
     """time_count 的返回值：耗时（秒）、被调函数的返回值、异常（成功为 None）。
@@ -51,11 +47,6 @@ def time_count(fun, *args, **kwargs) -> Timed:
         logger.error(_("执行函数 %(args)s 时出错: ") % {"args": {fun.__name__}} + str(e))
         raise
     return Timed(round(time.perf_counter() - time_start, 4), fun_return, None)
-
-
-def get_text_len(text: str) -> int:
-    """按终端显示宽度计算字符串长度（东亚宽字符算 2 列）。"""
-    return sum(2 if unicodedata.east_asian_width(ch) in {"W", "F"} else 1 for ch in text)
 
 
 #: 固定步骤的 slug → msgid（msgid 在运行时才翻译）

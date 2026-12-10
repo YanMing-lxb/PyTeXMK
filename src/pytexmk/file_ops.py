@@ -6,7 +6,7 @@ import time
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from pytexmk.language import set_language
+from pytexmk.base.i18n import set_language
 from pytexmk.layout import CLEAN_EXCLUDED_DIRS
 
 _ = set_language("file_ops")

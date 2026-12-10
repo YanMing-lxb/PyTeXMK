@@ -45,7 +45,7 @@ Description  :
 import logging
 from pathlib import Path
 
-from pytexmk.language import set_language
+from pytexmk.base.i18n import set_language
 from pytexmk.layout import CHECKED_AUX_SUFFIXES
 
 _ = set_language("aux_repair")

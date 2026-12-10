@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk import language
 from pytexmk import submission as sub
+from pytexmk.base import i18n as language
 from pytexmk.submission import (
     EmPackError,
     EmValidation,

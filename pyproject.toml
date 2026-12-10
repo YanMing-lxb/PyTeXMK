@@ -89,7 +89,7 @@ dev = [
 ]
 
 [tool.setuptools.dynamic]
-version = { attr = "pytexmk.version.__version__" }
+version = { attr = "pytexmk.base.version.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

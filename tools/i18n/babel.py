@@ -32,12 +32,10 @@ def _get_modules():
         matches = pattern.findall(content)
         if len(matches) == 0:
             continue
-        if len(matches) >= 2:
-            console.print(f"文件 {p} 出现多个 domain {matches}，取第一个 {matches[0]}", style="warning")
-        domain = matches[0]
-        if domain not in domain_map:
-            domain_map[domain] = []
-        domain_map[domain].append(p.resolve())
+        # 一个文件可以承载多个翻译域（base/messages.py 同时提供 ui_messages 与
+        # compile_report）：文件要登记进每一个域，否则该域的 .pot 会漏掉这些条目。
+        for domain in dict.fromkeys(matches):
+            domain_map.setdefault(domain, []).append(p.resolve())
     return sorted(domain_map.items(), key=lambda x: x[0])
 
 

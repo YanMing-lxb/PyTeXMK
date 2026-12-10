@@ -3,11 +3,11 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from pytexmk.base.console import console
+from pytexmk.base.exit import EXIT_ERROR, exit_pytexmk
+from pytexmk.base.i18n import set_language
 from pytexmk.file_ops import atomic_write_text
-from pytexmk.language import set_language
-from pytexmk.lifecycle import EXIT_ERROR, exit_pytexmk
 from pytexmk.subproject_scanner import has_magic
-from pytexmk.ui_theme import console
 
 _ = set_language("tex_project")
 

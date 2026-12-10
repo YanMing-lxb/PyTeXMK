@@ -4,7 +4,7 @@ import locale
 
 import pytest
 
-from pytexmk import language
+from pytexmk.base import i18n as language
 
 
 @pytest.fixture(autouse=True)

@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from pytexmk.base.version import __version__
 from pytexmk.compile_engine import _build_key, _build_options
-from pytexmk.version import __version__
 
 BASE = {
     "engine": "XeLaTeX",

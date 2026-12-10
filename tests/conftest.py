@@ -20,7 +20,7 @@ os.environ["LANGUAGE"] = "zh_CN.UTF-8"
 for _env in ("LC_ALL", "LC_CTYPE", "LANG"):
     os.environ.setdefault(_env, "zh_CN.UTF-8")
 
-from pytexmk import language  # noqa: E402
+from pytexmk.base import i18n as language  # noqa: E402
 from pytexmk.config import ConfigParser  # noqa: E402
 
 _LAYER_MARKERS = {

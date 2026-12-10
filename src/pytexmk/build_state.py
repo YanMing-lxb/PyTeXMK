@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 from pytexlogs import ProjectStateStore
 
-from .language import set_language
+from .base.i18n import set_language
 from .layout import SOURCE_SNAPSHOT_EXCLUDED_SUFFIXES
 
 _ = set_language("build_state")

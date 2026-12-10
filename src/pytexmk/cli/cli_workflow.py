@@ -4,18 +4,17 @@ import argparse
 from collections.abc import Callable
 from pathlib import Path
 
-from ..config import ConfigParser
-from ..language import set_language
-from ..logger_config import setup_logger
-from ..ui_messages import (
+from ..base.console import console, setup_logger
+from ..base.i18n import set_language
+from ..base.messages import (
     category_header,
     panel_kv,
     panel_rule,
     print_message,
     suppressed_output,
 )
-from ..ui_theme import console
-from ..version import __version__
+from ..base.version import __version__
+from ..config import ConfigParser
 from . import cli_compile, cli_context, cli_early
 from .cli_state import WorkflowState
 
@@ -130,7 +129,7 @@ def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logge
     """用独立子进程并发编译多个子项目；结果保持原始顺序。"""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR
+    from ..base.exit import EXIT_COMPILE_FAILED, EXIT_ERROR
     from . import cli_batch
 
     jobs = min(max(1, int(getattr(args, "jobs", 1) or 1)), len(targets))
@@ -240,8 +239,8 @@ def _run_all_subprojects(args, cp, logger) -> None:
     import contextlib
     import time
 
-    from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
-    from ..timing import pair_stats_table, print_elapsed
+    from ..base.exit import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
+    from ..base.timing import pair_stats_table, print_elapsed
 
     original_cwd = Path.cwd()
     started_batch = time.perf_counter()

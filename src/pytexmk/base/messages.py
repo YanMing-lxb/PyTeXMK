@@ -1,3 +1,9 @@
+"""终端呈现构件：横幅、分隔线、面板 KV、折行与编译检测报告表。
+
+这一层只排版、不判定。它认识"编译轮次""交叉引用"这类产品名词（文案本身就是
+产品的一部分），但不决定该不该再编一轮。
+"""
+
 import contextlib
 import logging
 import os
@@ -6,13 +12,16 @@ from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from pytexmk.language import set_language
-from pytexmk.timing import get_text_len, total_len
-from pytexmk.ui_theme import console, console_stream
+from .console import console, console_stream, get_text_len, total_len
+from .i18n import set_language
 
 logger = logging.getLogger(__name__)
 
 _ = set_language("ui_messages")
+#: 编译报告表的文案在独立 .mo 域里。与 ui_messages 共用同一个翻译函数会让
+#: 英文界面回退成中文，因此保留第二个翻译入口（域仍是 compile_report）。
+_compile = set_language("compile_report")
+
 
 # 各状态对应的样式配置：(装饰字符, 装饰样式, 外围分隔线样式, 消息样式)
 # 阶段开始/进行中用 X；成功用 ▓ 红底白字；警告黄色 !；错误红色 ✕。
@@ -218,3 +227,110 @@ def magic_comment_desc_table():
         logger.error(_("打印魔法注释说明表时出错: ") + str(e))
     else:
         return table
+
+
+DIVIDER_CHAR = "-"
+DIVIDER_STYLE = "cyan bold"
+
+
+def print_compile_separator(divider_char: str = DIVIDER_CHAR, style: str = DIVIDER_STYLE) -> None:
+    console.print(divider_char * total_len, style=style)
+
+
+ORDER: list[tuple[str, str, tuple[str, str]]] = [
+    (_compile("文献检测"), "bib", (_compile("参考文献引用计数无变化，参考文献解析稳定"), _compile("需要额外执行编译以解析生成参考文献"))),
+    (_compile("索引检测"), "idx", (_compile("索引词汇表内容未变动，索引生成稳定"), _compile("索引文件存在变动，需要重新编译索引"))),
+    (_compile("目录变化"), "toc", (_compile("目录条目未发生变更，目录生成稳定"), _compile("目录内容发生变动，需要重新生成目录"))),
+    (_compile("交叉引用"), "aux", (_compile("交叉引用锚点未发生变更，引用解析稳定"), _compile("辅助文件已发生变更，需再次编译解析引用关系"))),
+    (_compile("书签文件"), "out", (_compile("PDF 书签条目未发生变更，书签生成稳定"), _compile("PDF 书签信息发生变动，需要重新生成书签"))),
+    (_compile("日志信号"), "log", (_compile("未检测到需要重编译的 LaTeX 警告信号，本次迭代稳定"), _compile("日志检测到重编译警告，要求多次迭代编译"))),
+]
+
+NAME_WIDTH = 8
+
+# 停止原因 → 结论文案。用常量而非散落的 if 分支，便于新增停止策略时只改一处。
+STOP_REASON_MESSAGES: dict[str, str] = {
+    "converged": _compile("无需额外执行 %(prog)s 编译。"),
+    "stable": _compile("辅助文件与日志信号均已稳定，继续编译不会再改变结果，已提前停止。"),
+    "fixed_point": _compile("本轮编译未改变任何辅助文件（已到达不动点），继续编译不会产生新结果，已提前停止。"),
+    "cycle": _compile("检测到辅助文件在两种状态之间循环震荡，继续编译无法收敛，已提前停止。"),
+    "log_stalled": _compile("日志中只剩未定义引用/重复标签这类必须改源码才能消除的信号，再编译不会改变结果，已提前停止。"),
+    "tool-pending": _compile("外部工具（BibTeX/索引等）刚生成了新的辅助文件，但额外编译预算已用尽；TeX 尚未把这些结果读进 PDF，构建未完全收敛。"),
+    "limit": _compile("已达额外编译安全上限，停止调度。"),
+}
+
+
+def print_compile_report(
+    round_index: int,
+    next_extra_compilations: int,
+    total_compilations: int,
+    dims: dict[str, int],
+    compiled_program: str = "",
+    *,
+    max_extra: int,
+    reached_limit: bool = False,
+    stop_reason: str = "",
+) -> None:
+    actual_program = compiled_program
+
+    console.print(
+        "[bold magenta][" + _compile("检测报告") + "][/bold magenta] "
+        "[yellow](" + _compile("第") + " " + str(round_index) + " " + _compile("轮") + ")[/yellow] "
+    )
+
+    for name, tag, (stable_msg, unstable_msg) in ORDER:
+        val = dims.get(tag, -1)
+        if val < 0:
+            # 项目未使用该功能模块，跳过报告输出，避免误导性的"稳定"提示
+            continue
+        if val == 0:
+            mark = "[bold green][√][/bold green]"
+            detail = f"[green]{stable_msg}[/green]"
+        else:
+            mark = r"[bold yellow]\[x][/bold yellow]"
+            detail = f"[yellow]{unstable_msg}[/yellow]"
+        console.print(
+            f" [bold cyan]{name:<{NAME_WIDTH}s}[/bold cyan]"
+            f"[bold]({tag})[/bold] : {mark} --> {detail}"
+        )
+
+    console.print()
+
+    # all_zero 只判断启用维度（val >= 0）的状态，未启用维度不参与
+    active_vals = [dims.get(tag, -1) for _, tag, _ in ORDER if dims.get(tag, -1) >= 0]
+    all_zero = all(v == 0 for v in active_vals) if active_vals else True
+
+    reason = stop_reason or ("converged" if all_zero else "")
+    if not reason and reached_limit:
+        reason = "limit"
+
+    if reason == "converged":
+        console.print(
+            "[bold magenta]" + _compile("结论：") + "[/bold magenta] "
+            "[green]" + _compile("无需额外执行 %(prog)s 编译。") % {"prog": actual_program} + "[/green]"
+        )
+        console.print(
+            "[cyan]" + _compile("本次累计编译总次数：%(total)s 次") % {"total": total_compilations} + "[/cyan]"
+        )
+    elif reason:
+        style = "bold red" if reason == "limit" else "bold yellow"
+        template = STOP_REASON_MESSAGES.get(reason, STOP_REASON_MESSAGES["stable"])
+        console.print(
+            "[bold magenta]" + _compile("结论：") + "[/bold magenta] "
+            f"[{style}]" + template % {"prog": actual_program} + f"[/{style}]"
+        )
+        console.print(
+            "[cyan]" + _compile("本次累计编译总次数：%(total)s 次") % {"total": total_compilations} + "[/cyan]"
+        )
+    else:
+        console.print(
+            "[bold magenta]" + _compile("结论：") + "[/bold magenta] "
+            "[yellow]"
+            + _compile("需额外进行 %(next)s 次 %(prog)s 编译。") % {"next": next_extra_compilations, "prog": actual_program}
+            + "[/yellow]"
+        )
+
+    if reached_limit and reason != "limit":
+        console.print(
+            "[bold red]" + _compile("已达 %(max_extra)s 次额外编译安全上限，停止调度。") % {"max_extra": max_extra} + "[/bold red]"
+        )

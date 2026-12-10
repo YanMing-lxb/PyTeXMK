@@ -156,7 +156,7 @@ def test_failures_are_listed_in_full_only_when_present(tmp_path, capsys):
 
 def test_long_failure_reason_wraps_and_aligns(tmp_path, capsys):
     """超宽原因不截断：换行并缩进到原因列，仍是“一处一块”。"""
-    from pytexmk.timing import get_text_len
+    from pytexmk.base.console import get_text_len
 
     reason = "[WinError 32] 另一个程序正在使用此文件，进程无法访问，请关闭预览器后重试。"
     cli_compile._print_clean_report(

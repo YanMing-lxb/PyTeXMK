@@ -22,7 +22,7 @@ from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR
+from ..base.exit import EXIT_COMPILE_FAILED, EXIT_ERROR
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _TAIL_LIMIT = 16000

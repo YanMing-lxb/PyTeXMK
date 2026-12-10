@@ -5,8 +5,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from pytexmk.base.i18n import set_language
 from pytexmk.file_ops import atomic_write_text
-from pytexmk.language import set_language
 from pytexmk.paths import get_app_path
 
 _ = set_language("config")

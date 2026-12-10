@@ -11,11 +11,11 @@ from typing import Any
 
 from rich.text import Text
 
+from ..base.console import console
+from ..base.i18n import set_language
+from ..base.messages import panel_kv, panel_rule, print_message
 from ..compile import effective_interaction
 from ..config import DEFAULT_CONFIG
-from ..language import set_language
-from ..ui_messages import panel_kv, panel_rule, print_message
-from ..ui_theme import console
 
 _ = set_language("cli_workflow")
 

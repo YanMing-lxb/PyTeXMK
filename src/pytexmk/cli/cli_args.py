@@ -29,10 +29,10 @@ import sys
 
 from rich_argparse import RichHelpFormatter
 
-from ..language import set_language
-from ..ui_messages import magic_comment_desc_table
-from ..ui_theme import console
-from ..version import __version__, script_name
+from ..base.console import console
+from ..base.i18n import set_language
+from ..base.messages import magic_comment_desc_table
+from ..base.version import __version__, script_name
 
 _ = set_language("cli_args")
 

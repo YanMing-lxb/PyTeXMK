@@ -35,7 +35,7 @@ def test_redirect_stdout_file_excludes_stderr(tmp_path, monkeypatch):
 
     from rich.console import Console
 
-    from pytexmk import ui_theme
+    from pytexmk.base import console as ui_theme
 
     monkeypatch.setattr(
         subprocess_runner,

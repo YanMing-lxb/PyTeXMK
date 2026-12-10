@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk._launcher import main
-from pytexmk.version import __version__, script_name
+from pytexmk import main
+from pytexmk.base.version import __version__, script_name
 
 
 def _run_version(monkeypatch, capsys, flag: str) -> str:

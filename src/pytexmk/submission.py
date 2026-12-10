@@ -27,8 +27,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .base.i18n import set_language
 from .fls import iter_fls_inputs
-from .language import set_language
 from .layout import (
     AUX_SUFFIXES,
     FLS_IGNORED_SUFFIXES,

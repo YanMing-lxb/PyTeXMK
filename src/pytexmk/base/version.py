@@ -21,7 +21,7 @@ Author       : 焱铭
 Date         : 2026-07-29 22:15:05 +0800
 LastEditTime : 2026-09-25 21:49:27 +0800
 Github       : https://github.com/YanMing-lxb/
-FilePath     : /PyTeXMK/src/pytexmk/version.py
+FilePath     : /PyTeXMK/src/pytexmk/base/version.py
 Description  :
  -----------------------------------------------------------------------
 '''
@@ -29,3 +29,18 @@ Description  :
 script_name = "PyTeXMK"
 __app_name__ = script_name
 __version__ = "1.2.18"
+
+
+#: 版本查询开关。``pytexmk -v`` 与 ``python -m pytexmk.cli --version`` 共用同一份
+#: 判定与打印，避免两个入口各写一遍快速路径。
+VERSION_FLAGS = frozenset({"-v", "--version"})
+
+
+def is_version_request(argv: list[str]) -> bool:
+    """``argv`` 是否只是查询版本（形如 ``pytexmk -v``）。"""
+    return len(argv) == 2 and argv[1] in VERSION_FLAGS
+
+
+def print_version() -> None:
+    """打印单行版本号。"""
+    print(f"{script_name} {__version__}")

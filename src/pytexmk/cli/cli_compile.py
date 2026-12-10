@@ -10,32 +10,32 @@ from rich.text import Text
 
 from .. import layout
 from ..aux_repair import repair_auxiliary_files
-from ..build_state import BuildState, _digest_file
-from ..compile_engine import RUN, _build_key
-from ..diagnostics import report_summary
-from ..file_ops import iter_matched_files
-from ..language import set_language
-from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
-from ..pdf_tools import inspect_pdf
-from ..timing import get_text_len, time_count, time_print, total_len
-from ..ui_messages import (
+from ..base.console import console, get_text_len, presenter, total_len
+from ..base.exit import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
+from ..base.i18n import set_language
+from ..base.messages import (
     category_header as _category_header,
 )
-from ..ui_messages import (
+from ..base.messages import (
     panel_kv as _panel_kv,
 )
-from ..ui_messages import (
+from ..base.messages import (
     panel_rule as _panel_rule,
 )
-from ..ui_messages import (
+from ..base.messages import (
     phase_header,
     print_message,
     suppressed_output,
 )
-from ..ui_messages import (
+from ..base.messages import (
     wrap_display as _wrap_display,
 )
-from ..ui_theme import console, presenter
+from ..base.timing import time_count, time_print
+from ..build_state import BuildState, _digest_file
+from ..compile_engine import RUN, _build_key
+from ..diagnostics import report_summary
+from ..file_ops import iter_matched_files
+from ..pdf_tools import inspect_pdf
 from .cli_panel import CuratedPanel, is_curated, print_compile_round
 from .cli_state import WorkflowState
 
@@ -1368,12 +1368,12 @@ def _outputs_present(state: WorkflowState, tracker: BuildState | None = None) ->
 
 def _current_build_key(state: WorkflowState) -> str:
     """按当前 state 计算构建参数指纹（与 compile_engine 落盘时同口径）。"""
+    from ..base.version import __version__
     from ..compile import (
         detect_shell_escape,
         effective_interaction,
         normalize_shell_escape_flag,
     )
-    from ..version import __version__
 
     if str(state.shell_escape).lower() == "auto":
         # 源文件未变时没有必要把全部 .tex 再读一遍判断 \write18/minted；

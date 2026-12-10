@@ -11,11 +11,10 @@ from typing import Self
 
 from rich.text import Text
 
+from pytexmk.base.console import console, get_text_len, total_len
+from pytexmk.base.i18n import set_language
 from pytexmk.file_ops import FileMoveRemoveManager
-from pytexmk.language import set_language
 from pytexmk.runtime_env import child_env, ensure_writable_temp, external_process_scope
-from pytexmk.timing import get_text_len, total_len
-from pytexmk.ui_theme import console
 
 _ = set_language("subprocess_runner")
 

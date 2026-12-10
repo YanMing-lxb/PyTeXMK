@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk import lifecycle
+from pytexmk.base import exit as lifecycle
 
 
 def test_zero_exits_silently(capsys):

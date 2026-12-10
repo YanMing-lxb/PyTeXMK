@@ -27,10 +27,10 @@ from pathlib import Path
 
 from rich.text import Text
 
+from pytexmk.base.console import console
+from pytexmk.base.i18n import set_language
+from pytexmk.base.messages import panel_kv, print_message
 from pytexmk.fls import iter_fls_inputs
-from pytexmk.language import set_language
-from pytexmk.ui_messages import panel_kv, print_message
-from pytexmk.ui_theme import console
 
 _ = set_language("pdf_tools")
 

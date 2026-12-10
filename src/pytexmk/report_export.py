@@ -13,8 +13,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pytexmk.base.i18n import get_locale_lang
 from pytexmk.file_ops import atomic_write_text
-from pytexmk.language import get_locale_lang
 
 #: 报告里等级从重到轻的展示顺序；未知等级排在最后。
 _LEVEL_ORDER = ("error", "warning", "typesetting", "info", "font", "graphic", "page")

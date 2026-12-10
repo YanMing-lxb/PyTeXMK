@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import pytexmk
-from pytexmk import language
+from pytexmk.base import i18n as language
 from pytexmk.cli import cli_config
 from pytexmk.cli.cli_config import _semantic, _walk, config_errors
 from pytexmk.config import DEFAULT_CONFIG

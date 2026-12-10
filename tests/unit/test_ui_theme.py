@@ -7,7 +7,7 @@ import io
 import sys
 from types import SimpleNamespace
 
-import pytexmk.ui_theme as ui_theme
+from pytexmk.base import console as ui_theme
 
 
 def test_switch_to_and_restore():

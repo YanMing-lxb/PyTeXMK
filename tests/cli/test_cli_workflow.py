@@ -155,7 +155,7 @@ def test_no_project_name_skips_run_but_finalizes(wired):
 
 def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, capsys):
     """``-ap``：子项目条幅按 预处理/编译/后处理 三阶段分步，失败项进 ``+-- [失败]`` 块。"""
-    from pytexmk import lifecycle
+    from pytexmk.base import exit as lifecycle
     from pytexmk.config import ConfigParser
 
     monkeypatch.chdir(tmp_path)
@@ -201,7 +201,7 @@ def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, c
 
 def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
     """批量编译保留实时面板的主文件、逐轮耗时和诊断计数。"""
-    from pytexmk import lifecycle
+    from pytexmk.base import exit as lifecycle
     from pytexmk.cli.cli_panel import CuratedPanel
     from pytexmk.config import ConfigParser
 
@@ -266,9 +266,9 @@ def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
 
 def test_all_subprojects_suppress_child_chatter_by_default(tmp_path, monkeypatch, capsys):
     """``-ap`` 默认收拢子流程回显；``-vb`` 恢复完整命令/逐轮回显。"""
-    from pytexmk import lifecycle
+    from pytexmk.base import exit as lifecycle
+    from pytexmk.base.console import console
     from pytexmk.config import ConfigParser
-    from pytexmk.ui_theme import console
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text('[subprojects]\none = "one"\n', encoding="utf-8")
@@ -354,8 +354,8 @@ def test_sp_with_force_compiles_then_packs(pack_spy):
 
 def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
     """``-sp`` 编译流水账默认隐藏；``-vb`` 恢复回显。"""
+    from pytexmk.base.console import console
     from pytexmk.cli import cli_compile
-    from pytexmk.ui_theme import console
 
     calls: list[str] = []
 
@@ -410,7 +410,7 @@ def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
     )
     monkeypatch.setattr(cli_batch, "BatchWorkerPool", FakeWorkerPool)
     monkeypatch.setattr(
-        "pytexmk.lifecycle.exit_pytexmk",
+        "pytexmk.base.exit.exit_pytexmk",
         lambda code=0: (_ for _ in ()).throw(SystemExit(code)),
     )
 

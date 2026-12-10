@@ -10,9 +10,9 @@ from typing import Any
 
 from rich.text import Text
 
-from ..language import set_language
-from ..ui_messages import panel_kv, phase_header
-from ..ui_theme import presenter
+from ..base.console import presenter
+from ..base.i18n import set_language
+from ..base.messages import panel_kv, phase_header
 
 _ = set_language("cli_workflow")
 

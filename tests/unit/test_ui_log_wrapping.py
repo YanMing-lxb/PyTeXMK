@@ -5,8 +5,7 @@ from io import StringIO
 
 from rich.console import Console
 
-from pytexmk.logger_config import AlignedRichHandler
-from pytexmk.ui_theme import custom_theme
+from pytexmk.base.console import AlignedRichHandler, custom_theme
 
 
 def _logger(width: int) -> tuple[logging.Logger, StringIO]:

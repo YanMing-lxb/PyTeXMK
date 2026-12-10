@@ -17,7 +17,8 @@ import stat
 import time
 from pathlib import Path
 
-from ..language import set_language
+from ..base.console import console
+from ..base.i18n import set_language
 from ..layout import (
     DEPENDENCY_SUFFIXES,
     OUT_SUFFIXES,
@@ -25,7 +26,6 @@ from ..layout import (
     SOURCE_SUFFIXES,
     WATCH_SKIP_DIRS,
 )
-from ..ui_theme import console
 from .cli_state import WorkflowState
 
 _ = set_language("cli_workflow")
@@ -128,7 +128,7 @@ def watch_all_subprojects(args, targets, document, root: Path) -> None:
     每个子项目各自维护快照；根项目快照跳过子项目目录，避免子项目保存时误触发
     根项目。编译失败不退出监视，下一次源文件变化会重新尝试。
     """
-    from ..ui_messages import print_message, suppressed_output
+    from ..base.messages import print_message, suppressed_output
     from . import cli_batch
     from .cli_workflow import run_workflow
 

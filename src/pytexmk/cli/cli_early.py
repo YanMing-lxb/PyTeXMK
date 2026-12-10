@@ -3,9 +3,11 @@
 import re
 from pathlib import Path
 
+from ..base.console import console
+from ..base.exit import EXIT_CONFIG_ERROR, exit_pytexmk
+from ..base.i18n import set_language
+from ..base.messages import panel_kv, panel_rule, print_message
 from ..config import ConfigParser
-from ..language import set_language
-from ..lifecycle import EXIT_CONFIG_ERROR, exit_pytexmk
 from ..paths import get_app_path
 from ..subproject_scanner import (
     discover_subprojects,
@@ -14,8 +16,6 @@ from ..subproject_scanner import (
     print_subproject_panel,
     write_subprojects_to_rc,
 )
-from ..ui_messages import panel_kv, panel_rule, print_message
-from ..ui_theme import console
 
 _ = set_language("cli_workflow")
 

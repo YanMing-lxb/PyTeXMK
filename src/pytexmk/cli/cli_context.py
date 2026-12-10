@@ -3,16 +3,16 @@
 import os
 from pathlib import Path
 
-from ..config import ConfigParser
-from ..language import set_language
-from ..lifecycle import (
+from ..base.console import console
+from ..base.exit import (
     EXIT_CONFIG_ERROR,
     EXIT_ERROR,
     EXIT_PROJECT_NOT_FOUND,
     exit_pytexmk,
 )
+from ..base.i18n import set_language
+from ..config import ConfigParser
 from ..tex_project import standardize_name
-from ..ui_theme import console
 from .cli_state import (
     MAGIC_COMMENT_KEYS,
     PREVIEW_AFTER_COMPILE,

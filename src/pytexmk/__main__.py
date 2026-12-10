@@ -26,10 +26,10 @@ Description  :
  -----------------------------------------------------------------------
 '''
 
-"""Thin forwarder: `python -m pytexmk` keeps equivalent to `pytexmk._launcher.main()`."""
+"""Thin forwarder: `python -m pytexmk` keeps equivalent to the `pytexmk` console script."""
 
 
-from pytexmk._launcher import main  # noqa: E402
+from pytexmk import main  # noqa: E402
 
 if __name__ == "__main__":
     main()
