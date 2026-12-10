@@ -70,6 +70,7 @@ def smoke(archive: Path, platform: str, arch: str) -> None:
             encoding="utf-8",
         )
         invoke("-ls")
+        invoke("-sc")
     print(f"Verified release ZIP: {archive.name}")
 
 

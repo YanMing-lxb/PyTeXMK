@@ -35,6 +35,7 @@ LANG_CODE=""
 MODE="zip"
 FORCE=0
 TMP_DIR=""
+BACKUP_DIR=""
 
 usage() {
     case "$LANG_CODE" in
@@ -126,6 +127,13 @@ load_messages() {
         M_DL_FAIL='下载失败（HTTP %s）：%s\n可能是网络/代理问题，或用 -v 指定已存在的版本'
         M_UNZIP_FAIL='解压失败'
         M_ZIP_BROKEN='压缩包结构异常：缺少 %s/%s'
+        M_ZIP_INCOMPLETE='压缩包结构异常：缺少 %s/_internal'
+        M_VERIFY='校验 SHA-256'
+        M_VERIFY_MISSING='未能获取 release-assets.json 中的 SHA-256，跳过完整性校验'
+        M_VERIFY_NO_TOOL='系统缺少 sha256sum / shasum，跳过完整性校验'
+        M_VERIFY_FAIL='SHA-256 校验失败：期望 %s，实际 %s'
+        M_REPLACE_FAIL='替换安装目录失败，已恢复旧版本'
+        M_ROLLBACK='新版本无法启动，已恢复旧版本'
         M_PATH='%s 不在 PATH 中，请追加到 shell 配置（~/.bashrc 或 ~/.zshrc）：\n   export PATH="%s:$PATH"\n   （重开终端或 source 该文件后生效）'
         M_DONE='安装完成：%s\n   升级：重跑本脚本即可（自动就地替换）\n   卸载：rm -rf %s %s'
         M_UV_DONE='安装完成：通过 uv 安装，启动器位于 %s\n   升级：uv tool upgrade %s\n   卸载：uv tool uninstall %s'
@@ -153,9 +161,16 @@ load_messages() {
         M_DL_FAIL='Download failed (HTTP %s): %s\nCheck your network or proxy, or pass -v with an existing version'
         M_UNZIP_FAIL='Extraction failed'
         M_ZIP_BROKEN='Unexpected archive layout: missing %s/%s'
+        M_ZIP_INCOMPLETE='Unexpected archive layout: missing %s/_internal'
+        M_VERIFY='Verifying SHA-256'
+        M_VERIFY_MISSING='Could not read SHA-256 from release-assets.json; skipping integrity check'
+        M_VERIFY_NO_TOOL='Neither sha256sum nor shasum is available; skipping integrity check'
+        M_VERIFY_FAIL='SHA-256 mismatch: expected %s, got %s'
+        M_REPLACE_FAIL='Failed to replace the install directory; the previous version was restored'
+        M_ROLLBACK='The new version could not start; the previous version was restored'
         M_PATH='%s is not on your PATH. Add it to your shell profile (~/.bashrc or ~/.zshrc):\n   export PATH="%s:$PATH"\n   (open a new terminal or source the file afterwards)'
         M_DONE='Installation complete: %s\n   upgrade:   re-run this script (in-place)\n   uninstall: rm -rf %s %s'
-        M_RUN_FAIL='Installed, but it cannot start in this environment. The Linux binary needs glibc >= 2.38 (Ubuntu 24.04+ / Debian 13+);\n   on older systems use: uv tool install pytexmk'
+        M_RUN_FAIL='Installed, but it cannot start in this environment. The Linux binary needs glibc >= 2.28 (Ubuntu 20.04+ / Debian 10+ / RHEL 8+);\n   on older systems use: uv tool install pytexmk'
         M_TEX='Note: PyTeXMK requires a LaTeX distribution (TeX Live / MiKTeX / MacTeX), plus optional biber and xindy.'
     fi
 }
@@ -186,6 +201,11 @@ cleanup() {
     if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
         rm -rf "$TMP_DIR"
     fi
+    # 替换过程中被中断：新目录尚未就位时恢复旧版本；已就位则保留备份，
+    # 不在这里删除用户数据。
+    if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ] && [ ! -e "$INSTALL_DIR" ]; then
+        mv "$BACKUP_DIR" "$INSTALL_DIR" 2>/dev/null || true
+    fi
 }
 trap cleanup EXIT
 
@@ -208,6 +228,16 @@ resolve_link() {
         esac
     done
     printf '%s' "$_path"
+}
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        return 1
+    fi
 }
 
 while getopts ":d:b:v:m:l:fh" opt; do
@@ -366,14 +396,50 @@ if [ "$HTTP_CODE" != "200" ]; then
     die_msg "$M_DL_FAIL" "$HTTP_CODE" "$ZIP_URL"
 fi
 
+# Release 同时上传 release-assets.json（含每个资产的 SHA-256）。能取到就校验，
+# 取不到则告警后继续，兼容尚未生成 manifest 的旧版本。校验放在解压/替换之前，
+# 避免坏包先破坏现有安装。
+EXPECTED_SHA=""
+MANIFEST_URL="${RELEASES}/download/v${VERSION}/release-assets.json"
+if curl -fsSL --retry 2 "$MANIFEST_URL" -o "${TMP_DIR}/release-assets.json" 2>/dev/null; then
+    EXPECTED_SHA="$(grep -A2 -- "\"name\": \"${ZIP_NAME}\"" "${TMP_DIR}/release-assets.json" \
+        | sed -n 's/.*"sha256": "\([0-9a-fA-F]*\)".*/\1/p' \
+        | head -n1 || true)"
+fi
+if [ -n "$EXPECTED_SHA" ]; then
+    step_msg "$M_VERIFY"
+    if ! ACTUAL_SHA="$(sha256_of "${TMP_DIR}/pkg.zip")"; then
+        warn_msg "$M_VERIFY_NO_TOOL"
+    elif [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+        die_msg "$M_VERIFY_FAIL" "$EXPECTED_SHA" "$ACTUAL_SHA"
+    fi
+else
+    warn_msg "$M_VERIFY_MISSING"
+fi
+
 step_msg "$M_UNZIP"
 unzip -oq "${TMP_DIR}/pkg.zip" -d "$TMP_DIR" || die_msg "$M_UNZIP_FAIL"
 [ -f "${TMP_DIR}/${PROGRAM}/${PROGRAM}" ] || die_msg "$M_ZIP_BROKEN" "$PROGRAM" "$PROGRAM"
+[ -d "${TMP_DIR}/${PROGRAM}/_internal" ] || die_msg "$M_ZIP_INCOMPLETE" "$PROGRAM"
 
 step_msg "$M_REPLACE"
-rm -rf "$INSTALL_DIR"
 mkdir -p "$(dirname "$INSTALL_DIR")"
-mv "${TMP_DIR}/${PROGRAM}" "$INSTALL_DIR"
+if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
+    BACKUP_DIR="${INSTALL_DIR}.pytexmk-old.$$"
+    rm -rf "$BACKUP_DIR"
+    if ! mv "$INSTALL_DIR" "$BACKUP_DIR"; then
+        BACKUP_DIR=""
+        die_msg "$M_REPLACE_FAIL"
+    fi
+fi
+if ! mv "${TMP_DIR}/${PROGRAM}" "$INSTALL_DIR"; then
+    rm -rf "$INSTALL_DIR"
+    if [ -n "$BACKUP_DIR" ]; then
+        mv "$BACKUP_DIR" "$INSTALL_DIR" 2>/dev/null || true
+        BACKUP_DIR=""
+    fi
+    die_msg "$M_REPLACE_FAIL"
+fi
 
 step_msg "$M_LINK"
 mkdir -p "$BIN_DIR"
@@ -388,9 +454,26 @@ case ":${PATH}:" in
 esac
 
 if "${BIN_DIR}/${PROGRAM}" --version >/dev/null 2>&1; then
+    if [ -n "$BACKUP_DIR" ]; then
+        rm -rf "$BACKUP_DIR"
+        BACKUP_DIR=""
+    fi
     info_msg "$M_DONE" "$("${BIN_DIR}/${PROGRAM}" --version 2>/dev/null | head -n1)" "$INSTALL_DIR" "${BIN_DIR}/${PROGRAM}"
 else
-    warn_msg "$M_RUN_FAIL"
+    if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+        rm -rf "$INSTALL_DIR"
+        if mv "$BACKUP_DIR" "$INSTALL_DIR"; then
+            BACKUP_DIR=""
+            ln -sfn "${INSTALL_DIR}/${PROGRAM}" "${BIN_DIR}/${PROGRAM}"
+            warn_msg "$M_ROLLBACK"
+        else
+            warn_msg "$M_RUN_FAIL"
+        fi
+    else
+        warn_msg "$M_RUN_FAIL"
+    fi
+    # 自检失败不是成功安装：回滚完成后仍返回非零，避免脚本化升级误判。
+    exit 1
 fi
 
 info_msg "$M_TEX"

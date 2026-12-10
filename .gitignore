@@ -9,8 +9,12 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+# `build/` 会连带忽略同名源码目录；tools/build 是构建脚本目录，必须可入库
+!tools/build/
 develop-eggs/
 dist/
+# 本地启动基准产物（tools/build/bench_startup.py --json）
+.bench/
 downloads/
 eggs/
 .eggs/

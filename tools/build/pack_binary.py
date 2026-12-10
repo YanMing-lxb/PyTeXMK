@@ -57,9 +57,9 @@ EXCLUDE_RICH_OPTIONAL = [
     "mdurl",
 ]
 
-# C 组：未使用的标准库扩展。CLI 无网络访问、无多进程、不读 bz2/lzma/zstd
-# 压缩流。逐项以二进制冒烟为准；已核实必须保留：
-#   hashlib/_hashlib（src 与 pytexlogs sarif 导出）、zlib（pypdf FlateDecode）、
+# C 组：未使用的标准库扩展。CLI 无网络访问、不读 bz2/lzma/zstd 压缩流。
+# 逐项以二进制冒烟为准；已核实必须保留：
+#   hashlib（_hashlib 已被 D 组排除，回退内置 _sha2/_md5）、zlib（pypdf FlateDecode）、
 #   _ctypes（runtime_env）、unicodedata、queue、threading、json、tomllib、
 #   decimal/_decimal（pypdf _page/_writer/xmp）、pyexpat/_elementtree
 #   （pytexlogs biber 解析器在注册中心顶层导入）、select（selectors/threading 链）。
@@ -78,6 +78,23 @@ EXCLUDE_STDLIB_UNUSED = [
     "_zstd",
     "_wmi",
 ]
+
+# D 组：OpenSSL 哈希后端。CPython 自带 _sha2 / _md5，hashlib 在 _hashlib 缺席时
+# 会自动回退；本程序只用 sha1 / sha256 / sha384 / sha512 / md5 / file_digest，
+# 不含 pbkdf2 / scrypt / sha3 / blake2 等只有 OpenSSL 才提供的算法。排除后
+# libcrypto-3-x64.dll（约 7.5 MB）不再随产物分发。
+EXCLUDE_OPENSSL = [
+    "_hashlib",
+]
+
+# PyInstaller 编译期字节码优化级别：2 = 去掉 assert 与 docstring。
+# 源码内没有运行时 assert（tests 除外），-OO 不影响行为；改回 0 可完全恢复原字节码。
+BYTECODE_OPTIMIZE = 2
+
+
+def _strip_args(platform: str) -> list[str]:
+    """Linux ELF 产物剥离符号表；macOS 会破坏签名，Windows 无此概念。"""
+    return ["--strip"] if platform.startswith("linux") else []
 
 
 def check_icon():
@@ -118,7 +135,7 @@ def _strip_dev_locale(locale_dest: Path) -> None:
         delete_folder(templates)
 
 
-def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Path) -> bool:
+def pack_app(entry_point: Path, data_dir: Path, locale_dir: Path) -> bool:
     dist_dir = ROOT_DIR / "dist"
     work_dir = ROOT_DIR / "build"
     sep = os.pathsep
@@ -126,9 +143,6 @@ def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Pa
     for directory in [data_dir, locale_dir]:
         if directory and not directory.exists():
             console.print(f"⚠️ 数据目录不存在: {directory}", style="warning")
-
-    if config_dir and not config_dir.exists():
-        console.print(f"⚠️ 配置目录不存在: {config_dir}", style="warning")
 
     # 打包前清理数据 / locale 目录残留的陈旧 __pycache__（多解释器环境下可能
     # 混入 cpython-313/314 等旧版本字节码）。
@@ -150,14 +164,22 @@ def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Pa
     args.append("--noupx")
     console.print("ℹ️ 已禁用 UPX 压缩（避免系统 DLL NotCompressibleException 大段 WARNING）", style="info")
 
+    strip_args = _strip_args(sys.platform)
+    if strip_args:
+        args.extend(strip_args)
+        console.print("ℹ️ 已启用 Linux 符号表剥离 --strip（不改变 glibc 水位）", style="info")
+
+    # PyInstaller 6.22+ 的编译期字节码优化：-O 去掉 assert、-OO 再去 __doc__。
+    # 这是构建期开关，不改源码语义；若产物或冒烟异常，直接删掉这一行即可回退。
+    args.append(f"--optimize={BYTECODE_OPTIMIZE}")
+    console.print("ℹ️ 已启用字节码优化 --optimize=2（去掉 assert 与 docstring）", style="info")
+
     icon_exists = check_icon()
     if icon_exists:
         args.append(f"--icon={ICON_FILE.resolve()}")
 
     if data_dir and data_dir.exists():
         args.append(f"--add-data={data_dir.resolve()}{sep}data")
-    if config_dir and config_dir.exists():
-        args.append(f"--add-data={config_dir.resolve()}{sep}{config_dir.name}")
     # locale 仅在存在编译产物 .mo 时打入；.po/.pot/templates 属开发期资源，
     # 打包后再从产物目录剔除（见 _strip_dev_locale）。
     if locale_dir and locale_dir.exists() and any(locale_dir.rglob("*.mo")):
@@ -169,7 +191,7 @@ def pack_app(entry_point: Path, data_dir: Path, config_dir: Path, locale_dir: Pa
         str(entry_point.resolve()),
     ])
 
-    for module in (*EXCLUDE_DEV_BUILD, *EXCLUDE_RICH_OPTIONAL, *EXCLUDE_STDLIB_UNUSED):
+    for module in (*EXCLUDE_DEV_BUILD, *EXCLUDE_RICH_OPTIONAL, *EXCLUDE_STDLIB_UNUSED, *EXCLUDE_OPENSSL):
         args.append(f"--exclude-module={module}")
 
     delete_folder(dist_dir)
@@ -245,7 +267,6 @@ def pack():
     console.rule("[bold]📦 打包模式 (onedir)[/]")
     entry_point = SRC_ENTRY_POINT
     data_dir = SRC_DATA_DIR
-    config_dir = None
     locale_dir = SRC_LOCALE_DIR
 
     if not entry_point.exists():
@@ -257,7 +278,7 @@ def pack():
     console.print(f"入口文件: {entry_point}", style="info")
 
     pack_result, pack_data = tracker.execute_with_timing(
-        lambda: pack_app(entry_point, data_dir, config_dir, locale_dir),
+        lambda: pack_app(entry_point, data_dir, locale_dir),
         "打包程序"
     )
     tracker.add_record(pack_data)

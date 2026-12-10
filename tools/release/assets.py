@@ -28,7 +28,9 @@ def verify(directory: Path, tag: str, commit: str, python_only: bool) -> None:
     if not python_only:
         names.update(f"pytexmk-{version}-{target}.zip" for target in ("linux-x64", "macos-arm64", "windows-x64"))
     expected = names | {name + ".asset.json" for name in names}
-    actual = {path.name for path in directory.iterdir()}
+    # release-assets.json 由本函数在 verify 之后写入；同一目录重跑 verify 时
+    # 不能把它当成多余资产，否则本地复验不幂等（CI 干净工作区不会遇到）。
+    actual = {path.name for path in directory.iterdir() if path.name != "release-assets.json"}
     if actual != expected:
         raise SystemExit(
             f"Release assets differ: missing={sorted(expected - actual)}, extra={sorted(actual - expected)}"

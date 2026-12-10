@@ -6,7 +6,9 @@
 这里用解析出的 TOML 直接比对两边，作为迁移与后续维护的护栏。
 """
 
+import hashlib
 import importlib.util
+import json
 import tomllib
 from pathlib import Path
 
@@ -15,11 +17,20 @@ from packaging.version import Version
 
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 PACK_BINARY = Path(__file__).resolve().parents[2] / "tools" / "build" / "pack_binary.py"
+PACK_ZIP = Path(__file__).resolve().parents[2] / "tools" / "build" / "pack_zip.py"
 
 
 def _load_pack_binary():
     """加载打包脚本模块（不执行 main），读取其排除清单护栏。"""
     spec = importlib.util.spec_from_file_location("pack_binary", PACK_BINARY)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_pack_zip():
+    """加载 zip 打包脚本，验证平台运行时门禁与压缩级别。"""
+    spec = importlib.util.spec_from_file_location("pack_zip", PACK_ZIP)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -91,7 +102,6 @@ def test_exclude_lists_keep_required_stdlib():
     )
     must_keep = {
         "hashlib",
-        "_hashlib",
         "zlib",
         "_ctypes",
         "unicodedata",
@@ -128,3 +138,93 @@ def test_dev_build_packages_are_excluded():
         "pefile",
     }
     assert dev_build <= excluded
+
+
+def test_openssl_backend_excluded_but_builtin_hashes_available():
+    """排除 _hashlib 后，hashlib 必须能回退到内置 _sha2 / _md5。
+
+    这是有意改变的打包契约：_hashlib 走 OpenSSL，会连带约 7.5 MB 的
+    libcrypto；本项目只用 sha1/sha256/sha384/sha512/md5 与 file_digest，
+    CPython 内置后端完全覆盖。断言内置模块存在且摘要与 hashlib 一致。
+    """
+    module = _load_pack_binary()
+    assert module.EXCLUDE_OPENSSL == ["_hashlib"]
+
+    import _md5
+    import _sha2
+
+    assert _sha2.sha256(b"pytexmk").digest() == hashlib.sha256(b"pytexmk").digest()
+    assert _md5.md5(b"pytexmk").digest() == hashlib.md5(b"pytexmk").digest()
+
+
+def test_bytecode_optimize_level_is_two():
+    """字节码优化必须是 2：去掉 assert 与 docstring，源码运行时不用 assert。
+
+    这是纯构建期开关，不改源码；若有人改回 0/1，exe 与 base_library.zip
+    会回涨约 0.67 MB，zip 也会重新逼近体积上限。
+    """
+    module = _load_pack_binary()
+    assert module.BYTECODE_OPTIMIZE == 2
+
+
+def test_linux_strip_only_on_linux():
+    """Linux 必须启用 --strip；Windows/macOS 不能带，避免签名或无效参数。"""
+    module = _load_pack_binary()
+    assert module._strip_args("linux") == ["--strip"]
+    assert module._strip_args("win32") == []
+    assert module._strip_args("darwin") == []
+
+
+def test_pack_zip_platform_runtime_guard(tmp_path):
+    """Linux 不能只靠 base_library.zip 通过；必须按平台检查解释器本体。"""
+    module = _load_pack_zip()
+    internal = tmp_path / "_internal"
+    internal.mkdir()
+    (internal / "base_library.zip").write_bytes(b"stub")
+    assert "libpython" in (module.missing_runtime_member("linux", internal) or "")
+    (internal / "libpython3.15.so.1.0").write_bytes(b"stub")
+    assert module.missing_runtime_member("linux", internal) is None
+
+    assert module.missing_runtime_member("windows", internal) == "python3*.dll"
+    (internal / "python315.dll").write_bytes(b"stub")
+    assert module.missing_runtime_member("windows", internal) is None
+
+    assert "libpython" in (module.missing_runtime_member("macos", internal) or "")
+    (internal / "libpython3.15.dylib").write_bytes(b"stub")
+    assert module.missing_runtime_member("macos", internal) is None
+
+
+def test_pack_zip_uses_level_nine():
+    module = _load_pack_zip()
+    assert module.COMPRESS_LEVEL == 9
+
+
+def test_release_assets_verify_is_idempotent(tmp_path):
+    """同一目录重跑 verify 时，刚写出的 release-assets.json 不能算多余资产。"""
+    spec = importlib.util.spec_from_file_location(
+        "release_assets",
+        Path(__file__).resolve().parents[2] / "tools" / "release" / "assets.py",
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    version = "1.2.18"
+    names = [
+        f"pytexmk-{version}-py3-none-any.whl",
+        f"pytexmk-{version}.tar.gz",
+        f"pytexmk-{version}-linux-x64.zip",
+        f"pytexmk-{version}-macos-arm64.zip",
+        f"pytexmk-{version}-windows-x64.zip",
+    ]
+    digest = hashlib.sha256(b"x").hexdigest()
+    for name in names:
+        path = tmp_path / name
+        path.write_bytes(b"x")
+        (tmp_path / f"{name}.asset.json").write_text(
+            json.dumps({"commit": "c", "name": name, "bytes": 1, "sha256": digest}),
+            encoding="utf-8",
+        )
+
+    module.verify(tmp_path, f"v{version}", "c", False)
+    assert (tmp_path / "release-assets.json").is_file()
+    module.verify(tmp_path, f"v{version}", "c", False)

@@ -16,8 +16,9 @@
 # 不声明 .PHONY 时 `make build` 可能被目录时间戳误判为“已是最新”。
 .PHONY: help build icon whl inswhl clean pot add-lang update mo dryrun actions upload
 
-# 当前 dist 下的 wheel；inswhl 直接交给外层 uv，避免 uv run 嵌套 uv tool 时的锁冲突
-WHL = $(wildcard dist/*.whl)
+# 当前 dist 下的 wheel；inswhl 直接交给外层 uv，避免 uv run 嵌套 uv tool 时的锁冲突。
+# 注意：不能在文件顶层用 $(wildcard)，那会在 Makefile 解析期求值；`make whl inswhl`
+# 时 wheel 还不存在，变量会为空。放到 recipe 里按执行期展开。
 
 # Windows 下使用 cmd 作为 shell（确保 echo 等内置命令可用）
 ifeq ($(OS),Windows_NT)
@@ -78,7 +79,7 @@ whl: clean mo
 # - 卸载失败（未安装）不阻断后续安装
 inswhl:
 	-@uv tool uninstall pytexmk
-	@uv tool install $(WHL)
+	@uv tool install $(firstword $(wildcard dist/*.whl))
 
 # ------------------------------------------------------------------------------
 # 清理相关目标

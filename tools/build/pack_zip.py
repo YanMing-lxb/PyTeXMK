@@ -9,11 +9,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from shared.config import PROJECT_NAME, ROOT_DIR, __version__
 from shared.utils import console
 
+# 发布包多花约 0.2–0.5 秒，换取约 2%–4% 的体积下降；解压兼容性不变。
+COMPRESS_LEVEL = 9
+
 
 def get_executable_name(platform: str) -> str:
     if platform == "windows":
         return f"{PROJECT_NAME}.exe"
     return PROJECT_NAME
+
+
+def missing_runtime_member(platform: str, internal_dir: Path) -> str | None:
+    """按平台检查 onedir 的关键运行时文件，返回缺失项描述；完整时返回 None。"""
+    if not (internal_dir / "base_library.zip").is_file():
+        return "base_library.zip"
+
+    if platform == "windows":
+        if any(internal_dir.glob("python3*.dll")):
+            return None
+        return "python3*.dll"
+
+    if platform == "linux":
+        if any(internal_dir.glob("libpython*.so*")):
+            return None
+        return "libpython*.so*"
+
+    # macOS onedir 可能是 libpython*.dylib，也可能是 Python.framework / Python
+    # 启动器；两种布局都接受，但 base_library.zip 仍然必须有。
+    if any(internal_dir.glob("libpython*.dylib")) or (internal_dir / "Python").exists():
+        return None
+    return "libpython*.dylib 或 Python"
 
 
 def format_size(size_bytes: int) -> str:
@@ -45,7 +70,25 @@ def zip_release(platform: str, arch: str = "x64") -> bool:
     if not exe_path.exists():
         console.print(f"✗ 可执行文件不存在: {exe_path}", style="error")
         return False
+    if exe_path.stat().st_size == 0:
+        console.print(f"✗ 可执行文件为空: {exe_path}", style="error")
+        return False
     console.print(f"✓ 可执行文件已确认: {exe_path}", style="success")
+
+    # onedir 契约：exe 只是启动器，解释器与标准库归档在 _internal 里。缺了它 zip
+    # 仍然能压出来，但用户一运行就报错，所以必须在发布前拒绝，而不是等 smoke。
+    internal_dir = dist_dir / "_internal"
+    if not internal_dir.is_dir():
+        console.print(f"✗ 缺少运行时目录（onedir 布局）：{internal_dir}", style="error")
+        return False
+    missing_runtime = missing_runtime_member(platform, internal_dir)
+    if missing_runtime:
+        console.print(
+            f"✗ _internal 缺少 {platform} 运行时文件：{missing_runtime}",
+            style="error",
+        )
+        return False
+    console.print("✓ 运行时目录已确认: _internal", style="success")
 
     console.print("正在清理旧文件...", style="status")
     if zip_path.exists():
@@ -65,7 +108,9 @@ def zip_release(platform: str, arch: str = "x64") -> bool:
     console.print("✓ 文件复制完成", style="success")
 
     console.print("正在创建压缩包...", style="status")
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(
+        zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=COMPRESS_LEVEL
+    ) as zf:
         for file_path in staging_app_dir.rglob("*"):
             if file_path.is_file():
                 arcname = file_path.relative_to(staging_dir)
