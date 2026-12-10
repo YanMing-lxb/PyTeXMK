@@ -460,8 +460,8 @@ def test_tool_inputs_from_bcf(tmp_path, monkeypatch):
 
 
 def test_config_errors_consumes_load_errors(tmp_path, monkeypatch):
-    from pytexmk.cli.cli_config import config_errors
     from pytexmk.config import ConfigParser
+    from pytexmk.config.schema import config_errors
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text('build = [""\n', encoding="utf-8")
@@ -471,8 +471,8 @@ def test_config_errors_consumes_load_errors(tmp_path, monkeypatch):
 
 
 def test_config_errors_rejects_numeric_subprojects(tmp_path, monkeypatch):
-    from pytexmk.cli.cli_config import config_errors
     from pytexmk.config import ConfigParser
+    from pytexmk.config.schema import config_errors
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text("[subprojects]\none = 100\n", encoding="utf-8")
@@ -483,8 +483,8 @@ def test_config_errors_rejects_numeric_subprojects(tmp_path, monkeypatch):
 
 def test_config_errors_survives_wrong_section_types(tmp_path, monkeypatch):
     """`build`/`index` 被写成非表时，校验要报错而不是 AttributeError。"""
-    from pytexmk.cli.cli_config import config_errors
     from pytexmk.config import ConfigParser
+    from pytexmk.config.schema import config_errors
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text('build = "oops"\nindex = 3\n', encoding="utf-8")

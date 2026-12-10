@@ -142,8 +142,8 @@ def test_bad_section_type_exits_with_config_error_not_traceback(tmp_path):
 
 def test_config_errors_accepts_scrollmode(tmp_path):
     """配置层支持 scrollmode，语义检查集合不能漏掉它。"""
-    from pytexmk.cli.cli_config import config_errors
     from pytexmk.config import ConfigParser
+    from pytexmk.config.schema import config_errors
 
     (tmp_path / ".pytexmkrc").write_text(
         '[build]\ninteraction = "scrollmode"\n', encoding="utf-8"
@@ -278,7 +278,8 @@ def test_unknown_legacy_key_only_fails_strict_validation():
     """普通编译只拦会崩溃的类型错误；旧版遗留段只在严格校验里报警。"""
     import copy
 
-    from pytexmk.cli.cli_config import DEFAULT_CONFIG, config_errors
+    from pytexmk.config import DEFAULT_CONFIG
+    from pytexmk.config.schema import config_errors
 
     config = copy.deepcopy(DEFAULT_CONFIG)
     config["main"] = {"latex_compiled_program": "XeLaTeX"}

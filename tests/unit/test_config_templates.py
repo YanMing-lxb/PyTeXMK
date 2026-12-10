@@ -13,9 +13,8 @@ import pytest
 
 import pytexmk
 from pytexmk.base import i18n as language
-from pytexmk.cli import cli_config
-from pytexmk.cli.cli_config import _semantic, _walk, config_errors
-from pytexmk.config import DEFAULT_CONFIG
+from pytexmk.config import DEFAULT_CONFIG, schema
+from pytexmk.config.schema import _semantic, _walk, config_errors
 
 DATA_DIR = Path(pytexmk.__file__).parent / "data"
 
@@ -26,12 +25,12 @@ def en_cli_workflow_locale(monkeypatch):
     language.get_locale_lang.cache_clear()
     language.set_language.cache_clear()
     monkeypatch.setattr(language, "get_locale_lang", lambda: "en_US")
-    cli_config._ = language.set_language("cli_workflow")
+    schema._ = language.set_language("cli_workflow")
     yield
     monkeypatch.undo()
     language.get_locale_lang.cache_clear()
     language.set_language.cache_clear()
-    cli_config._ = language.set_language("cli_workflow")
+    schema._ = language.set_language("cli_workflow")
 
 
 @pytest.mark.parametrize(

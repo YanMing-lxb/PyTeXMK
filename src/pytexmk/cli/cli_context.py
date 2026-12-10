@@ -104,7 +104,8 @@ def _validate_runtime_config(config: dict, cp: ConfigParser) -> None:
     ``config["build"].get(...)``，坏配置会抛 AttributeError 并打印 traceback。
     这里在读取任何段之前统一校验，坏配置以 EXIT_CONFIG_ERROR 结束。
     """
-    from .cli_config import config_errors, print_config_errors
+    from ..config.schema import config_errors
+    from .cli_config import print_config_errors
 
     errors = config_errors(config, cp.load_errors, strict=False)
     if errors:
