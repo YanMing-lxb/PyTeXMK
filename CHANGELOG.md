@@ -34,12 +34,13 @@
 
 ### 🚀 新增
 
-- **批量并发编译**：新增 `--jobs N`（默认 `1`，保持串行）。`-ap --jobs N` 为每个子项目启动独立子进程并发编译；子进程沿用引擎、草稿/安静/详细、清理、额外参数与 `-sp` 预设，不继承 `-ap/-w/--jobs`。
+- **批量并发编译**：新增 `--jobs N`（默认 `1`，保持串行）。`-ap --jobs N` 为每个子项目启动独立子进程并发编译；子进程沿用引擎、草稿/安静/详细、清理、额外参数与 `-sp` 预设，不继承 `-ap/-w/--jobs`。`--jobs>1` 现在复用内部 `--batch-worker` 进程池；worker 异常时自动回退一次性子进程。
 - **全子项目监视**：`-ap -w` 先编译全部目标，之后轮询所有项目，只重编源文件发生变化的项目；根 `.pytexmkrc` 变化时全量重编，编译失败或轮询期间再次变化时保留旧基线。`--jobs>1` 在 watch 下仅提示，实际逐项目串行。
 - **预检深度可配置**：`[preflight] depth` 默认 `2`，范围钳制在 `1–20`，正常编译与预检命令共用该深度。
 
 ### ⚡ 性能与构建
 
+- **批量编译固定开销与输出内存**：新增 `bench_batch.py`，用 3/5/10 子项目、`jobs=1/2/4` 测量启动占比；`--jobs>1` 的 worker 复用使 6 目标强制重编从 2.83 s 降到 2.22 s（−21.5%）。并发子进程的完整 stdout 改为 16 KB 尾缓冲，降低大日志的峰值内存，失败时仍保留最后错误行。
 - **Linux 产物启用 `--strip`**：`pack_binary.py` 仅 Linux 追加 `--strip`。同版本 WSL 对照：`_internal` 37.2 MB → 23.9 MB（−35.9%），`dist/pytexmk` 41.4 MB → 28.0 MB（−32.3%），发布 zip 16.1 MB → 13.3 MB（−17.5%）；`readelf` 确认 `.symtab` 已移除，Linux zip smoke 通过。
 - **发布包与安装流程加固**：zip 压缩级别改为 `9`；按平台校验 `_internal` 中的 `base_library.zip` 与 Python 运行时；安装脚本下载后校验 `release-assets.json` 中的 SHA-256，检查解压布局，并用「备份旧目录 → 新目录就位 → 启动自检 → 失败回滚」替换原地覆盖；glibc 最低要求修正为 `2.28`。
 - **扫描与构建缓存**：子项目扫描一次读取 16 KB 头信息并共享缓存；`shell_escape=auto` 优先复用 BuildState 记录，源文件未变时不再重复扫描 `.tex`。
@@ -51,8 +52,8 @@
 
 ### ✅ 验证
 
-- `pytest -q tests`：**815 passed, 2 skipped**；`ruff check`、`compileall`、`bash -n tools/install.sh` 通过。
-- Windows：`pytexmk.exe` 4.30 MiB，产物合计 16.32 MiB，zip 9,502,892 B；`smoke_zip.py windows x64` 通过。
+- `pytest -q tests`：**821 passed, 2 skipped**；`ruff check`、`compileall`、`bash -n tools/install.sh` 通过。
+- Windows：`pytexmk.exe` 4.31 MiB，产物合计 16.33 MiB，zip 9,514,048 B；`smoke_zip.py windows x64` 通过。
 - Linux：strip/no-strip 成对构建与 `smoke_zip.py linux x64` 通过；`check_glibc.py 2.28` 仍需 manylinux CI 复验（WSL 宿主 glibc 2.43 不能作为 2.28 门禁证据）。
 - `install.sh` mock Release 覆盖正常安装、SHA-256 不匹配、新版本启动失败回滚三类路径。
 
