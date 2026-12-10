@@ -3,18 +3,21 @@ import re
 
 import pytest
 
+from pytexmk.base.exit import EXIT_ERROR, PyTeXMKError
 from pytexmk.core.project import MainFileOperation
 
 
 def test_check_project_name_rejects_absolute_path(tmp_path):
     abs_path = str((tmp_path / "main.tex").resolve())  # Windows 上绝对路径
-    with pytest.raises(SystemExit):
+    with pytest.raises(PyTeXMKError) as excinfo:
         MainFileOperation().check_project_name(["main"], abs_path, ".tex")
+    assert excinfo.value.code == EXIT_ERROR
 
 
 def test_check_project_name_rejects_parent_escape():
-    with pytest.raises(SystemExit):
+    with pytest.raises(PyTeXMKError) as excinfo:
         MainFileOperation().check_project_name(["main"], "../escape/main.tex", ".tex")
+    assert excinfo.value.code == EXIT_ERROR
 
 
 @pytest.mark.parametrize(

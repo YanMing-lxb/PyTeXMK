@@ -36,3 +36,19 @@ def exit_pytexmk(exit_code: int = EXIT_OK) -> None:
         except Exception:
             print(reason, file=sys.stderr)
     sys.exit(exit_code)
+
+
+class PyTeXMKError(Exception):
+    """携带退出码的业务异常：core 层报错，CLI 边界统一收口。
+
+    只用 ``code`` 表达"进程应以什么码退出"，``message`` 为空表示调用方
+    已经把可读原因打印过了（logger.error / console.print），边界层不得重复
+    输出；非空时由边界层按 ``logger.error(message)`` 原样打印，保证与旧实现
+    "先打日志再 exit" 的终端输出逐行一致。
+    """
+
+    def __init__(self, code: int, message: str = "") -> None:
+        super().__init__(message or f"PyTeXMK error {code}")
+        self.code = int(code)
+        self.message = message
+

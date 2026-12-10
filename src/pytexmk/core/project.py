@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from pytexmk.base.console import console
-from pytexmk.base.exit import EXIT_ERROR, exit_pytexmk
+from pytexmk.base.exit import EXIT_ERROR, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.io.file_ops import atomic_write_text
 
@@ -44,10 +44,10 @@ class MainFileOperation:
         # 放开相对路径，但禁止绝对路径与".."越界
         if path_obj.is_absolute():
             self.logger.error(_("不支持绝对路径: ") + f"[bold cyan]{check_project_name}")
-            exit_pytexmk(EXIT_ERROR)
+            raise PyTeXMKError(EXIT_ERROR)
         if ".." in path_obj.parts:
             self.logger.error(_("路径不能越过项目根目录: ") + f"[bold cyan]{check_project_name}")
-            exit_pytexmk(EXIT_ERROR)
+            raise PyTeXMKError(EXIT_ERROR)
 
         base_name = path_obj.stem
         file_extension = path_obj.suffix
@@ -56,7 +56,7 @@ class MainFileOperation:
             self.logger.error(
                 _("文件类型非 %(args)s: ") % {"args": suffix} + f"[bold cyan]{check_project_name}{suffix}"
             )
-            exit_pytexmk(EXIT_ERROR)
+            raise PyTeXMKError(EXIT_ERROR)
 
         if base_name in main_files:
             return base_name
@@ -67,11 +67,11 @@ class MainFileOperation:
                 self.logger.error(
                     _("路径是目录，不是主文件: ") + f"[bold cyan]{check_project_name}"
                 )
-                exit_pytexmk(EXIT_ERROR)
+                raise PyTeXMKError(EXIT_ERROR)
             return path_obj.stem
 
         self.logger.error(_("未找到主文件 %(args)s") % {"args": f"[bold cyan]{check_project_name}{suffix}[/bold cyan]"})
-        exit_pytexmk(EXIT_ERROR)
+        raise PyTeXMKError(EXIT_ERROR)
 
     def get_suffix_files_in_dir(self, dir: str, suffix: str, *, required: bool = True) -> list:
         suffix_files_in_dir = []
@@ -87,7 +87,7 @@ class MainFileOperation:
             elif required:
                 self.logger.error(_("文件不存在于当前路径下, 请检查终端显示路径是否是项目路径"))
                 self.logger.warning(_("当前终端路径: ") + str(current_path))
-                exit_pytexmk(EXIT_ERROR)
+                raise PyTeXMKError(EXIT_ERROR)
         except OSError as e:
             self.logger.error(_("文件搜索失败: ") + f"{suffix} --> {e}")
         return suffix_files_in_dir
@@ -113,7 +113,7 @@ class MainFileOperation:
         elif required:
             self.logger.error(_("终端路径下不存在主文件! 请检查终端显示路径是否是项目路径!"))
             self.logger.warning(_("当前终端路径: ") + str(Path.cwd()))
-            exit_pytexmk(EXIT_ERROR)
+            raise PyTeXMKError(EXIT_ERROR)
         else:
             self.logger.info(_("未发现主文件；本次只按后缀清理辅助产物"))
         return main_tex_files
@@ -212,7 +212,7 @@ class MainFileOperation:
                 % {"args": default_file}
             )
             self.logger.warning(_("当前根目录是: ") + str(current_path))
-            exit_pytexmk(EXIT_ERROR)
+            raise PyTeXMKError(EXIT_ERROR)
 
         return project_name
 

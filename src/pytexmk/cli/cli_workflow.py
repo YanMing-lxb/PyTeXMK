@@ -1,10 +1,12 @@
 """PyTeXMK CLI 分派工作流：入口串接各阶段，具体实现见同目录 cli_* 模块。"""
 
 import argparse
+import logging
 from collections.abc import Callable
 from pathlib import Path
 
 from ..base.console import console, setup_logger
+from ..base.exit import PyTeXMKError, exit_pytexmk
 from ..base.i18n import set_language
 from ..base.messages import (
     category_header,
@@ -26,7 +28,25 @@ def run_workflow(
     *,
     before_build: Callable[[WorkflowState], None] | None = None,
 ) -> None:
-    """PyTeXMK 主流程：早退出子命令 → 上下文解析 → 编译分派 → 收尾。"""
+    """PyTeXMK 主流程：早退出子命令 → 上下文解析 → 编译分派 → 收尾。
+
+    core 层用 ``PyTeXMKError(code)`` 表达"以该退出码结束"，这里统一收口：
+    先按旧实现补打尚未输出的原因行，再由 ``exit_pytexmk`` 打出退出码说明并
+    终止进程——终端输出顺序与改造前逐行一致。
+    """
+    try:
+        _run_workflow(args, before_build=before_build)
+    except PyTeXMKError as exc:
+        if exc.message:
+            logging.getLogger(__name__).error(exc.message)
+        exit_pytexmk(exc.code)
+
+
+def _run_workflow(
+    args: argparse.Namespace,
+    *,
+    before_build: Callable[[WorkflowState], None] | None = None,
+) -> None:
     # 批量子项目是子流程：版本两行只在批次开头打一次，子流程不再重复。
     if not getattr(args, "_batch_child", False):
         console.print(

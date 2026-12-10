@@ -34,7 +34,7 @@ import shutil
 from pathlib import Path
 
 from pytexmk.base.console import console
-from pytexmk.base.exit import EXIT_COMPILE_FAILED, exit_pytexmk
+from pytexmk.base.exit import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.core.detector import BibEngine
 from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
@@ -285,7 +285,7 @@ class CompileLaTeX:
             root_file=f"{self.project_name}.tex",
             translate_fn=set_language("diagnostics"),
         )
-        exit_pytexmk(EXIT_COMPILE_FAILED)
+        raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
     def _on_index_failure(self, program: str, output: str) -> None:
         """索引工具（makeindex / xindy / makeglossaries）失败时的收尾。
@@ -302,7 +302,7 @@ class CompileLaTeX:
         )
         if tail:
             console.print(tail, style="dim", markup=False)
-        exit_pytexmk(EXIT_COMPILE_FAILED)
+        raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
     # ------------------------------------------------------------------ 命令构造
 

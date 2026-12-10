@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .base.exit import PyTeXMKError
 from .base.i18n import set_language
 from .core import indextools as det_indextools
 from .core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
@@ -1710,6 +1711,9 @@ def _default_em_validator(
                 index=index,
             )
             engine_module.run(plan, round_callback=_on_round)
+    except PyTeXMKError as exc:
+        validation.ok = False
+        validation.error = _("编译进程退出码 ") + str(exc.code)
     except SystemExit as exc:
         validation.ok = False
         validation.error = _("编译进程退出码 ") + str(exc.code)

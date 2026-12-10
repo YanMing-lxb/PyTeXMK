@@ -19,6 +19,7 @@ from rich.table import Table
 from rich.text import Text
 
 from pytexmk.base.console import console, total_len
+from pytexmk.base.exit import PyTeXMKError
 from pytexmk.base.i18n import set_language
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,10 @@ def time_count(fun, *args, **kwargs) -> Timed:
     time_start = time.perf_counter()
     try:
         fun_return = fun(*args, **kwargs)
+    except PyTeXMKError:
+        # 业务退出（编译/索引失败）不是"函数出错"，旧实现里 SystemExit 也
+        # 不经过这条日志；多打一行 ERROR 会污染契约输出。
+        raise
     except Exception as e:
         logger.error(_("执行函数 %(args)s 时出错: ") % {"args": {fun.__name__}} + str(e))
         raise

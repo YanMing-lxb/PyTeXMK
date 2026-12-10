@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from pytexmk.base.exit import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.core import runner as compile_module
 from pytexmk.core.runner import (
     CompileLaTeX,
@@ -115,8 +116,9 @@ def test_compile_index_does_not_retry_makeindex(monkeypatch, tmp_path):
 
     compiler.MSP.run_command = fail_once
     monkeypatch.setattr(compile_module, "xindy_fallback_workdirs", lambda: [tmp_path])
-    with pytest.raises(SystemExit):
+    with pytest.raises(PyTeXMKError) as excinfo:
         compiler.compile_index(("makeidx (main)", "makeindex main.idx"))
+    assert excinfo.value.code == EXIT_COMPILE_FAILED
     assert calls["count"] == 1, "非 xindy 命令不应进入兜底重试"
 
 
@@ -134,8 +136,9 @@ def test_xindy_does_not_retry_on_non_startup_error(monkeypatch, tmp_path):
 
     compiler.MSP.run_command = fail_once
     monkeypatch.setattr(compile_module, "xindy_fallback_workdirs", lambda: [tmp_path])
-    with pytest.raises(SystemExit):
+    with pytest.raises(PyTeXMKError) as excinfo:
         compiler.compile_index(("glossaries (main, xindy)", " ".join(BASE_TOKENS)))
+    assert excinfo.value.code == EXIT_COMPILE_FAILED
     assert calls["count"] == 1, "非 267 的 xindy 错误不应重试"
 
 
