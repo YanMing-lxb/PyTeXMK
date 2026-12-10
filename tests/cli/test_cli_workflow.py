@@ -42,9 +42,9 @@ def wired(monkeypatch):
         workflow.cli_early, "handle", lambda args, cp, logger: calls.append("early")
     )
     monkeypatch.setattr(
-        workflow,
-        "_run_all_subprojects",
-        lambda args, cp, logger: calls.append("all"),
+        workflow.cli_batch,
+        "run_all_subprojects",
+        lambda *args, **kwargs: calls.append("all"),
     )
     monkeypatch.setattr(
         workflow.bootstrap,
@@ -92,7 +92,7 @@ def test_watch_returns_before_context(wired, monkeypatch):
     calls, _ = wired
     import pytexmk.cli.cli_watch as cli_watch
 
-    monkeypatch.setattr(cli_watch, "watch_loop", lambda a: calls.append("watch"))
+    monkeypatch.setattr(cli_watch, "watch_loop", lambda a, **k: calls.append("watch"))
     workflow.run_workflow(_args(watch=True))
     assert calls == ["early", "watch"]
 
@@ -188,7 +188,7 @@ def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, c
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        workflow._run_all_subprojects(args, cp, logger)
+        workflow.cli_batch.run_all_subprojects(args, cp, logger, runner=workflow.run_workflow)
 
     out = capsys.readouterr().out
     assert calls == [None, "one", "two"]
@@ -245,7 +245,7 @@ def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        workflow._run_all_subprojects(args, cp, logger)
+        workflow.cli_batch.run_all_subprojects(args, cp, logger, runner=workflow.run_workflow)
 
     out = capsys.readouterr().out
     assert "项目路径" in out
@@ -293,11 +293,15 @@ def test_all_subprojects_suppress_child_chatter_by_default(tmp_path, monkeypatch
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        workflow._run_all_subprojects(_args(False), cp, logger)
+        workflow.cli_batch.run_all_subprojects(
+            _args(False), cp, logger, runner=workflow.run_workflow
+        )
     assert "CHATTER_LINE" not in capsys.readouterr().out
 
     with pytest.raises(SystemExit):
-        workflow._run_all_subprojects(_args(True), cp, logger)
+        workflow.cli_batch.run_all_subprojects(
+            _args(True), cp, logger, runner=workflow.run_workflow
+        )
     assert "CHATTER_LINE" in capsys.readouterr().out
 
 
@@ -405,7 +409,7 @@ def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
             pass
 
     monkeypatch.setattr(
-        workflow,
+        cli_batch,
         "_batch_targets",
         lambda args, cp, root: ([("one", "one"), ("two", "two")], None),
     )
@@ -439,7 +443,12 @@ def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        workflow._run_all_subprojects(args, SimpleNamespace(), logger)
+        workflow.cli_batch.run_all_subprojects(
+            args,
+            SimpleNamespace(),
+            logger,
+            runner=workflow.run_workflow,
+        )
 
     assert calls == ["one", "two"]
     assert "并发 2" in capsys.readouterr().out

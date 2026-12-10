@@ -19,6 +19,7 @@ from pathlib import Path
 
 from ..base.console import console
 from ..base.i18n import set_language
+from ..base.messages import print_message, suppressed_output
 from ..io.layout import (
     DEPENDENCY_SUFFIXES,
     OUT_SUFFIXES,
@@ -122,16 +123,20 @@ def _file_stamp(path: Path):
     return (info.st_mtime_ns, info.st_size)
 
 
-def watch_all_subprojects(args, targets, document, root: Path) -> None:
+def watch_all_subprojects(
+    args,
+    targets,
+    document,
+    root: Path,
+    *,
+    runner,
+    child_factory,
+) -> None:
     """``-ap -w``：先编译全部目标，之后只重编发生源文件变化的项目。
 
     每个子项目各自维护快照；根项目快照跳过子项目目录，避免子项目保存时误触发
     根项目。编译失败不退出监视，下一次源文件变化会重新尝试。
     """
-    from ..base.messages import print_message, suppressed_output
-    from . import cli_batch
-    from .workflow import run_workflow
-
     root = root.resolve()
     quiet = not bool(getattr(args, "verbose", False))
     if int(getattr(args, "jobs", 1) or 1) > 1:
@@ -140,13 +145,13 @@ def watch_all_subprojects(args, targets, document, root: Path) -> None:
         )
 
     def _compile(name, alias):
-        child = cli_batch.make_child_args(args, alias=alias, document=document)
+        child = child_factory(args, alias=alias, document=document)
         print_message(
             _("子项目 · %(name)s") % {"name": name} if alias else name, "running"
         )
         with contextlib.chdir(root), suppressed_output(quiet):
             try:
-                run_workflow(child)
+                runner(child)
             except SystemExit as exc:
                 return int(exc.code or 0) == 0, getattr(child, "_batch_state", None)
             except Exception:
@@ -238,10 +243,8 @@ def watch_all_subprojects(args, targets, document, root: Path) -> None:
         console.print("[dim]" + _("已退出监视模式") + "[/dim]")
 
 
-def watch_loop(args) -> None:
+def watch_loop(args, *, runner) -> None:
     """先编译一次，然后阻塞监视；Ctrl+C 退出。"""
-    from .workflow import run_workflow
-
     args.watch = False  # 防止递归进入 watch
     root = Path.cwd()
     excluded: frozenset[Path] = frozenset()
@@ -257,7 +260,7 @@ def watch_loop(args) -> None:
     def _compile_once() -> None:
         """回到原始调用目录编译一次；失败/参数错误不终止 watch。"""
         with contextlib.chdir(root), contextlib.suppress(SystemExit):
-            run_workflow(args, before_build=before_build)
+            runner(args, before_build=before_build)
 
     try:
         while True:

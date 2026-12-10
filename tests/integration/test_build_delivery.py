@@ -192,7 +192,10 @@ def test_watch_ignores_generated_pdf_but_not_edited_figure(tmp_path, monkeypatch
     monkeypatch.setattr(workflow, "run_workflow", fake_run)
     monkeypatch.setattr(cli_watch.time, "sleep", sleep)
     monkeypatch.setattr(cli_watch, "_snapshot", snapshot)
-    cli_watch.watch_loop(SimpleNamespace(watch=True, force_rebuild=True))
+    cli_watch.watch_loop(
+        SimpleNamespace(watch=True, force_rebuild=True),
+        runner=workflow.run_workflow,
+    )
     assert builds == [0, 1]
     assert sleeps == [1, 0.4, 1]
     assert len(scans) == 6

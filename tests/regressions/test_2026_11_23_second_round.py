@@ -230,7 +230,7 @@ def test_all_subprojects_with_watch_enters_watch_all(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(
         "pytexmk.cli.cli_watch.watch_all_subprojects",
-        lambda args, targets, document, root: seen.append((args.watch, targets)),
+        lambda args, targets, document, root, **kwargs: seen.append((args.watch, targets)),
     )
     args = SimpleNamespace(
         watch=True,
@@ -241,7 +241,13 @@ def test_all_subprojects_with_watch_enters_watch_all(tmp_path, monkeypatch):
     )
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
-    workflow._run_all_subprojects(args, cp, logger)
+    workflow.cli_batch.run_all_subprojects(
+        args,
+        cp,
+        logger,
+        runner=workflow.run_workflow,
+        watch_runner=workflow.cli_watch.watch_all_subprojects,
+    )
     assert seen and seen[0][0] is True
     assert seen[0][1] == [("one", "one")]
 

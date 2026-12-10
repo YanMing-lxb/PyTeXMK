@@ -77,7 +77,7 @@ def test_watch_all_compiles_each_target_then_exits_on_interrupt(tmp_path, monkey
     """``-ap -w``：首次编译根/子项目，进入轮询后 Ctrl+C 正常退出。"""
     from types import SimpleNamespace
 
-    from pytexmk.cli import cli_watch
+    from pytexmk.cli import cli_batch, cli_watch, workflow
 
     (tmp_path / "main.tex").write_text(r"\documentclass{article}", encoding="utf-8")
     (tmp_path / "one").mkdir()
@@ -120,7 +120,14 @@ def test_watch_all_compiles_each_target_then_exits_on_interrupt(tmp_path, monkey
         submission_pack=False,
         submission_preset=None,
     )
-    cli_watch.watch_all_subprojects(args, [("主项目", None), ("one", "one")], None, tmp_path)
+    cli_watch.watch_all_subprojects(
+        args,
+        [("主项目", None), ("one", "one")],
+        None,
+        tmp_path,
+        runner=workflow.run_workflow,
+        child_factory=cli_batch.make_child_args,
+    )
 
     assert calls == [None, "one"]
     assert "已退出监视模式" in capsys.readouterr().out
