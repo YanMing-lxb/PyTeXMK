@@ -253,8 +253,9 @@ pytexmk -c
 | `-nq`, `--non-quiet` | 非安静模式：编译过程日志实时输出到终端（覆盖配置里的 `quiet_mode = true`；**不影响** `-interaction`） |
 | `-vb`, `--verbose` | 详细模式：控制台显示 INFO 级流程日志（与 1.2.7 口径一致，不会升到 DEBUG；安静模式也不改变日志级别） |
 | `-pa ARG`, `--pass-arg ARG` | 透传额外参数给 TeX 引擎，可重复（如 `-pa=-8bit`） |
-| `-w`, `--watch` | 监视源文件变化并自动重编译（轮询 1s，去抖 400ms，Ctrl+C 退出） |
-| `-ap`, `--all-subprojects` | 先编译根主文件，再按根配置 `[subprojects]` 顺序编译子项目。失败后继续，批次汇总后返回非零退出码 |
+| `-w`, `--watch` | 监视源文件变化并自动重编译（轮询 1s，去抖 400ms，Ctrl+C 退出）；与 `-ap` 连用时监听根项目和全部子项目，只重编发生变化的目标 |
+| `-ap`, `--all-subprojects` | 先编译根主文件，再按根配置 `[subprojects]` 顺序编译子项目。失败后继续，批次汇总后返回非零退出码；与 `-w` 连用进入全子项目监视 |
+| `--jobs N` | 仅与 `-ap` 连用：`N > 1` 时用独立子进程并发编译，默认 `1` 保持串行；并发数过高会争抢内存 |
 | `-r`, `--report` | 只读最近一次编译日志，生成 `Auxiliary/<主文件>.pytexmk-report.json` 与同名 `.md`；不触发编译 |
 | `-e`, `--explain` | 只打印本次编译的有效配置与决策（最终 PDF 绝对路径），不编译 |
 | `-sc`, `--show-config` | 打印合并后的完整配置（默认 < 用户 < 项目） |
@@ -274,6 +275,7 @@ pytexmk -c
 | `[build] synctex` | `true` | 是否生成 `.synctex.gz`；关闭后编辑器无法跳转 |
 | `[build] max_extra_compilations` | `8` | 首轮之后的额外编译轮次上限 |
 | `[preflight] enabled` | `true` | 编译前静态检查（缺 `\end{document}`、`.bib`、图片等） |
+| `[preflight] depth` | `2` | 预检扫描输入引用时的目录递归深度，范围 `1–20`；越大越完整，也越慢 |
 
 ### CI 与诊断报告
 
@@ -358,6 +360,12 @@ pytexmk -ls
 
 # 3. 按 -ls 清单里的标签编译指定子项目
 pytexmk -s Initial
+
+# 4. 一次性并行编译根项目和全部子项目（默认串行；--jobs 默认 1）
+pytexmk -ap --jobs 2
+
+# 5. 监听根项目和全部子项目，只重编发生变化的项目
+pytexmk -ap -w
 ```
 
 **标签规则**（`-ls` 一次性分配，确定性可复现）：

@@ -585,6 +585,7 @@ def _run_impl(
         stop_reason=stop_reason,
         project_name=project_name,
         build_key=_build_key(build_options),
+        shell_escape=bool(build_options["shell_escape"]),
     )
 
     return runtime_dict
@@ -600,6 +601,7 @@ def _persist_build_state(
     stop_reason: str,
     project_name: str,
     build_key: str = "",
+    shell_escape: bool | None = None,
 ) -> None:
     """把本轮结束时的状态写进共享状态文件（失败绝不阻断编译结果）。
 
@@ -624,6 +626,7 @@ def _persist_build_state(
                 )
             ),
             build_key=build_key,
+            shell_escape=shell_escape,
             # 记录日志摘要：缓存命中时必须能证明“复用到的诊断”就是这一轮的日志，
             # 而不是被删除/替换过的旧文件。
             diagnostics=build_state.log_record(),

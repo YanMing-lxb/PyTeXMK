@@ -41,6 +41,17 @@ _SUBMISSION_FLAGS = {"-sp", "--submission-pack"}
 _SUBMISSION_PRESETS = frozenset({"em"})
 
 
+def _positive_int(value: str) -> int:
+    """argparse 类型：并发数必须是正整数，避免 0/负数进入进程池。"""
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(_("必须是正整数：%(value)s") % {"value": value}) from exc
+    if number < 1:
+        raise argparse.ArgumentTypeError(_("必须是正整数：%(value)s") % {"value": value})
+    return number
+
+
 class CustomArgumentParser(argparse.ArgumentParser):
     """自定义 ArgumentParser：帮助页退出时打印魔法注释说明表。"""
 
@@ -123,6 +134,8 @@ def build_parser():
         help=_("显示版本并退出"),
     )
     g_common.add_argument("-h", "--help", action="help", help=_("显示本帮助并退出"))
+    # 内部批量子进程标记：不对外展示，也不能被用户误用为普通选项。
+    g_common.add_argument("--batch-child", action="store_true", help=argparse.SUPPRESS)
 
     g_conf.add_argument(
         "-r",
@@ -201,7 +214,7 @@ def build_parser():
         "-w",
         "--watch",
         action="store_true",
-        help=_("监视源文件并自动重编（Ctrl+C 退出）"),
+        help=_("监视源文件并自动重编（Ctrl+C 退出）；与 -ap 连用监听全部子项目"),
     )
     g_conf.add_argument(
         "-e",
@@ -219,7 +232,14 @@ def build_parser():
         "-ap",
         "--all-subprojects",
         action="store_true",
-        help=_("编译根主文件和根配置 \\[subprojects] 中的全部子项目"),
+        help=_("编译根主文件和根配置 \\[subprojects] 中的全部子项目；与 -w 连用进入全子项目监视"),
+    )
+    g_sub.add_argument(
+        "--jobs",
+        type=_positive_int,
+        default=1,
+        metavar="N",
+        help=_("批量编译的并发子进程数（仅与 -ap 连用；默认 1，保持串行）"),
     )
     g_run.add_argument(
         "-vb",
@@ -375,7 +395,10 @@ def parse_args(argv=None):
     submission_preset = _extract_submission_preset(argv, parser)
     args = parser.parse_args(argv)
     args.submission_preset = submission_preset
+    args._batch_child = bool(getattr(args, "batch_child", False))
     _reject_multiple_engines(args, parser)
     _reject_multiple_clean(args, parser)
     _reject_standalone_preset(args, parser)
+    if args.jobs > 1 and not args.all_subprojects:
+        parser.error(_("--jobs 只能与 -ap/--all-subprojects 连用"))
     return args

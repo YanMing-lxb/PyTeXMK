@@ -8,14 +8,18 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-10 18:35+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
+
+#, python-format
+msgid "必须是正整数：%(value)s"
+msgstr ""
 
 msgid ""
 "\n"
@@ -96,7 +100,7 @@ msgid ""
 "会编译平铺投稿副本并在本机验证；先重编译项目再打包用 -f -sp"
 msgstr ""
 
-msgid "监视源文件并自动重编（Ctrl+C 退出）"
+msgid "监视源文件并自动重编（Ctrl+C 退出）；与 -ap 连用监听全部子项目"
 msgstr ""
 
 msgid "只显示本次编译配置，不编译"
@@ -105,7 +109,10 @@ msgstr ""
 msgid "显示合并后的配置（默认 < 用户 < 项目）"
 msgstr ""
 
-msgid "编译根主文件和根配置 \\[subprojects] 中的全部子项目"
+msgid "编译根主文件和根配置 \\[subprojects] 中的全部子项目；与 -w 连用进入全子项目监视"
+msgstr ""
+
+msgid "批量编译的并发子进程数（仅与 -ap 连用；默认 1，保持串行）"
 msgstr ""
 
 msgid "显示详细运行信息"
@@ -153,5 +160,8 @@ msgid "投稿预设 em 必须跟在 -sp/--submission-pack 之后，不能单独�
 msgstr ""
 
 msgid "em 是 -sp 的投稿预设参数，不能单独使用"
+msgstr ""
+
+msgid "--jobs 只能与 -ap/--all-subprojects 连用"
 msgstr ""
 

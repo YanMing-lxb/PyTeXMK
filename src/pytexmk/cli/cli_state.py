@@ -78,6 +78,7 @@ class WorkflowState:
 
     # ── 编译前检查（[preflight] 段）──
     preflight_enabled: bool = True
+    preflight_depth: int = 2
 
     # ── 派生 ──
     out_files: list[str] = field(default_factory=list)

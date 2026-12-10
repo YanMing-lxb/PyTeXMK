@@ -1088,7 +1088,7 @@ def _run_preflight(state: WorkflowState):
     """返回阻断性的 preflight 报告；通过时返回 None。"""
     from ..preflight import check_project, format_report
 
-    report = check_project(state.project_name, Path())
+    report = check_project(state.project_name, Path(), depth=state.preflight_depth)
     if report.warnings:
         console.print("[yellow]" + _("编译前检查提示") + "[/yellow]")
         for line in format_report(report, limit=5):
@@ -1376,9 +1376,15 @@ def _current_build_key(state: WorkflowState) -> str:
     from ..version import __version__
 
     if str(state.shell_escape).lower() == "auto":
-        from ..compile_engine import _iter_tex_sources
+        # 源文件未变时没有必要把全部 .tex 再读一遍判断 \write18/minted；
+        # 上次成功构建已把实际生效值落盘，直接复用。旧状态没有该字段时才扫描。
+        recorded = BuildState(state.auxdir, state.output_name).shell_escape_record()
+        if recorded is not None:
+            shell_escape = recorded
+        else:
+            from ..compile_engine import _iter_tex_sources
 
-        shell_escape = detect_shell_escape(_iter_tex_sources(state.project_name))
+            shell_escape = detect_shell_escape(_iter_tex_sources(state.project_name))
     else:
         shell_escape = normalize_shell_escape_flag(state.shell_escape)
 

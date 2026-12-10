@@ -11,9 +11,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
-from pytexmk import lifecycle
 from pytexmk.cli import cli_compile, cli_context, cli_workflow
 from pytexmk.cli.cli_state import SUFFIXES_AUX
 from pytexmk.compile_report import STOP_REASON_MESSAGES
@@ -218,10 +215,9 @@ def test_clean_returns_actual_removals(tmp_path, monkeypatch):
     assert not (tmp_path / "main.xdv").exists()
 
 
-def test_all_subprojects_does_not_inherit_watch(tmp_path, monkeypatch):
-    """`-ap -w` 必须关掉子项目的 watch，否则第一个子项目永远不返回。"""
+def test_all_subprojects_with_watch_enters_watch_all(tmp_path, monkeypatch):
+    """``-ap -w`` 监听根项目和全部子项目，而不是只编译一次就退出。"""
     from pytexmk.config import ConfigParser
-    from pytexmk.lifecycle import EXIT_OK
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".pytexmkrc").write_text(
@@ -230,27 +226,23 @@ def test_all_subprojects_does_not_inherit_watch(tmp_path, monkeypatch):
     cp = ConfigParser()
     cp.user_config_path = tmp_path / "user.toml"
 
-    seen: list[bool] = []
+    seen = []
     monkeypatch.setattr(
-        cli_workflow, "run_workflow", lambda sub_args: seen.append(sub_args.watch)
+        "pytexmk.cli.cli_watch.watch_all_subprojects",
+        lambda args, targets, document, root: seen.append((args.watch, targets)),
     )
-
-    def _stop(code=0):
-        raise SystemExit(code)
-
-    monkeypatch.setattr(lifecycle, "exit_pytexmk", _stop)
     args = SimpleNamespace(
         watch=True,
         subproject=None,
         all_subprojects=True,
         document=None,
+        jobs=1,
     )
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
-    with pytest.raises(SystemExit) as exc:
-        cli_workflow._run_all_subprojects(args, cp, logger)
-    assert exc.value.code == EXIT_OK
-    assert seen == [False]
+    cli_workflow._run_all_subprojects(args, cp, logger)
+    assert seen and seen[0][0] is True
+    assert seen[0][1] == [("one", "one")]
 
 
 # ---------------------------------------------------------------- preflight / 投稿

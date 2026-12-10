@@ -46,6 +46,8 @@ FLAG_CASES = [
     (["--show-config"], {"show_config": True}),
     (["-ap"], {"all_subprojects": True}),
     (["--all-subprojects"], {"all_subprojects": True}),
+    (["-ap", "--jobs", "3"], {"all_subprojects": True, "jobs": 3}),
+    (["--all-subprojects", "--jobs=4"], {"all_subprojects": True, "jobs": 4}),
     (["-vb"], {"verbose": True}),
     (["--verbose"], {"verbose": True}),
     (["-rp"], {"pdf_repair": []}),
@@ -82,6 +84,7 @@ def test_help_mentions_every_public_flag():
     for flag in (
         "-p", "-x", "-l", "-d", "-c", "-C", "-ca", "-Ca",
         "-nq", "-pa", "-sp", "-w", "-e", "-sc", "-ap",
+        "--jobs",
         "-vb", "-rp", "-f", "-pv",
         "-s", "-ls", "-i", "-iu", "-r", "--report",
     ):
@@ -190,4 +193,20 @@ def test_removed_legacy_options_are_rejected(removed):
     """已删除/已更名的旧选项必须报参数错误，不能悄悄回退成新语义。"""
     with pytest.raises(SystemExit) as exc:
         parse_args(removed)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--jobs", "2"],
+        ["--jobs=2"],
+        ["-ap", "--jobs", "0"],
+        ["-ap", "--jobs=-1"],
+    ],
+)
+def test_jobs_requires_all_subprojects_and_positive_int(argv):
+    """--jobs 只能配合 -ap；0/负数不能进入进程池。"""
+    with pytest.raises(SystemExit) as exc:
+        parse_args(argv)
     assert exc.value.code == 2

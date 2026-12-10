@@ -99,8 +99,14 @@ class CuratedPanel:
         if log.is_absolute() and log.is_relative_to(work_root):
             log = log.relative_to(work_root)
         if (work_root / log).is_file():
-            uri = (work_root / log).resolve().as_uri()
-            label = Text(log.as_posix(), style=f"dim link {uri}")
+            try:
+                uri = (work_root / log).resolve().as_uri()
+            except (ImportError, OSError, ValueError):
+                # 冻结产物排除了 socket/urllib 时，pathlib.as_uri 可能触发
+                # 惰性导入失败；日志路径仍应显示，只是不做成可点击链接。
+                label = Text(log.as_posix(), style="dim")
+            else:
+                label = Text(log.as_posix(), style=f"dim link {uri}")
             panel_kv(_("日志路径"), label, output=presenter)
 
         if self.state.warning_block:

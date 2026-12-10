@@ -76,6 +76,23 @@ def test_postprocess_renders_counts_log_link_and_warning_block(tmp_path, capsys)
     assert "fold-cmd" in out
 
 
+def test_postprocess_falls_back_when_file_uri_import_fails(tmp_path, monkeypatch, capsys):
+    """冻结包排除 urllib/socket 时，日志路径仍要显示而不是让编译进程崩溃。"""
+    aux = tmp_path / "Auxiliary"
+    aux.mkdir()
+    (aux / "paper.log").write_text("transcript", encoding="utf-8")
+
+    def _fail_as_uri(self):
+        raise ImportError("socket unavailable")
+
+    monkeypatch.setattr("pathlib.Path.as_uri", _fail_as_uri)
+    CuratedPanel(_state(tmp_path), tmp_path).postprocess()
+
+    out = capsys.readouterr().out
+    assert "日志路径" in out
+    assert "Auxiliary/paper.log" in out
+
+
 def _latex_state(tmp_path):
     return SimpleNamespace(
         runtime_dict={},

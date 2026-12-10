@@ -190,6 +190,18 @@ def test_preflight_invalid_utf8(tmp_path):
     assert any("UTF-8" in i.message for i in report.errors)
 
 
+def test_preflight_depth_is_configurable(tmp_path):
+    """默认只看两层；调大后才会发现更深层缺失的 \\input。"""
+    _write(tmp_path / "main.tex", "\\documentclass{article}\\begin{document}\\input{a}\\end{document}")
+    _write(tmp_path / "a.tex", "\\input{b}")
+    _write(tmp_path / "b.tex", "\\input{c}")
+    _write(tmp_path / "c.tex", "\\input{deep-missing}")
+
+    assert check_project("main", tmp_path).ok
+    deep = check_project("main", tmp_path, depth=3)
+    assert any("deep-missing.tex" in issue.message for issue in deep.errors)
+
+
 # --------------------------------------------------------------- 3.8 / U6
 
 

@@ -203,8 +203,13 @@ def _resolve(base: Path, name: str, *, include: bool) -> Path:
     return target
 
 
-def check_project(project_name: str, root: str | Path = ".") -> PreflightReport:
+def check_project(
+    project_name: str, root: str | Path = ".", depth: int = 2
+) -> PreflightReport:
     """对主文件做一次 preflight；递归检查 ``\\input``。
+
+    ``depth`` 控制递归检查层数：默认 2 与旧行为一致；长文档可按需调大，
+    以便继续检查 chapter/section 更深层的缺失输入。
 
     所有 ``\\input``/``\\include``/图片路径都按**引擎工作目录**（``root``）解析，
     而不是“被检查文件所在目录”。TeX 本身以后者为输入基准编译，旧实现按
@@ -258,7 +263,16 @@ def check_project(project_name: str, root: str | Path = ".") -> PreflightReport:
             )
 
     graphics_dirs = _graphics_dirs(cleaned, root)
-    _check_inputs(main, cleaned, root, report, depth=0, graphics_dirs=graphics_dirs)
+    max_depth = max(1, min(int(depth), 20))
+    _check_inputs(
+        main,
+        cleaned,
+        root,
+        report,
+        depth=0,
+        graphics_dirs=graphics_dirs,
+        max_depth=max_depth,
+    )
     _check_graphics(main, cleaned, root, report, graphics_dirs)
     return report
 
@@ -316,6 +330,7 @@ def _check_inputs(
     report: PreflightReport,
     depth: int,
     graphics_dirs: list[Path] | None = None,
+    max_depth: int = 2,
 ) -> None:
     """递归检查 ``\\input``/``\\include``。
 
@@ -353,7 +368,7 @@ def _check_inputs(
                 )
             )
             continue
-        if depth >= 2:
+        if depth >= max_depth:
             continue
         child_text = _read(target, report, display=_display(target, root))
         if child_text is not None:
@@ -362,7 +377,15 @@ def _check_inputs(
             for directory in _graphics_dirs(child_cleaned, root):
                 if directory not in child_dirs:
                     child_dirs.append(directory)
-            _check_inputs(target, child_cleaned, root, report, depth + 1, child_dirs)
+            _check_inputs(
+                target,
+                child_cleaned,
+                root,
+                report,
+                depth + 1,
+                child_dirs,
+                max_depth=max_depth,
+            )
             # 子文件里的图片也要查：只扫主文件会让“图片缺失”在编译阶段才暴露。
             _check_graphics(target, child_cleaned, root, report, child_dirs)
 

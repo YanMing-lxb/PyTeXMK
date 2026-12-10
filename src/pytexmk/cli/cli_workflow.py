@@ -112,18 +112,10 @@ def run_workflow(
     cli_compile.finalize(state)
 
 
-def _run_all_subprojects(args, cp, logger) -> None:
-    """``-ap/--all-subprojects``：逐个编译子项目，任一失败不中断其余项目。"""
-    import contextlib
-    import copy
-    import time
-
-    from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
+def _batch_targets(args, cp, original_cwd: Path):
+    """返回 [(显示名, 子项目别名)]，根主项目别名固定为 None。"""
     from ..subproject_scanner import has_magic
-    from ..timing import pair_stats_table, print_elapsed
 
-    original_cwd = Path.cwd()
-    started_batch = time.perf_counter()
     config = cp.load_config(original_cwd)
     subprojects = config.get("subprojects") or {}
     targets = [(name, name) for name in subprojects] if isinstance(subprojects, dict) else []
@@ -131,64 +123,149 @@ def _run_all_subprojects(args, cp, logger) -> None:
     has_root_main = any(path.is_file() and has_magic(path) for path in original_cwd.glob("*.tex"))
     if document or has_root_main:
         targets.insert(0, (_("主项目"), None))
+    return targets, document
+
+
+def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logger):
+    """用独立子进程并发编译多个子项目；结果保持原始顺序。"""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR
+    from . import cli_batch
+
+    jobs = min(max(1, int(getattr(args, "jobs", 1) or 1)), len(targets))
+    verbose = bool(getattr(args, "verbose", False))
+    print_message(
+        _("开始批量编译 · %(n)s 项 · 并发 %(j)s") % {"n": len(targets), "j": jobs},
+        "additional",
+    )
+
+    results: list[cli_batch.BatchResult | None] = [None] * len(targets)
+    first_failure_code: int | None = None
+    futures = {}
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for index, (name, alias) in enumerate(targets):
+            print_message(
+                _("子项目 · %(name)s") % {"name": name} if alias else name,
+                "running",
+            )
+            child = cli_batch.make_child_args(args, alias=alias, document=document)
+            futures[pool.submit(cli_batch.run_child, name, child, original_cwd)] = index
+
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                result = future.result()
+            except Exception as exc:  # 子进程启动异常也不能中断其余项目
+                name = targets[index][0]
+                logger.exception("子项目 %s 并发执行异常", name)
+                result = cli_batch.BatchResult(
+                    name=name,
+                    ok=False,
+                    elapsed=0.0,
+                    code=EXIT_ERROR,
+                    error=str(exc),
+                )
+            results[index] = result
+            if not result.ok and first_failure_code is None:
+                first_failure_code = result.code or EXIT_COMPILE_FAILED
+            if result.output and (verbose or not result.ok):
+                console.print(cli_batch.tail_output(result.output), markup=False, highlight=False)
+
+    records = []
+    for index, (name, _alias) in enumerate(targets):
+        result = results[index]
+        # 理论上不会缺；保留兜底，避免汇总面板因单个 future 丢失而崩。
+        if result is None:
+            result = cli_batch.BatchResult(
+                name=name,
+                ok=False,
+                elapsed=0.0,
+                code=EXIT_ERROR,
+                error=_("未收到子进程结果"),
+            )
+        records.append((name, result.ok, result.elapsed, result.error, None))
+    return records, first_failure_code
+
+
+def _run_all_subprojects(args, cp, logger) -> None:
+    """``-ap/--all-subprojects``：逐个或并发编译子项目，任一失败不中断其余项目。"""
+    import contextlib
+    import time
+
+    from ..lifecycle import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
+    from ..timing import pair_stats_table, print_elapsed
+
+    original_cwd = Path.cwd()
+    started_batch = time.perf_counter()
+    targets, document = _batch_targets(args, cp, original_cwd)
     if not targets:
         logger.error(_("未找到主文件或子项目，无法批量编译"))
         exit_pytexmk(EXIT_ERROR)
 
-    records = []
-    first_failure_code: int | None = None
-    print_message(_("开始批量编译 · %(n)s 项") % {"n": len(targets)}, "additional")
+    # -ap -w：监听根项目和全部子项目，只重编发生变化的项目。
+    if getattr(args, "watch", False):
+        from .cli_watch import watch_all_subprojects
 
-    for name, alias in targets:
-        sub_args = copy.copy(args)
-        sub_args.subproject = alias
-        sub_args.all_subprojects = False
-        sub_args._batch_child = True
-        sub_args._batch_state = None
-        # 子项目绝不能继承 -ap 的 watch：否则第一个子项目进入 watch_loop
-        # 后不再返回，批量编译永远走不到第二个。
-        sub_args.watch = False
-        sub_args.document = document if alias is None else None
+        watch_all_subprojects(args, targets, document, original_cwd)
+        return
 
-        # 子项目条幅版式不变，配色沿用“1 次 X 编译”（running 黄粗线）；
-        # 批次标题走 additional 蓝粗线，两者仅按颜色区分层级。
-        print_message(_("子项目 · %(name)s") % {"name": name} if alias else name, "running")
+    jobs = max(1, int(getattr(args, "jobs", 1) or 1))
+    if jobs > 1 and len(targets) > 1:
+        records, first_failure_code = _run_parallel_subprojects(
+            args, targets, document, original_cwd, logger
+        )
+    else:
+        print_message(_("开始批量编译 · %(n)s 项") % {"n": len(targets)}, "additional")
+        records = []
+        first_failure_code = None
+        from . import cli_batch
 
-        with contextlib.chdir(original_cwd):
-            started = time.perf_counter()
-            ok = True
-            error = ""
-            # 批次子项目的逐条命令/警告摘要收拢进末尾三阶段面板，子流程自身的
-            # 终端回显默认静默；-vb 详细模式恢复完整命令/逐轮回显便于排查。
-            quiet = not bool(getattr(args, "verbose", False))
-            with suppressed_output(quiet):
-                try:
-                    run_workflow(sub_args)
-                except SystemExit as exc:
-                    code = int(exc.code or 0)
-                    ok = code == 0
-                    if not ok and first_failure_code is None:
-                        first_failure_code = code
-                except Exception as exc:  # 子流程异常也继续编其余项目
-                    logger.exception("子项目 %s 编译异常", name)
-                    ok = False
-                    error = str(exc)
-                    if first_failure_code is None:
-                        first_failure_code = EXIT_COMPILE_FAILED
-            elapsed = time.perf_counter() - started
+        for name, alias in targets:
+            # 子项目参数与并发路径共用同一份构造逻辑，保证两条路径旗标一致。
+            sub_args = cli_batch.make_child_args(args, alias=alias, document=document)
 
-            state = getattr(sub_args, "_batch_state", None)
-            log_rel = None
-            if not ok and state is not None and state.work_root and state.output_name:
-                log = Path(state.auxdir) / f"{state.output_name}.log"
-                path = state.work_root / log
-                if path.is_file():
-                    log_rel = (
-                        path.relative_to(original_cwd).as_posix()
-                        if path.is_relative_to(original_cwd)
-                        else path.as_posix()
-                    )
-            records.append((name, ok, elapsed, error, log_rel))
+            # 子项目条幅版式不变，配色沿用“1 次 X 编译”（running 黄粗线）；
+            # 批次标题走 additional 蓝粗线，两者仅按颜色区分层级。
+            print_message(
+                _("子项目 · %(name)s") % {"name": name} if alias else name, "running"
+            )
+
+            with contextlib.chdir(original_cwd):
+                started = time.perf_counter()
+                ok = True
+                error = ""
+                # 批次子项目的逐条命令/警告摘要收拢进末尾三阶段面板，子流程自身的
+                # 终端回显默认静默；-vb 详细模式恢复完整命令/逐轮回显便于排查。
+                quiet = not bool(getattr(args, "verbose", False))
+                with suppressed_output(quiet):
+                    try:
+                        run_workflow(sub_args)
+                    except SystemExit as exc:
+                        code = int(exc.code or 0)
+                        ok = code == 0
+                        if not ok and first_failure_code is None:
+                            first_failure_code = code
+                    except Exception as exc:  # 子流程异常也继续编其余项目
+                        logger.exception("子项目 %s 编译异常", name)
+                        ok = False
+                        error = str(exc)
+                        if first_failure_code is None:
+                            first_failure_code = EXIT_COMPILE_FAILED
+                elapsed = time.perf_counter() - started
+
+                state = getattr(sub_args, "_batch_state", None)
+                log_rel = None
+                if not ok and state is not None and state.work_root and state.output_name:
+                    log = Path(state.auxdir) / f"{state.output_name}.log"
+                    path = state.work_root / log
+                    if path.is_file():
+                        log_rel = (
+                            path.relative_to(original_cwd).as_posix()
+                            if path.is_relative_to(original_cwd)
+                            else path.as_posix()
+                        )
+                records.append((name, ok, elapsed, error, log_rel))
 
     failed = [record for record in records if not record[1]]
     left_entries = [(name, f"{elapsed:.2f} s") for name, _, elapsed, _, _ in records]

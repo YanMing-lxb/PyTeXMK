@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-10 18:35+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -16,7 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgid "全项目辅助文件 + 输出"
 msgstr "All auxiliary files (recursive) + output"
@@ -63,6 +63,83 @@ msgstr "Failures"
 msgid "（%(n)s 种）"
 msgstr " (%(n)s kinds)"
 
+msgid "开始投稿包处理"
+msgstr "Start submission packaging"
+
+msgid "处理类型"
+msgstr "Package type"
+
+msgid "EM 投稿包"
+msgstr "EM submission package"
+
+msgid "普通投稿包"
+msgstr "Regular submission package"
+
+msgid "主文件名"
+msgstr "Main file"
+
+msgid "编译程序"
+msgstr "Compiler"
+
+msgid "扫描解析"
+msgstr "Scan"
+
+msgid "计数：c 字符 / f 文件 / p 宏包"
+msgstr "Counts: c chars / f files / p packages"
+
+msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
+msgstr "pdflatex cannot handle the following (positions and counts in the log)"
+
+#, python-format
+msgid "其余 %(n)s 项见诊断日志"
+msgstr "See the diagnostic log for the remaining %(n)s item(s)"
+
+#, python-format
+msgid " 等 %(n)s 项"
+msgstr " (%(n)s more)"
+
+msgid "打包告警"
+msgstr "Pack warnings"
+
+msgid "编译结束"
+msgstr "Compilation finished"
+
+#, python-format
+msgid "通过 · %(engine)s"
+msgstr "Passed · %(engine)s"
+
+#, python-format
+msgid "通过 · %(engine)s · %(pages)s 页"
+msgstr "Passed · %(engine)s · %(pages)s page(s)"
+
+msgid "验证复编"
+msgstr "Validation rebuild"
+
+msgid "复编轮数"
+msgstr "Rebuild rounds"
+
+#, python-format
+msgid "%(n)s 轮"
+msgstr "%(n)s round(s)"
+
+msgid "引擎版本"
+msgstr "Engine version"
+
+msgid "警告问题"
+msgstr "Warnings"
+
+msgid "报错问题"
+msgstr "Errors"
+
+msgid "未定义引用"
+msgstr "Undefined references"
+
+msgid "未定义文献"
+msgstr "Undefined citations"
+
+msgid "开始验证复编"
+msgstr "Start validation rebuild"
+
 msgid "无法生成投稿包"
 msgstr "Cannot build submission package"
 
@@ -99,19 +176,6 @@ msgstr "Error"
 msgid "缺失文件"
 msgstr "Missing files"
 
-msgid "未定义引用"
-msgstr "Undefined references"
-
-msgid "未定义文献"
-msgstr "Undefined citations"
-
-#, python-format
-msgid " 等 %(n)s 项"
-msgstr " (%(n)s more)"
-
-msgid "打包告警"
-msgstr "Pack warnings"
-
 msgid "保留的旧包"
 msgstr "Previous successful pack"
 
@@ -120,91 +184,6 @@ msgstr "No new pack published; no successful ZIP kept in the directory"
 
 msgid "保留的旧指南"
 msgstr "Previous successful guide"
-
-msgid "开始投稿包处理"
-msgstr "Start submission packaging"
-
-msgid "处理类型"
-msgstr "Package type"
-
-msgid "EM 投稿包"
-msgstr "EM submission package"
-
-msgid "普通投稿包"
-msgstr "Regular submission package"
-
-msgid "主文件名"
-msgstr "Main file"
-
-msgid "编译程序"
-msgstr "Compiler"
-
-msgid "导言区"
-msgstr "Preamble"
-
-#, python-format
-msgid "%(n)s 项（已自动处理）"
-msgstr "%(n)s item(s) (handled automatically)"
-
-msgid "扫描解析"
-msgstr "Scan"
-
-msgid "计数：c 字符 / f 文件 / p 宏包"
-msgstr "Counts: c chars / f files / p packages"
-
-msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
-msgstr "pdflatex cannot handle the following (positions and counts in the log)"
-
-#, python-format
-msgid "其余 %(n)s 项见诊断日志"
-msgstr "See the diagnostic log for the remaining %(n)s item(s)"
-
-msgid "编译结束"
-msgstr "Compilation finished"
-
-msgid "开始验证复编"
-msgstr "Start validation rebuild"
-
-#, python-format
-msgid "通过 · %(engine)s"
-msgstr "Passed · %(engine)s"
-
-#, python-format
-msgid "通过 · %(engine)s · %(pages)s 页"
-msgstr "Passed · %(engine)s · %(pages)s page(s)"
-
-msgid "验证复编"
-msgstr "Validation rebuild"
-
-msgid "复编轮数"
-msgstr "Rebuild rounds"
-
-#, python-format
-msgid "%(n)s 轮"
-msgstr "%(n)s round(s)"
-
-msgid "未知"
-msgstr "Unknown"
-
-msgid "引擎版本"
-msgstr "Engine version"
-
-#, python-format
-msgid "运行 %(n)s 次 %(engine)s 成功"
-msgstr "Pass %(n)s run with %(engine)s"
-
-#, python-format
-msgid " (耗时: %(sec)s)"
-msgstr " (elapsed: %(sec)s)"
-
-msgid "警告问题"
-msgstr "Warnings"
-
-msgid "报错问题"
-msgstr "Errors"
-
-msgid "未通过：已保留上次成功 ZIP，问题详见诊断日志"
-msgstr "Failed: previous successful ZIP kept; see the diagnostic log for details"
 
 msgid "EM 投稿包已生成"
 msgstr "EM submission package created"
@@ -239,13 +218,6 @@ msgstr "Upload guide"
 msgid "…（完整值见日志）"
 msgstr "… (full value in the log)"
 
-msgid "PDF 一致性"
-msgstr "PDF freshness"
-
-#, python-format
-msgid "PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。"
-msgstr "PDF is older than %(n)s packed file(s) (e.g. %(f)s); recompile before repackaging."
-
 msgid "PDF 产物"
 msgstr "PDF output"
 
@@ -253,12 +225,17 @@ msgid "源码包不附编译 PDF"
 msgstr "The source package excludes the compiled PDF"
 
 #, python-format
-msgid "源码包不附编译 PDF；解包验证已生成 %(n)s 页"
-msgstr "Source pack ships no compiled PDF; unpack validation produced %(n)s pages"
-
-#, python-format
 msgid "未找到 %(p)s，包内不带 PDF；建议先编译再打包"
 msgstr "No %(p)s found; the pack has no PDF — compile once, then repack"
+
+msgid "PDF 一致性"
+msgstr "PDF freshness"
+
+#, python-format
+msgid "PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。"
+msgstr ""
+"PDF is older than %(n)s packed file(s) (e.g. %(f)s); recompile before "
+"repackaging."
 
 msgid "产物检查"
 msgstr "Artifacts"
@@ -266,15 +243,19 @@ msgstr "Artifacts"
 msgid "通过：.fls 齐全，PDF 不旧于入包源码"
 msgstr "OK: .fls present, PDF not older than packed sources"
 
+#, python-format
+msgid "%(n)s 项（已自动处理）"
+msgstr "%(n)s item(s) (handled automatically)"
+
 msgid "等"
 msgstr " etc."
-
-msgid "宏包"
-msgstr "Packages"
 
 #, python-format
 msgid "%(shown)s（已在提交副本中注释，无需手改）"
 msgstr "%(shown)s (commented out in the submission copy; no manual edit needed)"
+
+msgid "导言区"
+msgstr "Preamble"
 
 msgid "打包耗时"
 msgstr "Pack time"
@@ -284,6 +265,9 @@ msgstr "Start forced rebuild"
 
 msgid "开始预处理"
 msgstr "Starting preprocessing"
+
+msgid "源文件未变，复用上次编译产物"
+msgstr "Sources unchanged; reusing previous build"
 
 msgid "开始后处理"
 msgstr "Starting post-processing"
@@ -314,7 +298,9 @@ msgstr "PDF / synctex"
 
 #, python-format
 msgid "输出目录与辅助目录相同，%(p)s 已在目标位置，跳过归档"
-msgstr "Output and auxiliary directories are the same; %(p)s is already in place, skipping archiving"
+msgstr ""
+"Output and auxiliary directories are the same; %(p)s is already in place,"
+" skipping archiving"
 
 #, python-format
 msgid "归档 %(p)s 到输出目录..."
@@ -328,7 +314,9 @@ msgstr "Build output could not be fully archived: "
 
 #, python-format
 msgid "编译产物归档失败：%(p)s 仍留在 %(s)s（可能被占用或目录不可写）"
-msgstr "Failed to archive build output: %(p)s remains in %(s)s (possibly in use or directory not writable)"
+msgstr ""
+"Failed to archive build output: %(p)s remains in %(s)s (possibly in use "
+"or directory not writable)"
 
 msgid "本轮编译没有生成新 PDF: "
 msgstr "No new PDF produced in this pass: "
@@ -340,7 +328,9 @@ msgid "PDF 是空文件"
 msgstr "The PDF is empty"
 
 msgid "PDF 文件内容不是有效的 PDF（可能被其他程序覆盖）"
-msgstr "The PDF file is not a valid PDF (it may have been overwritten by another program)"
+msgstr ""
+"The PDF file is not a valid PDF (it may have been overwritten by another "
+"program)"
 
 msgid "PDF 没有页面（文档为空或只含不可排版内容）"
 msgstr "The PDF has no pages (empty document or only non-typesettable content)"
@@ -360,7 +350,9 @@ msgstr "Build output verification failed: %(p)s (%(r)s)"
 
 #, python-format
 msgid "提示：输出目录里缺少 SyncTeX 定位文件（%(n)s.synctex 或 .synctex.gz），编辑器将无法反向跳转"
-msgstr "Note: the output directory lacks a SyncTeX file (%(n)s.synctex or .synctex.gz); editors cannot jump backwards"
+msgstr ""
+"Note: the output directory lacks a SyncTeX file (%(n)s.synctex or "
+".synctex.gz); editors cannot jump backwards"
 
 #, python-format
 msgid "检测到 %(e)s 个错误，详见编译日志中的 ERROR 条目。"
@@ -373,10 +365,14 @@ msgid "编译前检查发现阻断性问题，已停止编译"
 msgstr "Preflight found blocking problems; compilation stopped"
 
 msgid "确认无误时可在配置中设 [preflight] enabled = false 跳过检查"
-msgstr "If this is expected, set \\[preflight] enabled = false in the config to skip the check"
+msgstr ""
+"If this is expected, set \\[preflight] enabled = false in the config to "
+"skip the check"
 
 msgid "SyncTeX 已关闭：本次不生成 .synctex.gz，编辑器将无法正/反向跳转"
-msgstr "SyncTeX is off: no .synctex.gz this run; editors cannot jump forwards or backwards"
+msgstr ""
+"SyncTeX is off: no .synctex.gz this run; editors cannot jump forwards or "
+"backwards"
 
 msgid "无法清除旧 SyncTeX: "
 msgstr "Failed to remove the old SyncTeX file: "
@@ -384,8 +380,8 @@ msgstr "Failed to remove the old SyncTeX file: "
 #, python-format
 msgid "根目录 %(f)s 与辅助目录同名但内容不同，已保留（疑似手写样式文件）"
 msgstr ""
-"%(f)s exists in both the root and auxiliary directory with different content; kept (looks like a hand-written style "
-"file)"
+"%(f)s exists in both the root and auxiliary directory with different "
+"content; kept (looks like a hand-written style file)"
 
 #, python-format
 msgid "清理根目录残留的辅助文件: %(f)s"
@@ -393,17 +389,23 @@ msgstr "Cleaning leftover auxiliary file in the root directory: %(f)s"
 
 #, python-format
 msgid "检测到 %(n)s 个被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建。"
-msgstr "Found %(n)s damaged auxiliary file(s) from an interrupted build; deleted and will be rebuilt in this run."
+msgstr ""
+"Found %(n)s damaged auxiliary file(s) from an interrupted build; deleted "
+"and will be rebuilt in this run."
 
 msgid "源文件与上次编译一致，已跳过编译（如需强制重新编译请加 [bold cyan]-f[/bold cyan]）。"
-msgstr "Sources are unchanged since the last build; compilation skipped (use [bold cyan]-f[/bold cyan] to force a rebuild)."
+msgstr ""
+"Sources are unchanged since the last build; compilation skipped (use "
+"[bold cyan]-f[/bold cyan] to force a rebuild)."
 
 #, python-format
 msgid "当前 PDF：%(p)s"
 msgstr "Current PDF: %(p)s"
 
 msgid "警告：检测到上次编译可能被中断，辅助文件可能不完整。"
-msgstr "Warning: the previous compilation may have been interrupted; auxiliary files may be incomplete."
+msgstr ""
+"Warning: the previous compilation may have been interrupted; auxiliary "
+"files may be incomplete."
 
 msgid "建议先运行 [bold cyan]pytexmk -c[/bold cyan] 清理后再重试。"
 msgstr "Run [bold cyan]pytexmk -c[/bold cyan] to clean up, then retry."
@@ -453,7 +455,9 @@ msgstr "build.extra_args: all list items must be strings"
 
 #, python-format
 msgid "index.glossaries_tool: 不支持取值 %(value)r，可选 ['makeindex', 'makeglossaries']"
-msgstr "index.glossaries_tool: unsupported value %(value)r; choose from ['makeindex', 'makeglossaries']"
+msgstr ""
+"index.glossaries_tool: unsupported value %(value)r; choose from "
+"['makeindex', 'makeglossaries']"
 
 #, python-format
 msgid "subprojects: 期望配置段（表），实际 %(type)s"
@@ -465,7 +469,9 @@ msgstr "subprojects.%(name)s: path must not be empty"
 
 #, python-format
 msgid "subprojects.%(name)s: 期望相对路径字符串或带 path 的表，实际 %(type)s"
-msgstr "subprojects.%(name)s: expected a relative path string or a table with path, got %(type)s"
+msgstr ""
+"subprojects.%(name)s: expected a relative path string or a table with "
+"path, got %(type)s"
 
 #, python-format
 msgid "%(path)s: 配置无法解析（%(reason)s）"
@@ -540,20 +546,25 @@ msgstr "Final PDF"
 
 msgid "参数优先级：命令行 > 项目 .pytexmkrc > 用户 ~/.pytexmkrc > 内置默认；主文件魔法注释仅覆盖引擎等少数项"
 msgstr ""
-"Priority: command line > project .pytexmkrc > user ~/.pytexmkrc > built-in defaults; main-file magic comments "
-"override only a few items such as engine"
+"Priority: command line > project .pytexmkrc > user ~/.pytexmkrc > built-"
+"in defaults; main-file magic comments override only a few items such as "
+"engine"
 
 msgid "可运行 pytexmk -ls 查看完整子项目别名"
 msgstr "Run pytexmk -ls to see the full list of subproject aliases"
 
 msgid "可运行 pytexmk -ls 写回子项目清单, 或检查根配置 [subprojects] 段"
-msgstr "Run pytexmk -ls to write the subproject list back, or check the \\[subprojects] section of the root config"
+msgstr ""
+"Run pytexmk -ls to write the subproject list back, or check the "
+"\\[subprojects] section of the root config"
 
 msgid "请检查该目录内是否存在含 \\documentclass 的主 .tex 文件"
 msgstr "Check whether the directory contains a main .tex file with \\documentclass"
 
 msgid "子项目调用: 忽略子项目目录下的本地 .pytexmkrc, 以根配置为准"
-msgstr "Subproject invocation: ignore the local .pytexmkrc under the subproject directory, root config takes precedence"
+msgstr ""
+"Subproject invocation: ignore the local .pytexmkrc under the subproject "
+"directory, root config takes precedence"
 
 msgid "子项目目录内存在多个主文件候选: "
 msgstr "Multiple main file candidates in the subproject directory: "
@@ -565,7 +576,9 @@ msgid "通过命令行指定子目录主文件为: "
 msgstr "Main file under a subdirectory given on the command line: "
 
 msgid "非安静模式: TeX 编译过程将实时显示在终端（-nq 覆盖 quiet_mode）"
-msgstr "Non-quiet mode: TeX compile streams to the terminal in real time (-nq overrides quiet_mode)"
+msgstr ""
+"Non-quiet mode: TeX compile streams to the terminal in real time (-nq "
+"overrides quiet_mode)"
 
 msgid "提取魔法注释: "
 msgstr "Extracting magic comments: "
@@ -651,13 +664,25 @@ msgid "[bold green]已生成根项目配置文件 [/bold green]"
 msgstr "[bold green]Root project config file generated [/bold green]"
 
 msgid "[bold green].pytexmkrc 中的 \\[subprojects] 段已是当前清单，未改动[/bold green]"
-msgstr "[bold green]The \\[subprojects] section in .pytexmkrc already matches the current list; no change[/bold green]"
+msgstr ""
+"[bold green]The \\[subprojects] section in .pytexmkrc already matches the"
+" current list; no change[/bold green]"
 
 msgid "[bold green]已更新 .pytexmkrc 中的 \\[subprojects] 段[/bold green]"
 msgstr "[bold green]Updated the \\[subprojects] section in .pytexmkrc[/bold green]"
 
 msgid "[yellow]无法写入根 .pytexmkrc ，子项目清单仅在本次运行中有效[/yellow]"
-msgstr "[yellow]Cannot write the root .pytexmkrc; the subproject list is valid for this run only[/yellow]"
+msgstr ""
+"[yellow]Cannot write the root .pytexmkrc; the subproject list is valid "
+"for this run only[/yellow]"
+
+#, python-format
+msgid "运行 %(n)s 次 %(engine)s 成功"
+msgstr "Pass %(n)s run with %(engine)s"
+
+#, python-format
+msgid " (耗时: %(sec)s)"
+msgstr " (elapsed: %(sec)s)"
 
 msgid "项目路径"
 msgstr "Project path"
@@ -693,17 +718,30 @@ msgstr "JSON report"
 msgid "Markdown 报告"
 msgstr "Markdown report"
 
-msgid "编译期间检测到新的源文件变化，立即重新编译…"
-msgstr "Source changed during the build; recompiling now..."
+msgid "watch 模式逐项目监听；--jobs 仅用于一次性 -ap 批量编译"
+msgstr ""
+"watch mode monitors projects one at a time; --jobs only applies to one-"
+"shot -ap batch builds"
+
+#, python-format
+msgid "子项目 · %(name)s"
+msgstr "Subproject · %(name)s"
+
+#, python-format
+msgid "开始批量编译 · %(n)s 项"
+msgstr "Starting batch build · %(n)s projects"
 
 msgid "监视中：修改源文件后自动重编译（Ctrl+C 退出）"
 msgstr "Watching: sources are rebuilt automatically after changes (Ctrl+C to quit)"
 
-msgid "检测到源文件变化，重新编译…"
-msgstr "Source change detected; recompiling..."
-
 msgid "已退出监视模式"
 msgstr "Watch mode exited"
+
+msgid "编译期间检测到新的源文件变化，立即重新编译…"
+msgstr "Source changed during the build; recompiling now..."
+
+msgid "检测到源文件变化，重新编译…"
+msgstr "Source change detected; recompiling..."
 
 #, python-format
 msgid "PyTeXMK 版本: %(version)s"
@@ -712,25 +750,21 @@ msgstr "PyTeXMK version: %(version)s"
 msgid "[bold green]PyTeXMK 开始运行...[/bold green]"
 msgstr "[bold green]PyTeXMK starting...[/bold green]"
 
-msgid "源文件未变，复用上次编译产物"
-msgstr "Sources unchanged; reusing previous build"
+msgid "主项目"
+msgstr "Root project"
+
+#, python-format
+msgid "开始批量编译 · %(n)s 项 · 并发 %(j)s"
+msgstr "Starting batch build · %(n)s target(s) · concurrency %(j)s"
+
+msgid "未收到子进程结果"
+msgstr "No result received from child process"
 
 msgid "未找到主文件或子项目，无法批量编译"
 msgstr "No main file or subprojects found for the batch build"
 
-#, python-format
-msgid "开始批量编译 · %(n)s 项"
-msgstr "Starting batch build · %(n)s projects"
-
-#, python-format
-msgid "子项目 · %(name)s"
-msgstr "Subproject · %(name)s"
-
 msgid "成功"
 msgstr "OK"
-
-msgid "总用时"
-msgstr "Total time"
 
 msgid "批量编译完成"
 msgstr "Batch build finished"
@@ -738,8 +772,8 @@ msgstr "Batch build finished"
 msgid "PyTeXMK 批量编译汇总"
 msgstr "PyTeXMK batch build summary"
 
-msgid "子项目"
-msgstr "Subproject"
+msgid "项目"
+msgstr "Project"
 
 msgid "运行时长"
 msgstr "Elapsed"
@@ -753,17 +787,8 @@ msgstr "Value"
 msgid "编译失败"
 msgstr "Build failed"
 
-msgid "批量编译存在失败子项目"
-msgstr "Some subprojects failed in the batch"
-
 msgid "PyTeXMK 已被用户中断"
 msgstr "PyTeXMK interrupted by user"
-
-msgid "主项目"
-msgstr "Root project"
-
-msgid "项目"
-msgstr "Project"
 
 #~ msgid "本次编译的有效配置"
 #~ msgstr "Effective configuration for this build"
@@ -812,7 +837,9 @@ msgstr "Project"
 #~ "按后缀兜底收集（可能混入未引用文件），建议先编译一次"
 #~ msgstr ""
 #~ "Missing %(p)s\n"
-#~ "Dependencies come from a suffix scan (unreferenced files may sneak in); compile once first"
+#~ "Dependencies come from a suffix scan "
+#~ "(unreferenced files may sneak in); "
+#~ "compile once first"
 
 #~ msgid "失败（退出码 %(c)s）"
 #~ msgstr "failed (exit code %(c)s)"
@@ -828,9 +855,11 @@ msgstr "Project"
 
 #~ msgid "PDF 早于 %(n)s 个源文件（如 %(f)s），建议重编译后再重新打包。"
 #~ msgstr ""
-#~ "PDF is older than %(n)s source file(s) (e.g. %(f)s); "
-#~ "recompile before repackaging.PDF is older than %(n)s source "
-#~ "file(s) (e.g. %(f)); recompile, then repack."
+#~ "PDF is older than %(n)s source "
+#~ "file(s) (e.g. %(f)s); recompile before "
+#~ "repackaging.PDF is older than %(n)s "
+#~ "source file(s) (e.g. %(f)); recompile, "
+#~ "then repack."
 
 #~ msgid "开始批量编译子项目"
 #~ msgstr "Start batch build of subprojects"
@@ -879,4 +908,29 @@ msgstr "Project"
 
 #~ msgid "验证轮数"
 #~ msgstr "Verification rounds"
+
+#~ msgid "未知"
+#~ msgstr "Unknown"
+
+#~ msgid "未通过：已保留上次成功 ZIP，问题详见诊断日志"
+#~ msgstr ""
+#~ "Failed: previous successful ZIP kept; "
+#~ "see the diagnostic log for details"
+
+#~ msgid "源码包不附编译 PDF；解包验证已生成 %(n)s 页"
+#~ msgstr ""
+#~ "Source pack ships no compiled PDF; "
+#~ "unpack validation produced %(n)s pages"
+
+#~ msgid "宏包"
+#~ msgstr "Packages"
+
+#~ msgid "总用时"
+#~ msgstr "Total time"
+
+#~ msgid "子项目"
+#~ msgstr "Subproject"
+
+#~ msgid "批量编译存在失败子项目"
+#~ msgstr "Some subprojects failed in the batch"
 

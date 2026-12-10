@@ -63,3 +63,64 @@ def test_snapshot_excludes_target_outputs(tmp_path):
 def test_snapshot_keys_use_posix_separators(tmp_path):
     _tree(tmp_path)
     assert all("\\" not in key for key in _snapshot(tmp_path))
+
+
+def test_snapshot_skips_other_subproject_dirs(tmp_path):
+    """全子项目 watch：根项目快照不能把子项目文件算进来。"""
+    _tree(tmp_path)
+    keys = set(_snapshot(tmp_path, skip_dirs=frozenset({tmp_path / "Chapters"})))
+    assert not any(key.startswith("Chapters/") for key in keys)
+    assert "main.tex" in keys
+
+
+def test_watch_all_compiles_each_target_then_exits_on_interrupt(tmp_path, monkeypatch, capsys):
+    """``-ap -w``：首次编译根/子项目，进入轮询后 Ctrl+C 正常退出。"""
+    from types import SimpleNamespace
+
+    from pytexmk.cli import cli_watch
+
+    (tmp_path / "main.tex").write_text(r"\documentclass{article}", encoding="utf-8")
+    (tmp_path / "one").mkdir()
+    (tmp_path / "one" / "main.tex").write_text(r"\documentclass{article}", encoding="utf-8")
+    calls = []
+
+    def fake_run(child):
+        alias = child.subproject
+        root = tmp_path / alias if alias else tmp_path
+        calls.append(alias)
+        child._batch_state = SimpleNamespace(
+            work_root=root,
+            output_name="main",
+            auxdir="Auxiliary",
+            native_build=True,
+            outdir="Build",
+        )
+
+    monkeypatch.setattr("pytexmk.cli.cli_workflow.run_workflow", fake_run)
+    monkeypatch.setattr(cli_watch.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt()))
+
+    args = SimpleNamespace(
+        verbose=False,
+        jobs=1,
+        watch=True,
+        all_subprojects=True,
+        document=None,
+        subproject=None,
+        pdflatex=False,
+        xelatex=True,
+        lualatex=False,
+        draft=False,
+        non_quiet=False,
+        force_rebuild=False,
+        clean=False,
+        clean_out=False,
+        clean_recursive=False,
+        clean_recursive_out=False,
+        extra_args=None,
+        submission_pack=False,
+        submission_preset=None,
+    )
+    cli_watch.watch_all_subprojects(args, [("主项目", None), ("one", "one")], None, tmp_path)
+
+    assert calls == [None, "one"]
+    assert "已退出监视模式" in capsys.readouterr().out

@@ -339,12 +339,15 @@ def _apply_submission_cli_overrides(state: WorkflowState) -> None:
 
 
 def _apply_preflight_config(state: WorkflowState) -> None:
-    """[preflight] 段：编译前静态检查开关。"""
+    """[preflight] 段：编译前静态检查开关与递归深度。"""
     preflight_cfg = state.config_dict.get("preflight") or {}
     if not isinstance(preflight_cfg, dict):
         return
     if preflight_cfg.get("enabled") is not None:
         state.preflight_enabled = _as_bool(preflight_cfg.get("enabled"), True)
+    depth = preflight_cfg.get("depth")
+    if isinstance(depth, int) and not isinstance(depth, bool):
+        state.preflight_depth = max(1, min(depth, 20))
 
 
 def _apply_index_config(state: WorkflowState) -> None:

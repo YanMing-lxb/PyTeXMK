@@ -39,6 +39,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # 编译前静态检查（缺失的 \end{document}/.bib/图片等）
     "preflight": {
         "enabled": True,
+        # 递归检查 \input/\include 的层数；默认 2 与旧行为一致。
+        "depth": 2,
     },
     "index": {
         # 输入/输出后缀由 detection 的索引注册表按索引包决定（makeidx/nomencl/

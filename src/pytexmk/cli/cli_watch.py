@@ -36,7 +36,9 @@ _MONITOR_SUFFIXES = (SOURCE_SUFFIXES | DEPENDENCY_SUFFIXES) - SOURCE_SNAPSHOT_EX
 
 
 def _snapshot(
-    root: Path, excluded: frozenset[Path] = frozenset()
+    root: Path,
+    excluded: frozenset[Path] = frozenset(),
+    skip_dirs: frozenset[Path] = frozenset(),
 ) -> dict[str, tuple[int, int]]:
     """记录源/依赖文件的 (mtime_ns, size)。
 
@@ -45,11 +47,19 @@ def _snapshot(
     ``rglob("*")`` 那样先把整棵树枚举完再按路径分量过滤——那正是一次轮询
     几十毫秒的来源。``DirEntry.stat()`` 在 Windows 上直接取缓存的目录项信息，
     比 ``Path.stat()`` 少一次系统调用。
+
+    ``skip_dirs`` 用于全子项目 watch：根项目快照跳过各子项目目录，避免一个
+    子项目保存时把根项目也误判为变化。
     """
     root_real = Path(os.path.realpath(root))
     excluded_keys = (
         {os.path.normcase(os.path.normpath(str(path))) for path in excluded}
         if excluded
+        else set()
+    )
+    skip_keys = (
+        {os.path.normcase(os.path.normpath(str(path))) for path in skip_dirs}
+        if skip_dirs
         else set()
     )
     result: dict[str, tuple[int, int]] = {}
@@ -62,7 +72,11 @@ def _snapshot(
                     try:
                         name = entry.name
                         if entry.is_dir(follow_symlinks=False):
-                            if not name.startswith(".") and name not in WATCH_SKIP_DIRS:
+                            if (
+                                not name.startswith(".")
+                                and name not in WATCH_SKIP_DIRS
+                                and os.path.normcase(os.path.normpath(entry.path)) not in skip_keys
+                            ):
                                 pending.append((Path(entry.path), f"{prefix}{name}/"))
                             continue
                         if name != ".pytexmkrc" and os.path.splitext(name)[1].lower() not in _MONITOR_SUFFIXES:
@@ -80,15 +94,148 @@ def _snapshot(
 
 
 def _generated_outputs(state: WorkflowState) -> frozenset[Path]:
-    """只排除实际目标产物，同一目录中的 PDF 图片仍可触发重编。"""
+    """只排除实际目标产物，同一目录中的 PDF 图片仍可触发重编。
+
+    相对路径统一以 ``state.work_root`` 为基准；全子项目 watch 从根目录调用时，
+    不能按父进程当前目录解析，否则子项目的 ``Auxiliary/main.pdf`` 会漏排除。
+    """
     name = state.output_name
-    source = Path(state.auxdir if state.native_build else ".")
+    base = Path(state.work_root) if getattr(state, "work_root", None) else Path.cwd()
+
+    def absolute(path: Path) -> Path:
+        return path if path.is_absolute() else base / path
+
+    source = absolute(Path(state.auxdir if state.native_build else "."))
     outputs = {
         (folder / f"{name}{suffix}").resolve()
-        for folder in (source, Path(state.outdir))
+        for folder in (source, absolute(Path(state.outdir)))
         for suffix in OUT_SUFFIXES
     }
     return frozenset(outputs)
+
+
+def _file_stamp(path: Path):
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return (info.st_mtime_ns, info.st_size)
+
+
+def watch_all_subprojects(args, targets, document, root: Path) -> None:
+    """``-ap -w``：先编译全部目标，之后只重编发生源文件变化的项目。
+
+    每个子项目各自维护快照；根项目快照跳过子项目目录，避免子项目保存时误触发
+    根项目。编译失败不退出监视，下一次源文件变化会重新尝试。
+    """
+    from ..ui_messages import print_message, suppressed_output
+    from . import cli_batch
+    from .cli_workflow import run_workflow
+
+    root = root.resolve()
+    quiet = not bool(getattr(args, "verbose", False))
+    if int(getattr(args, "jobs", 1) or 1) > 1:
+        console.print(
+            "[dim]" + _("watch 模式逐项目监听；--jobs 仅用于一次性 -ap 批量编译") + "[/dim]"
+        )
+
+    def _compile(name, alias):
+        child = cli_batch.make_child_args(args, alias=alias, document=document)
+        print_message(
+            _("子项目 · %(name)s") % {"name": name} if alias else name, "running"
+        )
+        with contextlib.chdir(root), suppressed_output(quiet):
+            try:
+                run_workflow(child)
+            except SystemExit as exc:
+                return int(exc.code or 0) == 0, getattr(child, "_batch_state", None)
+            except Exception:
+                return False, getattr(child, "_batch_state", None)
+        return True, getattr(child, "_batch_state", None)
+
+    print_message(_("开始批量编译 · %(n)s 项") % {"n": len(targets)}, "additional")
+    infos = {}
+    for name, alias in targets:
+        ok, state = _compile(name, alias)
+        base = (
+            Path(state.work_root).resolve()
+            if state is not None and getattr(state, "work_root", None)
+            else (root / alias).resolve() if alias else root
+        )
+        infos[alias] = {
+            "name": name,
+            "root": base,
+            "state": state,
+            "excluded": _generated_outputs(state) if state is not None else frozenset(),
+            "baseline": {},
+            "ok": ok,
+        }
+
+    def _skip_dirs(key) -> frozenset[Path]:
+        own = infos[key]["root"]
+        return frozenset(
+            info["root"]
+            for other, info in infos.items()
+            if other != key and info["root"] != own
+        )
+
+    for key, info in infos.items():
+        info["baseline"] = _snapshot(info["root"], info["excluded"], _skip_dirs(key))
+
+    def _current() -> dict:
+        return {
+            key: _snapshot(info["root"], info["excluded"], _skip_dirs(key))
+            for key, info in infos.items()
+        }
+
+    config_path = root / ".pytexmkrc"
+    config_stamp = _file_stamp(config_path)
+    console.print("[dim]" + _("监视中：修改源文件后自动重编译（Ctrl+C 退出）") + "[/dim]")
+
+    try:
+        while True:
+            time.sleep(1)
+            current = _current()
+            observed_config_stamp = _file_stamp(config_path)
+            config_changed = observed_config_stamp != config_stamp
+            changed = [
+                key for key, snapshot in current.items() if snapshot != infos[key]["baseline"]
+            ]
+            if not changed and not config_changed:
+                continue
+
+            time.sleep(0.4)  # 去抖：等编辑器把文件写完
+            settled = _current()
+            if not config_changed:
+                changed = [
+                    key for key in changed if settled[key] != infos[key]["baseline"]
+                ]
+                if not changed:
+                    continue
+            else:
+                changed = list(infos)
+
+            for key in changed:
+                info = infos[key]
+                before = settled[key]
+                ok, state = _compile(info["name"], key)
+                if state is not None:
+                    info["state"] = state
+                    if getattr(state, "work_root", None):
+                        info["root"] = Path(state.work_root).resolve()
+                    info["excluded"] = _generated_outputs(state)
+                after = _snapshot(info["root"], info["excluded"], _skip_dirs(key))
+                # 编译期间又保存了文件：保留旧基线，让下一轮立即再编；
+                # 编译失败同样保留旧基线，避免同一错误每秒重试。
+                info["baseline"] = after if ok and after == before else before
+                info["ok"] = ok
+
+            if config_changed:
+                # 用检测到变化时的快照，而不是循环末尾的最新值：如果配置在
+                # 编译期间又变了，下一轮仍要能发现。
+                config_stamp = observed_config_stamp
+    except KeyboardInterrupt:
+        console.print("[dim]" + _("已退出监视模式") + "[/dim]")
 
 
 def watch_loop(args) -> None:

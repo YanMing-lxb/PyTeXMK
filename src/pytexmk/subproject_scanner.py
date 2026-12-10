@@ -41,6 +41,47 @@ _BARE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 #: `[subprojects]` 表头允许行尾注释，避免同步时另起一个重名表。
 _SUBPROJECTS_HEADER_RE = re.compile(r"^\s*\[subprojects\]\s*(#.*)?$")
 
+#: 扫描器只读文件头：主文件判定与 magic root 共用同一次读取。
+_HEADER_BYTES = 16 * 1024
+
+
+def _read_header(tex: Path) -> tuple[Path | None, bool]:
+    """一次读取文件头，返回 ``(magic root, 是否主文件)``。
+
+    旧实现先 ``has_magic`` 读 16KB，再 ``_read_magic_root`` 逐行读一次；同一
+    文件在扫描与主文件识别阶段会被读 2–3 次。这里合并成一次读取，并用缓存
+    让 ``_subproject_rel`` 与 ``_detect_main`` 共享结果。
+    """
+    try:
+        with tex.open("rb") as f:
+            raw = f.read(_HEADER_BYTES)
+    except OSError:
+        return None, False
+
+    is_main = b"\\documentclass" in raw or b"\\begin{document}" in raw
+    magic: Path | None = None
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("utf-8", errors="replace")
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if line_no > 50:
+            break
+        match = _MAGIC_ROOT_RE.search(line)
+        if not match:
+            continue
+        value = match.group(1).strip()
+        if not value:
+            break
+        try:
+            target = (tex.parent / value).resolve()
+            target.relative_to(tex.parent.resolve())
+        except (OSError, ValueError):
+            break
+        magic = target if target.is_file() else None
+        break
+    return magic, is_main
+
 
 @dataclass
 class SubprojectEntry:
@@ -65,16 +106,11 @@ class SubprojectEntry:
 def has_magic(tex: Path) -> bool:
     """字节级判定某 .tex 是否为主文件：前 16KB 内命中 \\documentclass 或 \\begin{document}。
 
-    一次字节读取，避免 utf-8 全量解码与逐行迭代（发现器性能热点）。
     实践中 \\documentclass 不会出现在注释里，故无需跳过注释/空行。
     任何读取错误（OSError / UnicodeDecodeError / 空文件）均返回 False，不抛异常。
     """
-    try:
-        with tex.open("rb") as f:
-            buf = f.read(16 * 1024)
-    except OSError:
-        return False
-    return b"\\documentclass" in buf or b"\\begin{document}" in buf
+    _magic, is_main = _read_header(tex)
+    return is_main
 
 
 def _dynamic_blacklist(root: Path, config: dict[str, Any]) -> set[Path]:
@@ -96,26 +132,12 @@ def _dynamic_blacklist(root: Path, config: dict[str, Any]) -> set[Path]:
 
 def _read_magic_root(tex: Path) -> Path | None:
     """读取文件前 50 行的 `% !TEX root`，返回目录内被指向的文件路径；无效返回 None。"""
-    try:
-        with tex.open("r", encoding="utf-8") as f:
-            for line_no, line in enumerate(f, start=1):
-                if line_no > 50:
-                    break
-                match = _MAGIC_ROOT_RE.search(line)
-                if match:
-                    value = match.group(1).strip()
-                    if not value:
-                        return None
-                    target = (tex.parent / value).resolve()
-                    target.relative_to(tex.parent.resolve())
-                    return target if target.is_file() else None
-    except (OSError, UnicodeDecodeError, ValueError):
-        return None
-    return None
+    magic, _is_main = _read_header(tex)
+    return magic
 
 
 def _detect_main(
-    base: Path, filenames: list[str]
+    base: Path, filenames: list[str], cache: dict[Path, tuple[Path | None, bool]] | None = None
 ) -> tuple[str | None, bool, list[str]]:
     """按主文件规则解析目录内主文件。
 
@@ -125,18 +147,21 @@ def _detect_main(
     """
     candidates: set[str] = set()
     base_resolved = base.resolve()
+    cache = cache if cache is not None else {}
     for filename in filenames:
         if not filename.lower().endswith(".tex"):
             continue
         tex_path = base / filename
-        referenced = _read_magic_root(tex_path)
+        if tex_path not in cache:
+            cache[tex_path] = _read_header(tex_path)
+        referenced, is_main = cache[tex_path]
         if referenced is not None:
             try:
                 referenced.relative_to(base_resolved)
                 candidates.add(referenced.stem)
             except ValueError:
                 pass
-        if has_magic(tex_path):
+        if is_main:
             candidates.add(Path(filename).stem)
 
     ordered = sorted(candidates)
@@ -221,6 +246,7 @@ def discover_subprojects(root: Path, config: dict[str, Any]) -> list[SubprojectE
     dynamic = _dynamic_blacklist(root, config)
     root_resolved = root.resolve()
     found: dict[str, SubprojectEntry] = {}
+    header_cache: dict[Path, tuple[Path | None, bool]] = {}
 
     # 原递归语义映射到 Path.walk(top_down=True) 的 depth（"剩余下钻层数"）：
     # 原实现 walk(start, depth_left) 先 if depth_left<0: return，再遍历子目录并对其
@@ -247,9 +273,9 @@ def discover_subprojects(root: Path, config: dict[str, Any]) -> list[SubprojectE
         # 根自身不判为子项目（原实现只判 root 的子孙目录）。
         if level == 0:
             continue
-        rel = _subproject_rel(base, root_resolved, filenames)
+        rel = _subproject_rel(base, root_resolved, filenames, header_cache)
         if rel is not None:
-            main, ambiguous, candidates = _detect_main(base, filenames)
+            main, ambiguous, candidates = _detect_main(base, filenames, header_cache)
             found[rel] = SubprojectEntry(
                 label=rel,
                 rel=rel,
@@ -309,10 +335,21 @@ def _contained_dir(base: Path, root: Path, dynamic: set[Path]) -> bool:
     return base_resolved not in dynamic
 
 
-def _subproject_rel(base: Path, root: Path, filenames: list[str]) -> str | None:
+def _subproject_rel(
+    base: Path,
+    root: Path,
+    filenames: list[str],
+    cache: dict[Path, tuple[Path | None, bool]] | None = None,
+) -> str | None:
     """目录内有主 .tex 时返回相对路径，否则返回 None。"""
     for filename in filenames:
-        if filename.lower().endswith(".tex") and has_magic(base / filename):
+        if not filename.lower().endswith(".tex"):
+            continue
+        tex_path = base / filename
+        if cache is not None and tex_path not in cache:
+            cache[tex_path] = _read_header(tex_path)
+        is_main = cache[tex_path][1] if cache is not None else has_magic(tex_path)
+        if is_main:
             return base.relative_to(root).as_posix()
     return None
 

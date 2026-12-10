@@ -259,3 +259,15 @@ def test_iter_tex_sources_does_not_recurse_outside_cwd(tmp_path, monkeypatch):
     _chdir(monkeypatch, sub)
 
     assert [p.as_posix() for p in _iter_tex_sources("main")] == ["main.tex"]
+
+
+def test_shell_escape_record_roundtrip(tmp_path):
+    """auto 检测结果必须落盘，供源未变时跳过全量 .tex 扫描。"""
+    tracker = BuildState(tmp_path, "main")
+    assert tracker.shell_escape_record() is None
+
+    tracker.save_round(round_no=1, fingerprint="f", dims={}, shell_escape=False)
+    assert BuildState(tmp_path, "main").shell_escape_record() is False
+
+    tracker.save_round(round_no=2, fingerprint="f", dims={}, shell_escape=True)
+    assert BuildState(tmp_path, "main").shell_escape_record() is True

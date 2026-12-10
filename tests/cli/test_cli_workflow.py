@@ -374,3 +374,56 @@ def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
 
     cli_compile.run(SimpleNamespace(**base, verbose=True), SimpleNamespace())
     assert "SP_CHATTER" in capsys.readouterr().out
+
+
+def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
+    """``--jobs > 1`` 必须走独立进程，不再在父进程逐个调 run_workflow。"""
+    from types import SimpleNamespace
+
+    from pytexmk.cli import cli_batch, cli_workflow
+
+    calls: list[str] = []
+
+    def fake_run_child(name, child, cwd):
+        calls.append(child.subproject)
+        return cli_batch.BatchResult(name=name, ok=True, elapsed=0.1, code=0)
+
+    monkeypatch.setattr(
+        cli_workflow,
+        "_batch_targets",
+        lambda args, cp, root: ([("one", "one"), ("two", "two")], None),
+    )
+    monkeypatch.setattr(cli_batch, "run_child", fake_run_child)
+    monkeypatch.setattr(
+        "pytexmk.lifecycle.exit_pytexmk",
+        lambda code=0: (_ for _ in ()).throw(SystemExit(code)),
+    )
+
+    args = SimpleNamespace(
+        jobs=2,
+        verbose=False,
+        watch=False,
+        all_subprojects=True,
+        document=None,
+        xelatex=True,
+        pdflatex=False,
+        lualatex=False,
+        draft=False,
+        non_quiet=False,
+        force_rebuild=False,
+        clean=False,
+        clean_out=False,
+        clean_recursive=False,
+        clean_recursive_out=False,
+        extra_args=None,
+        submission_pack=False,
+        submission_preset=None,
+        subproject=None,
+    )
+    logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
+
+    with pytest.raises(SystemExit):
+        cli_workflow._run_all_subprojects(args, SimpleNamespace(), logger)
+
+    assert calls == ["one", "two"]
+    assert "并发 2" in capsys.readouterr().out

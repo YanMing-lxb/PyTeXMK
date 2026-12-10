@@ -284,7 +284,7 @@ PyTeXMK 的 import 规则与分层架构严格对应。违反以下 3 条会直�
 
 烟检命令（修改 import 后必须执行，保证点数无误）：
 ```bash
-uv run python -c 'import pytexmk.cli.__main__, pytexmk.cli.cli_args, pytexmk.cli.cli_workflow, pytexmk.cli.cli_state, pytexmk.cli.cli_early, pytexmk.cli.cli_context, pytexmk.cli.cli_compile, pytexmk.cli.cli_config, pytexmk.cli.cli_report, pytexmk.cli.cli_watch; print("import 点数 OK")'
+uv run python -c 'import pytexmk.cli.__main__, pytexmk.cli.cli_args, pytexmk.cli.cli_batch, pytexmk.cli.cli_workflow, pytexmk.cli.cli_state, pytexmk.cli.cli_early, pytexmk.cli.cli_context, pytexmk.cli.cli_compile, pytexmk.cli.cli_config, pytexmk.cli.cli_panel, pytexmk.cli.cli_report, pytexmk.cli.cli_watch; print("import 点数 OK")'
 ```
 
 ### 纪律（c）：子包对外 API 必须经子包 `__init__.py` 显式 re-export
@@ -296,7 +296,9 @@ uv run python -c 'import pytexmk.cli.__main__, pytexmk.cli.cli_args, pytexmk.cli
 #### 当前 cli 子包状态
 
 `src/pytexmk/cli/__init__.py` 当前**故意留空（0 行）**。
-原因：当前 10 个 cli 模块（`__main__` / `cli_args` / `cli_workflow` / `cli_state` / `cli_early` / `cli_context` / `cli_compile` / `cli_config` / `cli_report` / `cli_watch`）
+原因：当前 `cli/` 子包共 13 个 Python 文件（1 个空 `__init__.py` + 12 个功能模块：
+`__main__` / `cli_args` / `cli_batch` / `cli_workflow` / `cli_state` / `cli_early` /
+`cli_context` / `cli_compile` / `cli_config` / `cli_report` / `cli_panel` / `cli_watch`）
 没有需要对外暴露的**聚合公共 API**。所有使用方要么：
 1. 通过根包 `__init__.py.__getattr__` 懒加载（如 `from pytexmk import cli_args` 兼容写法）；或
 2. 直接写全路径 `from pytexmk.cli.cli_args import parse_args`（这是直接 import 模块对象，不是跨子包 API 符号暴露，不违反本纪律）。

@@ -142,6 +142,7 @@ class BuildState:
         sources: dict[str, Any] | None = None,
         build_key: str = "",
         diagnostics: dict[str, Any] | None = None,
+        shell_escape: bool | None = None,
     ) -> bool:
         """把本轮结束时的状态写进状态文件。"""
         payload: dict[str, Any] = {
@@ -163,6 +164,8 @@ class BuildState:
             payload["sources"] = sources
         if diagnostics is not None:
             payload["diagnostics"] = diagnostics
+        if shell_escape is not None:
+            payload["shell_escape"] = bool(shell_escape)
         return self._store.update_build(**payload)
 
     # ------------------------------------------------------------ 源快照
@@ -217,6 +220,11 @@ class BuildState:
         与上次基线完全不可比，不能因为"源文件没动"就跳过。
         """
         return str(self._store.get_build().get("build_key") or "")
+
+    def shell_escape_record(self) -> bool | None:
+        """上次实际生效的 shell-escape 值；旧状态或未记录时返回 None。"""
+        value = self._store.get_build().get("shell_escape")
+        return value if isinstance(value, bool) else None
 
     def diagnostics_record(self) -> dict[str, Any]:
         """上次落盘的诊断可用性记录（``available`` / ``digest`` / ``size``）。"""

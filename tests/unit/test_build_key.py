@@ -67,3 +67,34 @@ def test_build_options_carry_version_and_all_knobs():
     assert options == BASE
     assert options["version"] == __version__
     assert _build_key(options) == _build_key(dict(BASE))
+
+
+def test_auto_shell_escape_reuses_recorded_value(tmp_path, monkeypatch):
+    """源未变时 auto 不应再全量扫描 .tex；直接复用上次落盘值。"""
+    from pytexmk.build_state import BuildState
+    from pytexmk.cli import cli_compile
+
+    BuildState(tmp_path, "main").save_round(
+        round_no=1, fingerprint="f", dims={}, shell_escape=False
+    )
+    state = SimpleNamespace(
+        shell_escape="auto",
+        project_name="main",
+        auxdir=tmp_path,
+        output_name="main",
+        compiled_program="XeLaTeX",
+        interaction=None,
+        synctex=True,
+        args=SimpleNamespace(draft=False),
+        native_build=True,
+        outdir=tmp_path / "Build",
+        extra_args=[],
+        max_extra_compilations=8,
+    )
+
+    def _boom(_sources):
+        raise AssertionError("源未变时不应扫描 .tex")
+
+    monkeypatch.setattr("pytexmk.compile.detect_shell_escape", _boom)
+    key = cli_compile._current_build_key(state)
+    assert key.startswith("sha256:")
