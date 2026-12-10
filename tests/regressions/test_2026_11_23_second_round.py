@@ -12,7 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pytexmk.base.messages import STOP_REASON_MESSAGES
-from pytexmk.cli import bootstrap, cli_compile, workflow
+from pytexmk.cli import bootstrap, workflow
+from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
 from pytexmk.core.preflight import check_project
 from pytexmk.core.submission import scan_compat
@@ -56,7 +57,7 @@ def test_recursive_clean_keeps_user_xml_and_tmp(tmp_path, monkeypatch):
         outdir="Build",
         out_files=["main.pdf"],
     )
-    targets = cli_compile._recursive_clean_targets(
+    targets = cli_clean._recursive_clean_targets(
         SimpleNamespace(clean_recursive_out=False), state
     )
     names = {path.name for path in targets}
@@ -206,7 +207,7 @@ def test_clean_returns_actual_removals(tmp_path, monkeypatch):
     )
     args = SimpleNamespace(clean_out=False)
 
-    result = cli_compile._clean(args, state)
+    result = cli_clean._clean(args, state)
     removed, failed = result.removed, result.failed
     assert failed == []
     assert {path.name for path in removed} == {"main.aux", "main.bbl", "main.xdv"}

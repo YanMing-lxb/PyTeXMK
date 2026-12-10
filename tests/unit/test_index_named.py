@@ -12,7 +12,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from pytexmk.cli.cli_compile import _collect_named_index_aux
+from pytexmk.cli.build import _collect_named_index_aux
 from pytexmk.core import delivery
 from pytexmk.core.detector import CompilationDetector
 from pytexmk.core.plan import BuildPlan

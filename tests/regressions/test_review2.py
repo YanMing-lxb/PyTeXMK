@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytexmk
 from pytexmk import synctex
-from pytexmk.cli import cli_compile
+from pytexmk.cli import pack as cli_pack
 from pytexmk.config import DEFAULT_CONFIG
 from pytexmk.core import delivery
 from pytexmk.core.detector import CompilationDetector
@@ -209,7 +209,7 @@ def test_submission_pack_uses_config_flags(tmp_path, monkeypatch):
         submission_keep_preamble=True,
     )
     args = SimpleNamespace()
-    cli_compile._submission_pack(args, state)
+    cli_pack._submission_pack(args, state)
 
     assert "convert_unicode" not in captured
     assert captured["reproducible"] is False

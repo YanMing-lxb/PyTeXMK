@@ -60,14 +60,14 @@ def wired(monkeypatch):
     monkeypatch.setattr(
         workflow.bootstrap, "apply_magic_comments", lambda s: calls.append("magic")
     )
-    monkeypatch.setattr(workflow.cli_compile, "clean_main", lambda a, s: calls.append("clean_main"))
+    monkeypatch.setattr(workflow.cli_clean, "clean_main", lambda a, s: calls.append("clean_main"))
     monkeypatch.setattr(
-        workflow.cli_compile, "clean_recursive", lambda a, s: calls.append("clean_recursive")
+        workflow.cli_clean, "clean_recursive", lambda a, s: calls.append("clean_recursive")
     )
-    monkeypatch.setattr(workflow.cli_compile, "run", lambda a, s: calls.append("run"))
-    monkeypatch.setattr(workflow.cli_compile, "finalize", lambda s: calls.append("finalize"))
+    monkeypatch.setattr(workflow.cli_build, "run", lambda a, s: calls.append("run"))
+    monkeypatch.setattr(workflow.cli_build, "finalize", lambda s: calls.append("finalize"))
     monkeypatch.setattr(
-        workflow.cli_compile,
+        workflow.cli_build,
         "apply_effective_build_plan",
         lambda a, s: calls.append("build_plan"),
     )
@@ -325,38 +325,38 @@ def _run_args(**overrides):
 
 @pytest.fixture
 def pack_spy(monkeypatch):
-    from pytexmk.cli import cli_compile
+    from pytexmk.cli import build as cli_build
 
     calls: list[str] = []
     monkeypatch.setattr(
-        cli_compile, "_compile", lambda a, s: calls.append("compile") or True
+        cli_build, "_compile", lambda a, s: calls.append("compile") or True
     )
     monkeypatch.setattr(
-        cli_compile, "_submission_pack", lambda a, s: calls.append("pack")
+        cli_build, "_submission_pack", lambda a, s: calls.append("pack")
     )
     return calls
 
 
 def test_sp_alone_packs_without_entering_compile(pack_spy):
     """``-sp`` 单独使用时只打包：不预处理、不预检、不汇总警告。"""
-    from pytexmk.cli import cli_compile
+    from pytexmk.cli import build as cli_build
 
-    cli_compile.run(_run_args(), SimpleNamespace())
+    cli_build.run(_run_args(), SimpleNamespace())
     assert pack_spy == ["pack"]
 
 
 def test_sp_with_force_compiles_then_packs(pack_spy):
     """``-f -sp`` 明确要求重编：先编译再打包。"""
-    from pytexmk.cli import cli_compile
+    from pytexmk.cli import build as cli_build
 
-    cli_compile.run(_run_args(force_rebuild=True), SimpleNamespace())
+    cli_build.run(_run_args(force_rebuild=True), SimpleNamespace())
     assert pack_spy == ["compile", "pack"]
 
 
 def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
     """``-sp`` 编译流水账默认隐藏；``-vb`` 恢复回显。"""
     from pytexmk.base.console import console
-    from pytexmk.cli import cli_compile
+    from pytexmk.cli import build as cli_build
 
     calls: list[str] = []
 
@@ -365,16 +365,16 @@ def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
         calls.append("compile")
         return True
 
-    monkeypatch.setattr(cli_compile, "_compile", fake_compile)
-    monkeypatch.setattr(cli_compile, "_submission_pack", lambda a, s: calls.append("pack"))
+    monkeypatch.setattr(cli_build, "_compile", fake_compile)
+    monkeypatch.setattr(cli_build, "_submission_pack", lambda a, s: calls.append("pack"))
 
     base = dict(pdf_repair=None, submission_pack=True, force_rebuild=True)
 
-    cli_compile.run(SimpleNamespace(**base, verbose=False), SimpleNamespace())
+    cli_build.run(SimpleNamespace(**base, verbose=False), SimpleNamespace())
     assert calls == ["compile", "pack"]
     assert "SP_CHATTER" not in capsys.readouterr().out
 
-    cli_compile.run(SimpleNamespace(**base, verbose=True), SimpleNamespace())
+    cli_build.run(SimpleNamespace(**base, verbose=True), SimpleNamespace())
     assert "SP_CHATTER" in capsys.readouterr().out
 
 

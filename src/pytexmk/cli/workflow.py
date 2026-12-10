@@ -17,7 +17,9 @@ from ..base.messages import (
 )
 from ..base.version import __version__
 from ..config import ConfigParser
-from . import bootstrap, cli_compile, cli_early
+from . import bootstrap, cli_early
+from . import build as cli_build
+from . import clean as cli_clean
 from .state import WorkflowState
 
 _ = set_language("cli_workflow")
@@ -96,11 +98,11 @@ def _run_workflow(
         if recursive_clean:
             bootstrap.resolve_clean_target(args, state)
             bootstrap.apply_magic_comments(state)
-            cli_compile.clean_recursive(args, state)
+            cli_clean.clean_recursive(args, state)
         else:
             bootstrap.resolve_target(args, state)
             bootstrap.apply_magic_comments(state)
-            cli_compile.clean_main(args, state)
+            cli_clean.clean_main(args, state)
         return
 
     bootstrap.resolve_target(args, state)
@@ -119,16 +121,16 @@ def _run_workflow(
 
         # 解释的是“真正会执行的计划”：命令行的构建覆盖项（目前只有 -pa）必须与
         # 编译共用同一套合并逻辑，否则 explain 显示的是配置默认值，实际编译又是另一套。
-        cli_compile.apply_effective_build_plan(args, state)
+        cli_build.apply_effective_build_plan(args, state)
         explain(state)
         return
 
     if before_build is not None:
         before_build(state)
     if state.project_name:
-        cli_compile.run(args, state)
+        cli_build.run(args, state)
 
-    cli_compile.finalize(state)
+    cli_build.finalize(state)
 
 
 def _batch_targets(args, cp, original_cwd: Path):

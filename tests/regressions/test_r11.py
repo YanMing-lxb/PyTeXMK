@@ -5,7 +5,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
-from pytexmk.cli import cli_compile
+from pytexmk.cli import build as cli_build
 from pytexmk.core import delivery
 from pytexmk.core.diagnostics import LogSummary
 from pytexmk.core.project import MainFileOperation
@@ -64,9 +64,9 @@ def test_skipped_finish_compile_reads_log_and_hints(capsys, monkeypatch):
         calls["summary_kwargs"] = kwargs
         return summary
 
-    monkeypatch.setattr(cli_compile, "report_summary", fake_summary)
+    monkeypatch.setattr(cli_build, "report_summary", fake_summary)
 
-    cli_compile._finish_compile(state, None, status="skipped")
+    cli_build._finish_compile(state, None, status="skipped")
 
     assert "write_report" not in calls["summary_kwargs"]
     out = capsys.readouterr().out
@@ -88,19 +88,19 @@ def test_compile_routes_skip_through_finish(monkeypatch):
     args = SimpleNamespace(clean=False, clean_out=False, pdf_repair=False)
     calls = {}
 
-    monkeypatch.setattr(cli_compile, "_apply_build_overrides", lambda *_a, **_k: None)
-    monkeypatch.setattr(cli_compile, "_build_plan", lambda *_a: None)
+    monkeypatch.setattr(cli_build, "_apply_build_overrides", lambda *_a, **_k: None)
+    monkeypatch.setattr(cli_build, "_build_plan", lambda *_a: None)
     monkeypatch.setattr(
         "pytexmk.core.delivery.can_skip", lambda *_a: SimpleNamespace(skip=True)
     )
-    monkeypatch.setattr(cli_compile, "_report_skipped_compile", lambda *_a: None)
+    monkeypatch.setattr(cli_build, "_report_skipped_compile", lambda *_a: None)
 
     def fake_finish(*_args, **kwargs):
         calls["finish"] = kwargs
 
-    monkeypatch.setattr(cli_compile, "_finish_compile", fake_finish)
+    monkeypatch.setattr(cli_build, "_finish_compile", fake_finish)
 
-    assert cli_compile._compile(args, state) is True
+    assert cli_build._compile(args, state) is True
     assert calls["finish"]["status"] == "skipped"
 
 

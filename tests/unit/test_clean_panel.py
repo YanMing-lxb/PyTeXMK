@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 
-from pytexmk.cli import cli_compile
+from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import WorkflowState
 
 
@@ -30,7 +30,7 @@ def _state(tmp_path: Path) -> SimpleNamespace:
 def _result(tmp_path: Path, *, files=3, build=0, folders=1, failed=()):
     removed = [Path("Auxiliary") / f"main.{i}.aux" for i in range(files)]
     build_paths = [Path("Build") / "main.pdf"] if build else []
-    return cli_compile._CleanResult(
+    return cli_clean._CleanResult(
         removed=removed + build_paths,
         failed=list(failed),
         source_count=files,
@@ -41,7 +41,7 @@ def _result(tmp_path: Path, *, files=3, build=0, folders=1, failed=()):
 
 
 def test_plain_clean_shows_counts_without_build_rows(tmp_path, capsys):
-    cli_compile._print_clean_report(_args(clean=True), _result(tmp_path), state=_state(tmp_path))
+    cli_clean._print_clean_report(_args(clean=True), _result(tmp_path), state=_state(tmp_path))
 
     out = capsys.readouterr().out
     assert "清理完成" in out
@@ -55,7 +55,7 @@ def test_plain_clean_shows_counts_without_build_rows(tmp_path, capsys):
 
 def test_clean_out_without_outputs_has_no_empty_parentheses(tmp_path, capsys):
     """没有输出可删时只报 `0 个`，不留 `0 个（）` 的空括号。"""
-    cli_compile._print_clean_report(
+    cli_clean._print_clean_report(
         _args(clean_out=True),
         _result(tmp_path, files=1, build=0),
         state=_state(tmp_path),
@@ -72,12 +72,12 @@ def test_recursive_build_row_counts_only_deleted_outputs(tmp_path, capsys, monke
     synctex = Path("Build/main.synctex.gz")
     aux = Path("Auxiliary/main.aux")
     monkeypatch.setattr(
-        cli_compile, "_recursive_clean_targets", lambda args, state, **kwargs: [aux, pdf, synctex]
+        cli_clean, "_recursive_clean_targets", lambda args, state, **kwargs: [aux, pdf, synctex]
     )
     monkeypatch.setattr(
-        cli_compile, "_recursive_build_targets", lambda args, state: [pdf, synctex]
+        cli_clean, "_recursive_build_targets", lambda args, state: [pdf, synctex]
     )
-    monkeypatch.setattr(cli_compile, "exit_pytexmk", lambda code: None)
+    monkeypatch.setattr(cli_clean, "exit_pytexmk", lambda code: None)
 
     class Mro:
         def remove_paths(self, targets):
@@ -89,7 +89,7 @@ def test_recursive_build_row_counts_only_deleted_outputs(tmp_path, capsys, monke
         start_perf=None,
         start_time=datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(seconds=1),
     )
-    cli_compile.clean_recursive(_args(clean_recursive_out=True), state)
+    cli_clean.clean_recursive(_args(clean_recursive_out=True), state)
 
     out = capsys.readouterr().out
     assert "已删除文件     : 2 个" in out
@@ -100,7 +100,7 @@ def test_recursive_build_row_counts_only_deleted_outputs(tmp_path, capsys, monke
 
 def test_clean_out_adds_build_row_only(tmp_path, capsys):
     """-C 只多一行 Build；范围固定，不需要“对应文件夹”。"""
-    cli_compile._print_clean_report(
+    cli_clean._print_clean_report(
         _args(clean_out=True),
         _result(tmp_path, files=3, build=1, folders=2),
         state=_state(tmp_path),
@@ -114,7 +114,7 @@ def test_clean_out_adds_build_row_only(tmp_path, capsys):
 
 
 def test_recursive_clean_labels_modes(tmp_path, capsys):
-    cli_compile._print_clean_report(
+    cli_clean._print_clean_report(
         _args(clean_recursive=True),
         _result(tmp_path, folders=4),
         state=_state(tmp_path),
@@ -124,7 +124,7 @@ def test_recursive_clean_labels_modes(tmp_path, capsys):
     assert "对应文件夹     : 4 个" in out
     assert "Build" not in out
 
-    cli_compile._print_clean_report(
+    cli_clean._print_clean_report(
         _args(clean_recursive_out=True),
         _result(tmp_path, build=1, folders=4),
         state=_state(tmp_path),
@@ -140,7 +140,7 @@ def test_failures_are_listed_in_full_only_when_present(tmp_path, capsys):
         (Path("Auxiliary/main.aux"), "PermissionError: 文件被占用"),
         (Path("Auxiliary/main.log"), "PermissionError: 文件被占用"),
     ]
-    cli_compile._print_clean_report(
+    cli_clean._print_clean_report(
         _args(clean=True), _result(tmp_path, failed=failed), state=_state(tmp_path)
     )
 
@@ -150,7 +150,7 @@ def test_failures_are_listed_in_full_only_when_present(tmp_path, capsys):
     assert "main.log --> PermissionError" in out
 
     capsys.readouterr()
-    cli_compile._print_clean_report(_args(clean=True), _result(tmp_path), state=_state(tmp_path))
+    cli_clean._print_clean_report(_args(clean=True), _result(tmp_path), state=_state(tmp_path))
     assert "失败" not in capsys.readouterr().out
 
 
@@ -159,7 +159,7 @@ def test_long_failure_reason_wraps_and_aligns(tmp_path, capsys):
     from pytexmk.base.console import get_text_len
 
     reason = "[WinError 32] 另一个程序正在使用此文件，进程无法访问，请关闭预览器后重试。"
-    cli_compile._print_clean_report(
+    cli_clean._print_clean_report(
         _args(clean=True),
         _result(tmp_path, failed=[(Path("Auxiliary/main.aux"), reason)]),
         state=_state(tmp_path),
@@ -184,7 +184,7 @@ def test_long_failure_reason_wraps_and_aligns(tmp_path, capsys):
 
 
 def test_old_green_sentence_is_gone(tmp_path, capsys):
-    cli_compile._print_clean_report(_args(clean=True), _result(tmp_path), state=_state(tmp_path))
+    cli_clean._print_clean_report(_args(clean=True), _result(tmp_path), state=_state(tmp_path))
     out = capsys.readouterr().out
     assert "的指令" not in out
 def test_recursive_out_cleans_named_and_discovered_projects(tmp_path, monkeypatch):
@@ -208,7 +208,7 @@ def test_recursive_out_cleans_named_and_discovered_projects(tmp_path, monkeypatc
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    cli_compile.clean_recursive(args, state)
+    cli_clean.clean_recursive(args, state)
 
     assert Path("named/dist/figure.pdf").is_file()
     assert Path("named/paper.tex").is_file()

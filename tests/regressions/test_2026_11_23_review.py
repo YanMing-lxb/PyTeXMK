@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import cli_compile
+from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
 from pytexmk.core import delivery
 from pytexmk.core.deps import tool_input_files
@@ -52,7 +52,7 @@ def test_recursive_clean_patterns_are_end_anchored(tmp_path, monkeypatch):
     (tmp_path / "chapter.aux.notes.tex").write_text("源文件", encoding="utf-8")
     state = _clean_state(tmp_path)
     args = SimpleNamespace(clean_recursive_out=False)
-    targets = cli_compile._recursive_clean_targets(args, state)
+    targets = cli_clean._recursive_clean_targets(args, state)
     names = {path.name for path in targets}
     assert "main.aux" in names
     assert "chapter.aux.notes.tex" not in names
@@ -66,7 +66,7 @@ def test_recursive_clean_removes_bbl_xdv_and_xdy(tmp_path, monkeypatch):
     state = _clean_state(tmp_path)
     args = SimpleNamespace(clean_recursive_out=False)
 
-    targets = cli_compile._recursive_clean_targets(args, state)
+    targets = cli_clean._recursive_clean_targets(args, state)
     assert {p.name for p in targets} == {
         "main.bbl", "main-cn.bbl", "main.xdv", "author.xdy", "main.xdy",
     }
@@ -83,7 +83,7 @@ def test_clean_c_only_cleans_auxdir(tmp_path, monkeypatch):
     state = _clean_state(tmp_path)
     args = SimpleNamespace(clean=True, clean_out=False)
 
-    result = cli_compile._clean(args, state)
+    result = cli_clean._clean(args, state)
     removed, failed = result.removed, result.failed
     assert [p.as_posix() for p in removed] == ["Auxiliary/main.aux"]
     assert (tmp_path / "main.aux").exists()
@@ -102,7 +102,7 @@ def test_clean_C_cleans_root_and_outputs(tmp_path, monkeypatch):
     state = _clean_state(tmp_path)
     args = SimpleNamespace(clean=False, clean_out=True)
 
-    removed = cli_compile._clean(args, state).removed
+    removed = cli_clean._clean(args, state).removed
     names = {p.name for p in removed}
     assert {"main.aux", "main.log", "main.pdf"} <= names
     assert not (tmp_path / "main.log").exists()
@@ -120,7 +120,7 @@ def test_clean_ca_without_main_removes_aux_only(tmp_path, monkeypatch):
     state.output_name = ""
     args = SimpleNamespace(clean_recursive_out=False)
 
-    targets = cli_compile._recursive_clean_targets(args, state)
+    targets = cli_clean._recursive_clean_targets(args, state)
     names = {p.name for p in targets}
     assert {"main.bbl", "main.xdv"} <= names
     assert "main.pdf" not in names
@@ -134,7 +134,7 @@ def test_clean_Ca_includes_outdir_pdf(tmp_path, monkeypatch):
     (tmp_path / "main.aux").write_text("aux", encoding="utf-8")
     state = _clean_state(tmp_path)
     args = SimpleNamespace(clean_recursive_out=True)
-    targets = cli_compile._recursive_clean_targets(args, state)
+    targets = cli_clean._recursive_clean_targets(args, state)
     names = {p.name for p in targets}
     assert {"main.aux", "main.pdf"} <= names
 

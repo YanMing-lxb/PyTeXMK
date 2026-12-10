@@ -18,7 +18,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import bootstrap, cli_compile
+from pytexmk.cli import bootstrap
+from pytexmk.cli import build as cli_build
+from pytexmk.cli import clean as cli_clean
 from pytexmk.cli import inspect as cli_config
 from pytexmk.cli.state import WorkflowState
 from pytexmk.core import delivery, submission
@@ -70,7 +72,7 @@ def test_plain_synctex_is_in_clean_patterns_and_output_list(tmp_path, monkeypatc
     assert "main.synctex.gz" in state.out_files
     assert any(re.fullmatch(pattern, "main.synctex") for pattern in state.aux_regex_files)
 
-    targets = cli_compile._recursive_clean_targets(  # noqa: SLF001
+    targets = cli_clean._recursive_clean_targets(  # noqa: SLF001
         SimpleNamespace(clean_recursive_out=False), state
     )
     assert Path("main.synctex") in targets
@@ -150,7 +152,7 @@ def test_explain_applies_cli_overrides_without_side_effects(tmp_path, monkeypatc
         draft=False,
     )
     state.args = args
-    cli_compile.apply_effective_build_plan(args, state)  # noqa: SLF001
+    cli_build.apply_effective_build_plan(args, state)  # noqa: SLF001
     assert stale.exists()  # --explain 不应顺手删旧 sidecar
 
     assert state.native_build is True

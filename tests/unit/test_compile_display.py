@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 from pytexmk import synctex as synctex_mod
 from pytexmk.base.console import get_text_len, total_len
-from pytexmk.cli import cli_compile
+from pytexmk.cli import build as cli_build
 from pytexmk.cli.cli_args import build_parser
 from pytexmk.core import delivery
 from pytexmk.core.runner import CompileLaTeX
@@ -264,6 +264,6 @@ def test_apply_build_overrides_leaves_synctex_to_config(tmp_path):
         interaction=None, extra_args=["-8bit"],
     )
     state = _override_state(tmp_path)
-    cli_compile._apply_build_overrides(args, state)
+    cli_build._apply_build_overrides(args, state)
     assert state.synctex is True
     assert state.extra_args == ["-8bit"]

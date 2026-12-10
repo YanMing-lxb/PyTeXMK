@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import cli_compile
+from pytexmk.cli import build as cli_build
+from pytexmk.cli import pack as cli_pack
 from pytexmk.core.submission import MissingFlsError
 
 
@@ -51,9 +52,9 @@ def _run(
         pdf_repair=None,
     )
     if not pack_only:
-        monkeypatch.setattr(cli_compile, "_compile", lambda *_: True)
+        monkeypatch.setattr(cli_build, "_compile", lambda *_: True)
         args.submission_pack = args.force_rebuild = True
-    cli_compile.run(args, state)
+    cli_build.run(args, state)
 
 
 def _compat(**overrides):
@@ -439,7 +440,7 @@ def test_missing_fls_panel_single_failure_block(tmp_path, monkeypatch, capsys):
     )
 
     with pytest.raises(SystemExit):
-        cli_compile._submission_pack(SimpleNamespace(verbose=False), state)
+        cli_pack._submission_pack(SimpleNamespace(verbose=False), state)
 
     out = capsys.readouterr().out
     assert "+-- [失败]" in out

@@ -116,7 +116,7 @@ def _latex_state(tmp_path):
 
 def test_run_latex_quiet_for_curated_subprocess(tmp_path, monkeypatch):
     """``-f -sp`` 编译段与 ``-ap`` 批次子项同口径静默内部横幅；普通编译不静默。"""
-    from pytexmk.cli import cli_compile
+    from pytexmk.cli import build as cli_build
 
     captured: dict = {}
 
@@ -129,13 +129,13 @@ def test_run_latex_quiet_for_curated_subprocess(tmp_path, monkeypatch):
     state = _latex_state(tmp_path)
 
     args = SimpleNamespace(draft=False, submission_pack=False, _batch_child=False)
-    cli_compile._run_latex(cli_compile._build_plan(state, args), state)
+    cli_build._run_latex(cli_build._build_plan(state, args), state)
     assert captured["quiet"] is False
 
     args = SimpleNamespace(draft=False, submission_pack=True, _batch_child=False)
-    cli_compile._run_latex(cli_compile._build_plan(state, args), state)
+    cli_build._run_latex(cli_build._build_plan(state, args), state)
     assert captured["quiet"] is True
 
     args = SimpleNamespace(draft=False, submission_pack=False, _batch_child=True)
-    cli_compile._run_latex(cli_compile._build_plan(state, args), state)
+    cli_build._run_latex(cli_build._build_plan(state, args), state)
     assert captured["quiet"] is True
