@@ -3,11 +3,11 @@
 import zipfile
 from pathlib import Path
 
-from pytexmk.build_state import BuildState
 from pytexmk.compile import CompileLaTeX, detect_shell_escape
+from pytexmk.core.project import MainFileOperation
+from pytexmk.core.state import BuildState
 from pytexmk.io.pdf import TMP_SUFFIX, PdfFileOperation
 from pytexmk.submission import EmValidation, build_pack, scan_compat
-from pytexmk.tex_project import MainFileOperation
 
 
 def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):

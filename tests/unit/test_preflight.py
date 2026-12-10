@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 
+from pytexmk.core.preflight import check_project
 from pytexmk.detection import (
     IndexSpec,
     _index_glossaries_cmd_builder_v2,
@@ -10,7 +11,6 @@ from pytexmk.detection import (
     configure_index,
 )
 from pytexmk.io.file_ops import FileMoveRemoveManager
-from pytexmk.preflight import check_project
 
 
 def _write(path: Path, text: str) -> Path:

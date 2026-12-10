@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.build_state import TRACKED_ARTIFACTS, BuildState
+from pytexmk.core.state import TRACKED_ARTIFACTS, BuildState
 
 
 def _make_artifacts(root: Path, project: str = "main") -> None:

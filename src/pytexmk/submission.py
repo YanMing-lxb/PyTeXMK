@@ -490,7 +490,7 @@ def _engine_mismatch_warning(
     )
     if inferred is None:
         return None
-    from .tex_project import standardize_name
+    from .core.project import standardize_name
 
     selected = standardize_name(engine)
     if selected == inferred:

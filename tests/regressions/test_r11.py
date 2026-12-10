@@ -6,11 +6,11 @@ import sys
 from types import SimpleNamespace
 
 from pytexmk.cli import cli_compile
+from pytexmk.core.project import MainFileOperation
 from pytexmk.diagnostics import LogSummary
 from pytexmk.io import process as subprocess_runner
 from pytexmk.io.file_ops import atomic_write_text
 from pytexmk.io.process import MySubProcess
-from pytexmk.tex_project import MainFileOperation
 
 
 def _run_cli(tmp_path, *argv):

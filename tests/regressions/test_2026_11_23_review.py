@@ -9,14 +9,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.build_state import BuildState
 from pytexmk.cli import cli_compile
 from pytexmk.cli.cli_state import SUFFIXES_AUX
 from pytexmk.compile_engine import _persist_build_state, _tool_input_files
+from pytexmk.core.preflight import check_project
+from pytexmk.core.state import BuildState
 from pytexmk.diagnostics import LogSummary, report_summary
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.pdf import PdfFileOperation, inspect_pdf
-from pytexmk.preflight import check_project
 from pytexmk.submission import EmValidation
 
 

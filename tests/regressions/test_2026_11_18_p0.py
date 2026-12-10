@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 from pytexmk.compile import CompileLaTeX
+from pytexmk.core.project import MainFileOperation
 from pytexmk.detection import _INDEX_REGISTRY, CompilationDetector, _quote_cmd_path
-from pytexmk.tex_project import MainFileOperation
 
 
 def _detector(tmp_path: Path, aux: Path) -> CompilationDetector:

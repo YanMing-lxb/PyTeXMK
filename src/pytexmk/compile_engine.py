@@ -45,18 +45,18 @@ from pytexmk.base.i18n import set_language
 from pytexmk.base.messages import print_compile_report, print_compile_separator, print_message
 from pytexmk.base.timing import ordinal, time_count
 from pytexmk.base.version import __version__
-from pytexmk.build_state import BuildState
 from pytexmk.compile import (
     CompileLaTeX,
     detect_shell_escape,
     effective_interaction,
     normalize_shell_escape_flag,
 )
+from pytexmk.core.project import MainFileOperation, standardize_name
+from pytexmk.core.state import BuildState
 from pytexmk.detection import BIBTEX_STYLE_PATTERN
 from pytexmk.io.layout import DEPENDENCY_SUFFIXES, GENERATED_DIRS
 from pytexmk.io.paths import PathContext, file_key, stat_or_none
 from pytexmk.io.texfiles import iter_fls_records
-from pytexmk.tex_project import MainFileOperation, standardize_name
 
 _ = set_language("compile_engine")
 MFO = MainFileOperation()  # 实例化 MainFileOperation 类

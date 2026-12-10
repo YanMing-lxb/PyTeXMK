@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.build_state import BuildState
 from pytexmk.cli import cli_compile
+from pytexmk.core.state import BuildState
 from pytexmk.io import pdf as pdf_tools
 
 

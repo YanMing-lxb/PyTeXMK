@@ -8,14 +8,14 @@ from ..base.exit import EXIT_CONFIG_ERROR, exit_pytexmk
 from ..base.i18n import set_language
 from ..base.messages import panel_kv, panel_rule, print_message
 from ..config import ConfigParser
-from ..io.paths import get_app_path
-from ..subproject_scanner import (
+from ..core.subprojects import (
     discover_subprojects,
     load_existing_entries,
     merge_entries,
     print_subproject_panel,
     write_subprojects_to_rc,
 )
+from ..io.paths import get_app_path
 
 _ = set_language("cli_workflow")
 

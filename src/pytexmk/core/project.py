@@ -7,7 +7,8 @@ from pytexmk.base.console import console
 from pytexmk.base.exit import EXIT_ERROR, exit_pytexmk
 from pytexmk.base.i18n import set_language
 from pytexmk.io.file_ops import atomic_write_text
-from pytexmk.subproject_scanner import has_magic
+
+from .subprojects import has_magic
 
 _ = set_language("tex_project")
 

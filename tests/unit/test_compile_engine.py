@@ -8,7 +8,6 @@
 
 import pytest
 
-from pytexmk.aux_repair import find_truncated_aux_files, repair_auxiliary_files
 from pytexmk.compile_engine import (
     ACTIONABLE_DIMS,
     DEFAULT_MAX_EXTRA_COMPILATIONS,
@@ -17,6 +16,7 @@ from pytexmk.compile_engine import (
     _has_actionable_work,
     _ordinal,
 )
+from pytexmk.core.integrity import find_truncated_aux_files, repair_auxiliary_files
 
 
 # ---------------------------------------------------------------- 序数词

@@ -113,7 +113,7 @@ def run_workflow(
 
 def _batch_targets(args, cp, original_cwd: Path):
     """返回 [(显示名, 子项目别名)]，根主项目别名固定为 None。"""
-    from ..subproject_scanner import has_magic
+    from ..core.subprojects import has_magic
 
     config = cp.load_config(original_cwd)
     subprojects = config.get("subprojects") or {}

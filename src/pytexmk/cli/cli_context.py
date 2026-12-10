@@ -12,7 +12,7 @@ from ..base.exit import (
 )
 from ..base.i18n import set_language
 from ..config import ConfigParser
-from ..tex_project import standardize_name
+from ..core.project import standardize_name
 from .cli_state import (
     MAGIC_COMMENT_KEYS,
     PREVIEW_AFTER_COMPILE,
@@ -28,7 +28,7 @@ def build(args, cp: ConfigParser, logger) -> WorkflowState:
     依次完成：子项目解析 → 进入工作根目录 → 扫描主文件与魔法注释 →
     合并配置文件参数 → 合并命令行参数 → （可选）单次 PDF 预览后退出。
     """
-    from ..context import (
+    from ..core.context import (
         AmbiguousProjectError,
         ContextResolver,
         ProjectNotFoundError,

@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from pytexmk.tex_project import MainFileOperation
+from pytexmk.core.project import MainFileOperation
 
 
 def test_check_project_name_rejects_absolute_path(tmp_path):

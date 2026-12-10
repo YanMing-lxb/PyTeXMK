@@ -8,7 +8,6 @@ from pathlib import Path
 
 from rich.text import Text
 
-from ..aux_repair import repair_auxiliary_files
 from ..base.console import console, get_text_len, presenter, total_len
 from ..base.exit import EXIT_COMPILE_FAILED, EXIT_ERROR, exit_pytexmk
 from ..base.i18n import set_language
@@ -30,8 +29,9 @@ from ..base.messages import (
     wrap_display as _wrap_display,
 )
 from ..base.timing import time_count, time_print
-from ..build_state import BuildState, _digest_file
 from ..compile_engine import RUN, _build_key
+from ..core.integrity import repair_auxiliary_files
+from ..core.state import BuildState, _digest_file
 from ..diagnostics import report_summary
 from ..io import layout
 from ..io.file_ops import iter_matched_files
@@ -212,9 +212,9 @@ def _recursive_build_targets(args, state: WorkflowState) -> list[Path]:
 
 
 def _subproject_output_targets(state: WorkflowState) -> list[Path]:
-    from ..context import ContextResolver
+    from ..core.context import ContextResolver
+    from ..core.subprojects import discover_subprojects, has_magic
     from ..io.layout import OUT_SUFFIXES
-    from ..subproject_scanner import discover_subprojects, has_magic
 
     root = Path.cwd().resolve()
     resolver = ContextResolver(None)
@@ -1086,7 +1086,7 @@ def _same_directory(left: str | Path, right: str | Path) -> bool:
 
 def _run_preflight(state: WorkflowState):
     """返回阻断性的 preflight 报告；通过时返回 None。"""
-    from ..preflight import check_project, format_report
+    from ..core.preflight import check_project, format_report
 
     report = check_project(state.project_name, Path(), depth=state.preflight_depth)
     if report.warnings:

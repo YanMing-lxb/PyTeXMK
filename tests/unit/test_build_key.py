@@ -71,8 +71,8 @@ def test_build_options_carry_version_and_all_knobs():
 
 def test_auto_shell_escape_reuses_recorded_value(tmp_path, monkeypatch):
     """源未变时 auto 不应再全量扫描 .tex；直接复用上次落盘值。"""
-    from pytexmk.build_state import BuildState
     from pytexmk.cli import cli_compile
+    from pytexmk.core.state import BuildState
 
     BuildState(tmp_path, "main").save_round(
         round_no=1, fingerprint="f", dims={}, shell_escape=False

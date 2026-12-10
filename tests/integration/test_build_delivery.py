@@ -8,15 +8,15 @@ from types import SimpleNamespace
 import pytest
 from pypdf import PdfWriter
 
-from pytexmk.build_state import BuildState
 from pytexmk.cli import cli_compile, cli_watch, cli_workflow
 from pytexmk.cli.cli_state import WorkflowState
 from pytexmk.compile_engine import _iter_source_files
-from pytexmk.context import AmbiguousProjectError, ContextResolver
+from pytexmk.core.context import AmbiguousProjectError, ContextResolver
+from pytexmk.core.preflight import check_project
+from pytexmk.core.state import BuildState
 from pytexmk.detection import BibEngine, CompilationDetector
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.process import MySubProcess, SubprocessFailedError
-from pytexmk.preflight import check_project
 
 _DOCUMENT = r"\documentclass{article}\begin{document}Text\end{document}"
 

@@ -133,7 +133,7 @@ class ContextResolver:
         这是 `-s` 的兜底路径：用户直接敲 `pytexmk -s Review -l` 而不先跑
         `-ls` 时，仍然应该能找到子项目，而不是报"未找到子项目"。
         """
-        from pytexmk.subproject_scanner import discover_subprojects
+        from .subprojects import discover_subprojects
 
         root_resolved = root.resolve()
         discovered: dict[str, Path] = {}
@@ -214,7 +214,7 @@ class ContextResolver:
     @staticmethod
     def _dir_has_main(dir_path: Path) -> bool:
         """目录内是否存在通过主文件规则判定的 .tex（不递归）。"""
-        from pytexmk.subproject_scanner import has_magic
+        from .subprojects import has_magic
 
         try:
             return any(
