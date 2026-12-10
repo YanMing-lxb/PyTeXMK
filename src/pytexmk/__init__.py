@@ -32,7 +32,11 @@ def __getattr__(name: str):
     子模块本身就是惰性的（`from .cli import ...` 才会加载），因此这里只做一层转发；
     好处是 `import pytexmk` 不会拉起 rich / pypdf / argparse 等重依赖。
     """
-    if name in {"cli_args", "cli_workflow", "__main__"}:
+    if name == "cli_workflow":
+        import importlib
+
+        return importlib.import_module(".cli.workflow", __name__)
+    if name in {"cli_args", "workflow", "__main__"}:
         import importlib
 
         return importlib.import_module(f".cli.{name}", __name__)

@@ -20,8 +20,8 @@ DATA_DIR = Path(pytexmk.__file__).parent / "data"
 
 
 @pytest.fixture
-def en_cli_workflow_locale(monkeypatch):
-    """切到英文 locale 并刷新 cli_workflow 域翻译；用例结束后还原中文缓存。"""
+def en_workflow_locale(monkeypatch):
+    """切到英文 locale 并刷新 workflow 域翻译；用例结束后还原中文缓存。"""
     language.get_locale_lang.cache_clear()
     language.set_language.cache_clear()
     monkeypatch.setattr(language, "get_locale_lang", lambda: "en_US")
@@ -58,7 +58,7 @@ def test_shell_escape_defaults_to_on():
     """shell-escape 默认开启：模板、运行时默认值、引擎默认参数三处必须一致。"""
     from dataclasses import fields
 
-    from pytexmk.cli.cli_state import WorkflowState
+    from pytexmk.cli.state import WorkflowState
 
     assert DEFAULT_CONFIG["build"]["shell_escape"] == "true"
     assert {f.name: f.default for f in fields(WorkflowState)}["shell_escape"] == "true"
@@ -67,7 +67,7 @@ def test_shell_escape_defaults_to_on():
         assert data["build"]["shell_escape"] == "true"
 
 
-def test_config_errors_english_locale(en_cli_workflow_locale):
+def test_config_errors_english_locale(en_workflow_locale):
     """英文 locale 下配置错误出英文，且不残留中文文案。"""
     config = {"unknown_key": 1, "build": {"shell_escape": "maybe"}}
     errors = config_errors(config, strict=True)

@@ -18,9 +18,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import cli_compile, cli_context
+from pytexmk.cli import bootstrap, cli_compile
 from pytexmk.cli import inspect as cli_config
-from pytexmk.cli.cli_state import WorkflowState
+from pytexmk.cli.state import WorkflowState
 from pytexmk.core import delivery, submission
 from pytexmk.core import integrity as aux_repair
 
@@ -174,4 +174,4 @@ def test_explain_does_not_open_pdf_for_pv(tmp_path, monkeypatch):
     state.pfo = SimpleNamespace(pdf_preview=lambda *_a: pytest.fail("不应预览"))
     state.args = SimpleNamespace(pdf_preview="main", document=None, explain=True)
 
-    cli_context._apply_pdf_preview(state)  # noqa: SLF001
+    bootstrap._apply_pdf_preview(state)  # noqa: SLF001

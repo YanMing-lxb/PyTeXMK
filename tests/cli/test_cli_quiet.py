@@ -20,7 +20,7 @@ from rich.console import Console
 
 from pytexmk.base import console as ui_theme
 from pytexmk.base.console import setup_logger
-from pytexmk.cli import cli_args, cli_context
+from pytexmk.cli import bootstrap, cli_args
 from pytexmk.io import process as subprocess_runner
 
 
@@ -55,17 +55,17 @@ class TestQuietResolution:
     def test_non_quiet_flag_beats_config_quiet(self):
         """配置文件 quiet_mode=true 时，-nq 必须回到非安静模式。"""
         state = _StubState(quiet_mode=True)
-        cli_context._apply_quiet_mode(state, _args(non_quiet=True))
+        bootstrap._apply_quiet_mode(state, _args(non_quiet=True))
         assert state.non_quiet is True
 
     def test_config_quiet_when_no_flag(self):
         state = _StubState(quiet_mode=True)
-        cli_context._apply_quiet_mode(state, _args())
+        bootstrap._apply_quiet_mode(state, _args())
         assert state.non_quiet is False
 
     def test_config_non_quiet_when_no_flag(self):
         state = _StubState(quiet_mode=False)
-        cli_context._apply_quiet_mode(state, _args())
+        bootstrap._apply_quiet_mode(state, _args())
         assert state.non_quiet is True
 
 
@@ -80,7 +80,7 @@ class TestConsoleLevelStaysOutOfQuietMode:
     def test_non_quiet_flag_does_not_raise_level(self):
         pkg = logging.getLogger("pytexmk")
         pkg.setLevel(logging.WARNING)
-        cli_context._apply_quiet_mode(_StubState(True), _args(non_quiet=True))
+        bootstrap._apply_quiet_mode(_StubState(True), _args(non_quiet=True))
         assert pkg.level == logging.WARNING
 
 

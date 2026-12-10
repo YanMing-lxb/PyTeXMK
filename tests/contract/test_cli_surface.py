@@ -65,8 +65,8 @@ def test_public_import_surface():
     从来就不是受支持的写法；契约是属性访问这一条路径。
     """
     import pytexmk
-    from pytexmk import cli_args, cli_workflow
+    from pytexmk import cli_args, workflow
 
     assert callable(pytexmk.main)
     assert hasattr(cli_args, "parse_args")
-    assert hasattr(cli_workflow, "run_workflow")
+    assert hasattr(workflow, "run_workflow")

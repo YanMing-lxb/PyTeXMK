@@ -14,7 +14,7 @@ from ..base.exit import (
 from ..base.i18n import set_language
 from ..config import ConfigParser
 from ..core.project import standardize_name
-from .cli_state import (
+from .state import (
     MAGIC_COMMENT_KEYS,
     PREVIEW_AFTER_COMPILE,
     WorkflowState,
@@ -23,7 +23,7 @@ from .cli_state import (
 _ = set_language("cli_workflow")
 
 
-def build(args, cp: ConfigParser, logger) -> WorkflowState:
+def bootstrap(args, cp: ConfigParser, logger) -> WorkflowState:
     """定位本次运行上下文，并完成「配置文件」这一层的参数合并。
 
     依次完成：子项目解析 → 进入工作根目录 → 扫描主文件与魔法注释 →

@@ -6,7 +6,7 @@ import pytest
 
 from pytexmk.cli import cli_args, cli_early
 from pytexmk.cli import inspect as cli_config
-from pytexmk.cli.cli_state import WorkflowState
+from pytexmk.cli.state import WorkflowState
 
 
 def test_explain_shows_effective_interaction_mode(capsys):

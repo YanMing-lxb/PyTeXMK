@@ -1,5 +1,5 @@
 """子项目发现排除规则/层深，以及显式同步时保留手写条目与次序。"""
-from pytexmk.cli.cli_panel import print_subproject_panel
+from pytexmk.cli.panel import print_subproject_panel
 from pytexmk.core.subprojects import (
     SubprojectEntry,
     _detect_main,

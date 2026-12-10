@@ -26,7 +26,7 @@ def test_version_fast_path_short_flag(monkeypatch, capsys):
 def test_keyboard_interrupt_exits_130(monkeypatch, capsys):
     """Ctrl+C 中断走标准 SIGINT 退出码 130，并打印中断提示。"""
     import pytexmk.cli.cli_args as cli_args
-    import pytexmk.cli.cli_workflow as cli_workflow
+    import pytexmk.cli.workflow as workflow
     from pytexmk.cli import __main__ as cli_main
 
     monkeypatch.setattr(cli_args, "parse_args", lambda: SimpleNamespace())
@@ -34,7 +34,7 @@ def test_keyboard_interrupt_exits_130(monkeypatch, capsys):
     def _raise(*args, **kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(cli_workflow, "run_workflow", _raise)
+    monkeypatch.setattr(workflow, "run_workflow", _raise)
 
     with pytest.raises(SystemExit) as exc:
         cli_main.main()

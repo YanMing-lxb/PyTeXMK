@@ -35,8 +35,8 @@ from ..core.integrity import repair_auxiliary_files
 from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
 from ..core.state import BuildState
 from ..io.file_ops import iter_matched_files
-from .cli_panel import CuratedPanel, is_curated, print_compile_round
-from .cli_state import WorkflowState
+from .panel import CuratedPanel, is_curated, print_compile_round
+from .state import WorkflowState
 
 _ = set_language("cli_workflow")
 

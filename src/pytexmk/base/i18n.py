@@ -126,7 +126,7 @@ def get_locale_lang() -> str:
 def set_language(lang_file):
     """根据系统区域设置动态选择翻译；源码默认中文，zh→NullTranslations，其他按优先级查找 .mo。
 
-    结果按 ``lang_file`` 缓存：cli 层有 7 个模块共用 ``cli_workflow`` 域，不缓存
+    结果按 ``lang_file`` 缓存：cli 层有 7 个模块共用 ``workflow`` 域，不缓存
     就会重复执行 ``locale.setlocale`` 与逐语言 ``.mo`` stat。语言在进程生命周期内
     不变化（无运行时切换入口），缓存与 gettext 语义等价。
     """

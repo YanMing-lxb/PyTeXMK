@@ -214,7 +214,7 @@ def test_outputs_present_requires_synctex(tmp_path, make_plan):
 
 def test_aux_suffixes_do_not_glob_gz():
     """辅助后缀里不能再有裸 .gz，否则 -ca 会删掉用户自己的 *.gz 数据文件。"""
-    from pytexmk.cli.cli_state import SUFFIXES_AUX, SUFFIXES_OUT
+    from pytexmk.cli.state import SUFFIXES_AUX, SUFFIXES_OUT
 
     assert ".gz" not in SUFFIXES_AUX
     assert ".synctex.gz" in SUFFIXES_OUT
@@ -225,7 +225,7 @@ def test_aux_regex_escapes_inner_dots():
     import argparse
     import logging
 
-    from pytexmk.cli.cli_state import WorkflowState
+    from pytexmk.cli.state import WorkflowState
 
     state = WorkflowState(args=argparse.Namespace(), logger=logging.getLogger())
     state.output_name = "main"

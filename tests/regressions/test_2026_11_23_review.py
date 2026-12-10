@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from pytexmk.cli import cli_compile
-from pytexmk.cli.cli_state import SUFFIXES_AUX
+from pytexmk.cli.state import SUFFIXES_AUX
 from pytexmk.core import delivery
 from pytexmk.core.deps import tool_input_files
 from pytexmk.core.diagnostics import LogSummary, report_summary
@@ -525,7 +525,7 @@ def test_redirected_output_failure_keeps_old_file_and_cleans_tmp(tmp_path):
 
 def test_submission_and_preflight_config_are_applied():
     """新增的投稿目录/保留导言区/预检开关必须真正进入 WorkflowState。"""
-    from pytexmk.cli.cli_context import _apply_preflight_config, _apply_submission_config
+    from pytexmk.cli.bootstrap import _apply_preflight_config, _apply_submission_config
 
     class _Logger:
         def info(self, *_a, **_k):
@@ -554,7 +554,7 @@ def test_submission_and_preflight_config_are_applied():
 
 def test_submission_cli_preset_overrides_config():
     """命令行投稿预设压过配置文件。"""
-    from pytexmk.cli.cli_context import _apply_submission_cli_overrides
+    from pytexmk.cli.bootstrap import _apply_submission_cli_overrides
 
     class _Logger:
         def info(self, *_a, **_k):
@@ -576,7 +576,7 @@ def test_submission_cli_preset_overrides_config():
 
 def test_explicit_file_alias_beats_config_default(tmp_path):
     """`-s one`（one="one/paper.tex"）不能被根配置的 default_file 抢走。"""
-    from pytexmk.cli.cli_context import _apply_main_config
+    from pytexmk.cli.bootstrap import _apply_main_config
 
     class _Logger:
         def info(self, *_a, **_k):

@@ -26,7 +26,7 @@ from ..io.layout import (
     SOURCE_SUFFIXES,
     WATCH_SKIP_DIRS,
 )
-from .cli_state import WorkflowState
+from .state import WorkflowState
 
 _ = set_language("cli_workflow")
 
@@ -130,7 +130,7 @@ def watch_all_subprojects(args, targets, document, root: Path) -> None:
     """
     from ..base.messages import print_message, suppressed_output
     from . import cli_batch
-    from .cli_workflow import run_workflow
+    from .workflow import run_workflow
 
     root = root.resolve()
     quiet = not bool(getattr(args, "verbose", False))
@@ -240,7 +240,7 @@ def watch_all_subprojects(args, targets, document, root: Path) -> None:
 
 def watch_loop(args) -> None:
     """先编译一次，然后阻塞监视；Ctrl+C 退出。"""
-    from .cli_workflow import run_workflow
+    from .workflow import run_workflow
 
     args.watch = False  # 防止递归进入 watch
     root = Path.cwd()

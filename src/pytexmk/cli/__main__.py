@@ -123,7 +123,7 @@ def main():
         worker_main()
         return
 
-    from pytexmk.cli.cli_workflow import run_workflow
+    from pytexmk.cli.workflow import run_workflow
 
     try:
         run_workflow(args)

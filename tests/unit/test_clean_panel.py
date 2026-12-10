@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pytexmk.cli import cli_compile
-from pytexmk.cli.cli_state import WorkflowState
+from pytexmk.cli.state import WorkflowState
 
 
 def _args(**flags):

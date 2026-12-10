@@ -413,7 +413,7 @@ def _worker_execute(task: dict) -> dict:
             sys.stderr = log
             try:
                 from .cli_args import parse_args
-                from .cli_workflow import run_workflow
+                from .workflow import run_workflow
 
                 os.chdir(task["cwd"])
                 child_args = parse_args(list(task["argv"]))

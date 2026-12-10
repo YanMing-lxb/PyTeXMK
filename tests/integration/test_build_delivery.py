@@ -9,8 +9,8 @@ import pytest
 from pypdf import PdfWriter
 
 from pytexmk.base.exit import PyTeXMKError
-from pytexmk.cli import cli_watch, cli_workflow
-from pytexmk.cli.cli_state import WorkflowState
+from pytexmk.cli import cli_watch, workflow
+from pytexmk.cli.state import WorkflowState
 from pytexmk.core import delivery
 from pytexmk.core.context import AmbiguousProjectError, ContextResolver
 from pytexmk.core.deps import iter_source_files
@@ -176,7 +176,7 @@ def test_watch_ignores_generated_pdf_but_not_edited_figure(tmp_path, monkeypatch
         scans.append(root)
         return original_snapshot(root, excluded)
 
-    def workflow(args, *, before_build):
+    def fake_run(args, *, before_build):
         before_build(state)
         builds.append(len(builds))
         (out / "main.pdf").write_bytes(b"generated" + bytes(builds))
@@ -189,7 +189,7 @@ def test_watch_ignores_generated_pdf_but_not_edited_figure(tmp_path, monkeypatch
         if len(sleeps) == 3:
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(cli_workflow, "run_workflow", workflow)
+    monkeypatch.setattr(workflow, "run_workflow", fake_run)
     monkeypatch.setattr(cli_watch.time, "sleep", sleep)
     monkeypatch.setattr(cli_watch, "_snapshot", snapshot)
     cli_watch.watch_loop(SimpleNamespace(watch=True, force_rebuild=True))

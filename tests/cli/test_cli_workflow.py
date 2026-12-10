@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.cli import cli_report, cli_workflow
+from pytexmk.cli import cli_report, workflow
 from pytexmk.cli import inspect as cli_config
 
 
@@ -35,39 +35,39 @@ def wired(monkeypatch):
     calls: list[str] = []
     state = SimpleNamespace(project_name="main")
 
-    monkeypatch.setattr(cli_workflow, "console", SimpleNamespace(print=lambda *a, **k: None))
-    monkeypatch.setattr(cli_workflow, "setup_logger", lambda verbose: SimpleNamespace())
-    monkeypatch.setattr(cli_workflow, "ConfigParser", lambda: SimpleNamespace())
+    monkeypatch.setattr(workflow, "console", SimpleNamespace(print=lambda *a, **k: None))
+    monkeypatch.setattr(workflow, "setup_logger", lambda verbose: SimpleNamespace())
+    monkeypatch.setattr(workflow, "ConfigParser", lambda: SimpleNamespace())
     monkeypatch.setattr(
-        cli_workflow.cli_early, "handle", lambda args, cp, logger: calls.append("early")
+        workflow.cli_early, "handle", lambda args, cp, logger: calls.append("early")
     )
     monkeypatch.setattr(
-        cli_workflow,
+        workflow,
         "_run_all_subprojects",
         lambda args, cp, logger: calls.append("all"),
     )
     monkeypatch.setattr(
-        cli_workflow.cli_context,
-        "build",
+        workflow.bootstrap,
+        "bootstrap",
         lambda args, cp, logger: calls.append("build") or state,
     )
     monkeypatch.setattr(
-        cli_workflow.cli_context, "resolve_target", lambda a, s: calls.append("resolve_target")
+        workflow.bootstrap, "resolve_target", lambda a, s: calls.append("resolve_target")
     )
     monkeypatch.setattr(
-        cli_workflow.cli_context, "resolve_clean_target", lambda a, s: calls.append("resolve_clean")
+        workflow.bootstrap, "resolve_clean_target", lambda a, s: calls.append("resolve_clean")
     )
     monkeypatch.setattr(
-        cli_workflow.cli_context, "apply_magic_comments", lambda s: calls.append("magic")
+        workflow.bootstrap, "apply_magic_comments", lambda s: calls.append("magic")
     )
-    monkeypatch.setattr(cli_workflow.cli_compile, "clean_main", lambda a, s: calls.append("clean_main"))
+    monkeypatch.setattr(workflow.cli_compile, "clean_main", lambda a, s: calls.append("clean_main"))
     monkeypatch.setattr(
-        cli_workflow.cli_compile, "clean_recursive", lambda a, s: calls.append("clean_recursive")
+        workflow.cli_compile, "clean_recursive", lambda a, s: calls.append("clean_recursive")
     )
-    monkeypatch.setattr(cli_workflow.cli_compile, "run", lambda a, s: calls.append("run"))
-    monkeypatch.setattr(cli_workflow.cli_compile, "finalize", lambda s: calls.append("finalize"))
+    monkeypatch.setattr(workflow.cli_compile, "run", lambda a, s: calls.append("run"))
+    monkeypatch.setattr(workflow.cli_compile, "finalize", lambda s: calls.append("finalize"))
     monkeypatch.setattr(
-        cli_workflow.cli_compile,
+        workflow.cli_compile,
         "apply_effective_build_plan",
         lambda a, s: calls.append("build_plan"),
     )
@@ -78,13 +78,13 @@ def wired(monkeypatch):
 
 def test_plain_build_order(wired):
     calls, _ = wired
-    cli_workflow.run_workflow(_args())
+    workflow.run_workflow(_args())
     assert calls == ["early", "build", "resolve_target", "magic", "run", "finalize"]
 
 
 def test_all_subprojects_returns_before_context(wired):
     calls, _ = wired
-    cli_workflow.run_workflow(_args(all_subprojects=True))
+    workflow.run_workflow(_args(all_subprojects=True))
     assert calls == ["early", "all"]
 
 
@@ -93,14 +93,14 @@ def test_watch_returns_before_context(wired, monkeypatch):
     import pytexmk.cli.cli_watch as cli_watch
 
     monkeypatch.setattr(cli_watch, "watch_loop", lambda a: calls.append("watch"))
-    cli_workflow.run_workflow(_args(watch=True))
+    workflow.run_workflow(_args(watch=True))
     assert calls == ["early", "watch"]
 
 
 def test_clean_main_exits_before_compile(wired):
     """``-c/-C`` 清理完成即退出，不再二次解析主文件、编译或收尾预览。"""
     calls, _ = wired
-    cli_workflow.run_workflow(_args(clean=True))
+    workflow.run_workflow(_args(clean=True))
     assert calls == [
         "early",
         "build",
@@ -112,7 +112,7 @@ def test_clean_main_exits_before_compile(wired):
 
 def test_clean_recursive_exits_before_compile(wired):
     calls, _ = wired
-    cli_workflow.run_workflow(_args(clean_recursive=True))
+    workflow.run_workflow(_args(clean_recursive=True))
     assert calls == [
         "early",
         "build",
@@ -125,7 +125,7 @@ def test_clean_recursive_exits_before_compile(wired):
 def test_clean_recursive_out_exits_before_compile(wired):
     """``-Ca`` 同为递归清理：走不阻断的 resolve_clean，清理完直接退出。"""
     calls, _ = wired
-    cli_workflow.run_workflow(_args(clean_recursive_out=True))
+    workflow.run_workflow(_args(clean_recursive_out=True))
     assert calls == [
         "early",
         "build",
@@ -137,20 +137,20 @@ def test_clean_recursive_out_exits_before_compile(wired):
 
 def test_report_stops_before_compile(wired):
     calls, _ = wired
-    cli_workflow.run_workflow(_args(report=True))
+    workflow.run_workflow(_args(report=True))
     assert calls == ["early", "build", "resolve_target", "magic", "report"]
 
 
 def test_explain_with_clean_still_explains_instead_of_cleaning(wired):
     calls, _ = wired
-    cli_workflow.run_workflow(_args(clean=True, explain=True))
+    workflow.run_workflow(_args(clean=True, explain=True))
     assert calls == ["early", "build", "resolve_target", "magic", "build_plan", "explain"]
 
 
 def test_no_project_name_skips_run_but_finalizes(wired):
     calls, state = wired
     state.project_name = None
-    cli_workflow.run_workflow(_args())
+    workflow.run_workflow(_args())
     assert calls == ["early", "build", "resolve_target", "magic", "finalize"]
 
 
@@ -177,7 +177,7 @@ def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, c
         if outcome is not None:
             raise outcome
 
-    monkeypatch.setattr(cli_workflow, "run_workflow", fake_run)
+    monkeypatch.setattr(workflow, "run_workflow", fake_run)
     monkeypatch.setattr(
         lifecycle, "exit_pytexmk", lambda code=0: (_ for _ in ()).throw(SystemExit(code))
     )
@@ -188,7 +188,7 @@ def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, c
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        cli_workflow._run_all_subprojects(args, cp, logger)
+        workflow._run_all_subprojects(args, cp, logger)
 
     out = capsys.readouterr().out
     assert calls == [None, "one", "two"]
@@ -203,7 +203,7 @@ def test_all_subprojects_panel_groups_steps_and_failure(tmp_path, monkeypatch, c
 def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
     """批量编译保留实时面板的主文件、逐轮耗时和诊断计数。"""
     from pytexmk.base import exit as lifecycle
-    from pytexmk.cli.cli_panel import CuratedPanel
+    from pytexmk.cli.panel import CuratedPanel
     from pytexmk.config import ConfigParser
 
     monkeypatch.chdir(tmp_path)
@@ -234,7 +234,7 @@ def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
         panel.round(2, 2.3232)
         panel.postprocess()
 
-    monkeypatch.setattr(cli_workflow, "run_workflow", fake_run)
+    monkeypatch.setattr(workflow, "run_workflow", fake_run)
     monkeypatch.setattr(
         lifecycle, "exit_pytexmk", lambda code=0: (_ for _ in ()).throw(SystemExit(code))
     )
@@ -245,7 +245,7 @@ def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        cli_workflow._run_all_subprojects(args, cp, logger)
+        workflow._run_all_subprojects(args, cp, logger)
 
     out = capsys.readouterr().out
     assert "项目路径" in out
@@ -279,7 +279,7 @@ def test_all_subprojects_suppress_child_chatter_by_default(tmp_path, monkeypatch
     def fake_run(sub_args):
         console.print("CHATTER_LINE")
 
-    monkeypatch.setattr(cli_workflow, "run_workflow", fake_run)
+    monkeypatch.setattr(workflow, "run_workflow", fake_run)
     monkeypatch.setattr(
         lifecycle, "exit_pytexmk", lambda code=0: (_ for _ in ()).throw(SystemExit(code))
     )
@@ -293,11 +293,11 @@ def test_all_subprojects_suppress_child_chatter_by_default(tmp_path, monkeypatch
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        cli_workflow._run_all_subprojects(_args(False), cp, logger)
+        workflow._run_all_subprojects(_args(False), cp, logger)
     assert "CHATTER_LINE" not in capsys.readouterr().out
 
     with pytest.raises(SystemExit):
-        cli_workflow._run_all_subprojects(_args(True), cp, logger)
+        workflow._run_all_subprojects(_args(True), cp, logger)
     assert "CHATTER_LINE" in capsys.readouterr().out
 
 
@@ -307,7 +307,7 @@ def test_before_build_hook_runs_before_dispatch(wired):
     def hook(state):
         calls.append("hook")
 
-    cli_workflow.run_workflow(_args(), before_build=hook)
+    workflow.run_workflow(_args(), before_build=hook)
     assert calls == ["early", "build", "resolve_target", "magic", "hook", "run", "finalize"]
 
 
@@ -382,7 +382,7 @@ def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
     """``--jobs > 1`` 必须走独立进程，不再在父进程逐个调 run_workflow。"""
     from types import SimpleNamespace
 
-    from pytexmk.cli import cli_batch, cli_workflow
+    from pytexmk.cli import cli_batch, workflow
 
     calls: list[str] = []
 
@@ -405,7 +405,7 @@ def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
             pass
 
     monkeypatch.setattr(
-        cli_workflow,
+        workflow,
         "_batch_targets",
         lambda args, cp, root: ([("one", "one"), ("two", "two")], None),
     )
@@ -439,7 +439,7 @@ def test_parallel_batch_uses_child_processes(monkeypatch, capsys):
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
     with pytest.raises(SystemExit):
-        cli_workflow._run_all_subprojects(args, SimpleNamespace(), logger)
+        workflow._run_all_subprojects(args, SimpleNamespace(), logger)
 
     assert calls == ["one", "two"]
     assert "并发 2" in capsys.readouterr().out

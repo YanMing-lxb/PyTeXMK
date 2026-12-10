@@ -96,7 +96,7 @@ def test_watch_all_compiles_each_target_then_exits_on_interrupt(tmp_path, monkey
             outdir="Build",
         )
 
-    monkeypatch.setattr("pytexmk.cli.cli_workflow.run_workflow", fake_run)
+    monkeypatch.setattr("pytexmk.cli.workflow.run_workflow", fake_run)
     monkeypatch.setattr(cli_watch.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt()))
 
     args = SimpleNamespace(

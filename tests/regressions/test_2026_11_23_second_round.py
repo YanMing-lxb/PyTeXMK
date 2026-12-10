@@ -12,8 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pytexmk.base.messages import STOP_REASON_MESSAGES
-from pytexmk.cli import cli_compile, cli_context, cli_workflow
-from pytexmk.cli.cli_state import SUFFIXES_AUX
+from pytexmk.cli import bootstrap, cli_compile, workflow
+from pytexmk.cli.state import SUFFIXES_AUX
 from pytexmk.core.preflight import check_project
 from pytexmk.core.submission import scan_compat
 from pytexmk.io.file_ops import FileMoveRemoveManager
@@ -81,12 +81,12 @@ def test_resolve_clean_target_is_best_effort(tmp_path, monkeypatch):
         project_name="",
         output_name="main",
     )
-    cli_context.resolve_clean_target(args, state)
+    bootstrap.resolve_clean_target(args, state)
     assert state.project_name == ""
     assert state.output_name == ""
 
     state.main_files_in_root = ["main"]
-    cli_context.resolve_clean_target(args, state)
+    bootstrap.resolve_clean_target(args, state)
     assert (state.project_name, state.output_name) == ("main", "main")
 
 
@@ -240,7 +240,7 @@ def test_all_subprojects_with_watch_enters_watch_all(tmp_path, monkeypatch):
     )
     logger = SimpleNamespace(exception=lambda *_a: None, error=lambda *_a: None)
 
-    cli_workflow._run_all_subprojects(args, cp, logger)
+    workflow._run_all_subprojects(args, cp, logger)
     assert seen and seen[0][0] is True
     assert seen[0][1] == [("one", "one")]
 

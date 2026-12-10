@@ -1,6 +1,6 @@
 """PyTeXMK 文件布局常量：产物后缀与目录排除集的唯一来源。
 
-历史上 ``cli_state`` / ``build_state`` / ``compile_engine`` / ``aux_repair`` /
+历史上 ``state`` / ``build_state`` / ``compile_engine`` / ``aux_repair`` /
 ``cli_compile`` / ``file_ops`` / ``cli_watch`` 各自维护过一份近似集合，已经漂移
 出过真实问题（``build_state`` 写了裸 ``.gz``、干跑与真删的排除目录不一致）。
 新增后缀/目录时只改这里，不要在业务模块里另起一份。

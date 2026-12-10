@@ -6,7 +6,7 @@
 
 from types import SimpleNamespace
 
-from pytexmk.cli.cli_panel import CuratedPanel, is_curated
+from pytexmk.cli.panel import CuratedPanel, is_curated
 
 
 def _state(tmp_path, **overrides):

@@ -17,8 +17,8 @@ from ..base.messages import (
 )
 from ..base.version import __version__
 from ..config import ConfigParser
-from . import cli_compile, cli_context, cli_early
-from .cli_state import WorkflowState
+from . import bootstrap, cli_compile, cli_early
+from .state import WorkflowState
 
 _ = set_language("cli_workflow")
 
@@ -75,7 +75,7 @@ def _run_workflow(
 
     # 上下文解析与「配置文件」层参数合并（-pv FILE 会在这一步预览后退出）
     root_cwd = Path.cwd()
-    state = cli_context.build(args, cp, logger)
+    state = bootstrap.bootstrap(args, cp, logger)
     state.root_cwd = root_cwd
     # 回挂 state 供批次子项目（-ap）读取解析后的主文件/引擎/诊断计数；
     # 单独编译不读该属性，不影响既有流程。
@@ -94,17 +94,17 @@ def _run_workflow(
     clean_only = clean_requested and not getattr(args, "explain", False)
     if clean_only:
         if recursive_clean:
-            cli_context.resolve_clean_target(args, state)
-            cli_context.apply_magic_comments(state)
+            bootstrap.resolve_clean_target(args, state)
+            bootstrap.apply_magic_comments(state)
             cli_compile.clean_recursive(args, state)
         else:
-            cli_context.resolve_target(args, state)
-            cli_context.apply_magic_comments(state)
+            bootstrap.resolve_target(args, state)
+            bootstrap.apply_magic_comments(state)
             cli_compile.clean_main(args, state)
         return
 
-    cli_context.resolve_target(args, state)
-    cli_context.apply_magic_comments(state)
+    bootstrap.resolve_target(args, state)
+    bootstrap.apply_magic_comments(state)
 
     # -r：只从最近一次编译日志生成报告，不进入编译流程。
     if getattr(args, "report", False):

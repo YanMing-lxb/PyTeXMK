@@ -15,7 +15,7 @@ from ..core.subprojects import (
     write_subprojects_to_rc,
 )
 from ..io.paths import get_app_path
-from .cli_panel import print_subproject_panel
+from .panel import print_subproject_panel
 
 _ = set_language("cli_workflow")
 
