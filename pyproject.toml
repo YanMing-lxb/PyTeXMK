@@ -114,11 +114,14 @@ line-length = 120
 
 [tool.ruff.lint]
 # 只选「迁移到 3.15 所必需」的规则集：pycodestyle 子集 + pyflakes + pyupgrade
-# + isort + bugbear。刻意不引入 PL*（pylint 移植规则）：CLI 代码本就长参数表、
-# 多分支，一次拉入会把真正的弃用点淹没在风格告警里。
-select = ["E4", "E7", "E9", "F", "W", "I", "UP", "B"]
+# + isort + bugbear；C901 单独承担圈复杂度硬闸。刻意不引入 PL*（pylint 移植规则）：
+# CLI 代码本就长参数表、多分支，一次拉入会把真正的弃用点淹没在风格告警里。
+select = ["E4", "E7", "E9", "F", "W", "I", "UP", "B", "C901"]
 ignore = ["E501"]          # 行宽由 formatter 负责，lint 不重复报
 fixable = ["ALL"]          # 允许 `ruff check --select … --fix` 直接修
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15        # 硬闸：超过即失败；软目标 12 由 tools/quality 报告
 
 [tool.ruff.lint.isort]
 known-first-party = ["pytexmk"]

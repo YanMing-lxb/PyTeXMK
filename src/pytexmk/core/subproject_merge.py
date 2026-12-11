@@ -21,6 +21,64 @@ logger = logging.getLogger(__name__)
 
 
 
+def _resolve_existing_entry(
+    root: Path,
+    item: dict[str, Any],
+    by_label: dict[str, SubprojectEntry],
+) -> tuple[str, str, SubprojectEntry | None]:
+    """解析手写条目的标签与实际路径；标签冲突时保留手写路径。"""
+    name = item["name"]
+    disc = by_label.get(name)
+    if disc is not None:
+        path = disc.rel
+        if path_key(root, item["path"]) != path_key(root, disc.rel):
+            logger.warning(
+                _("子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: ")
+                % {"name": name}
+                + item["path"]
+            )
+        return name, path, disc
+    return name, item["path"], None
+
+
+def _manual_entry_record(
+    root: Path,
+    item: dict[str, Any],
+    name: str,
+    path: str,
+    disc: SubprojectEntry | None,
+    by_rel: dict[str, SubprojectEntry],
+) -> dict[str, Any] | None:
+    """把仍有效的手写条目升级为写回记录；路径失效时返回 ``None``。"""
+    disc_rel = by_rel.get(path)
+    target = root / path
+    tex_candidate = root / f"{path}.tex"
+    valid = (
+        disc_rel is not None
+        or target.is_file()
+        or tex_candidate.is_file()
+        or (target.is_dir() and dir_has_compilable_main(target))
+    )
+    if not valid:
+        return None
+
+    main = item.get("main")
+    ambiguous = False
+    candidates: list[str] = []
+    if disc_rel is not None:
+        main = main or disc_rel.main
+        ambiguous = disc_rel.ambiguous
+        candidates = list(disc_rel.candidates)
+    return {
+        **item,
+        "path": path,
+        "main": main,
+        "ambiguous": ambiguous,
+        "candidates": candidates,
+        "manual": True,
+    }
+
+
 def _merge_manual_entries(
     root: Path, entries: list[SubprojectEntry], existing: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -45,57 +103,19 @@ def _merge_manual_entries(
     dropped_entries: list[tuple[str, str]] = []
 
     for item in existing:
-        name = item["name"]
-        disc = by_label.get(name)
-        if disc is not None:
-            path = disc.rel
-            if path_key(root, item["path"]) != path_key(root, disc.rel):
-                logger.warning(
-                    _("子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: ")
-                    % {"name": name}
-                    + item["path"]
-                )
-        else:
-            path = item["path"]
+        name, path, disc = _resolve_existing_entry(root, item, by_label)
         key = path_key(root, path)
         if name in seen_names or key in seen_paths:
             continue
-
-        disc_rel = by_rel.get(path)
-        target = root / path
-        tex_candidate = root / f"{path}.tex"
-        valid = (
-            disc_rel is not None
-            or target.is_file()
-            or tex_candidate.is_file()
-            or (target.is_dir() and dir_has_compilable_main(target))
-        )
-        if not valid:
+        record = _manual_entry_record(root, item, name, path, disc, by_rel)
+        if record is None:
             dropped += 1
             dropped_entries.append((name, path))
             continue
-
-        main = item.get("main")
-        ambiguous = False
-        candidates: list[str] = []
-        if disc_rel is not None:
-            main = main or disc_rel.main
-            ambiguous = disc_rel.ambiguous
-            candidates = list(disc_rel.candidates)
-
         seen_names.add(name)
         seen_paths.add(key)
         kept_manual += 1
-        merged.append(
-            {
-                **item,
-                "path": path,
-                "main": main,
-                "ambiguous": ambiguous,
-                "candidates": candidates,
-                "manual": True,
-            }
-        )
+        merged.append(record)
 
     added_auto = 0
     for entry in entries:

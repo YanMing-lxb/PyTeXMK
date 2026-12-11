@@ -143,21 +143,14 @@ def relative_display(path: Path, root: Path | None) -> str:
     return str(path)
 
 
-def print_subproject_panel(
+def _subproject_summary(
     entries: list[Any],
-    *,
-    config: dict[str, Any] | None = None,
-    stats: dict[str, int] | None = None,
-    rc_path: Path | None = None,
-    root: Path | None = None,
+    config: dict[str, Any] | None,
+    stats: dict[str, int] | None,
+    rc_path: Path | None,
+    root: Path | None,
 ) -> None:
-    """参照投稿包面板风格打印子项目清单：横幅 + KV 汇总 + 逐条标签/路径/主文件。
-
-    条目行带状态徽标：手写保留 / 歧义 / 无主文件 / 自动新增；汇总区给出
-    自动新增、手写保留、失效淘汰计数与相对路径的 rc 文件位置。
-    """
-    print_message(_subproject("子项目清单已扫描"), "additional")
-
+    """打印数量、扫描深度、歧义与写回计数。"""
     panel_kv(_subproject("子项目数量"), str(len(entries)))
     if config is not None:
         depth, _exclude = scan_settings(config)
@@ -174,29 +167,50 @@ def print_subproject_panel(
     if rc_path is not None:
         panel_kv(_subproject("配置文件"), relative_display(rc_path, root))
 
-    for item in entries:
-        label, rel, main, ambiguous, _candidates, manual = panel_fields(item)
-        badges: list[tuple[str, str]] = []
-        if manual:
-            badges.append((_subproject("保留"), "cyan"))
-        else:
-            badges.append((_subproject("自动"), "green"))
-        if main:
-            main_display = f"{main}.tex"
-            value_style = "yellow" if ambiguous else ""
-        else:
-            main_display = _subproject("未识别主文件")
-            value_style = "yellow"
-            badges.append((_subproject("无主文件"), "yellow"))
-        if ambiguous:
-            badges.append((_subproject("歧义"), "yellow"))
 
-        value = Text()
-        value.append(f"{str(Path(rel))}  ·  {main_display}", style=value_style or None)
-        for badge_text, badge_style in badges:
-            value.append("  ")
-            value.append(badge_text, style=badge_style)
-        panel_kv(label, value)
+def _subproject_row(item: Any) -> None:
+    """打印单条子项目的路径、主文件与状态徽标。"""
+    label, rel, main, ambiguous, _candidates, manual = panel_fields(item)
+    badges: list[tuple[str, str]] = []
+    if manual:
+        badges.append((_subproject("保留"), "cyan"))
+    else:
+        badges.append((_subproject("自动"), "green"))
+    if main:
+        main_display = f"{main}.tex"
+        value_style = "yellow" if ambiguous else ""
+    else:
+        main_display = _subproject("未识别主文件")
+        value_style = "yellow"
+        badges.append((_subproject("无主文件"), "yellow"))
+    if ambiguous:
+        badges.append((_subproject("歧义"), "yellow"))
+
+    value = Text()
+    value.append(f"{str(Path(rel))}  ·  {main_display}", style=value_style or None)
+    for badge_text, badge_style in badges:
+        value.append("  ")
+        value.append(badge_text, style=badge_style)
+    panel_kv(label, value)
+
+
+def print_subproject_panel(
+    entries: list[Any],
+    *,
+    config: dict[str, Any] | None = None,
+    stats: dict[str, int] | None = None,
+    rc_path: Path | None = None,
+    root: Path | None = None,
+) -> None:
+    """参照投稿包面板风格打印子项目清单：横幅 + KV 汇总 + 逐条标签/路径/主文件。
+
+    条目行带状态徽标：手写保留 / 歧义 / 无主文件 / 自动新增；汇总区给出
+    自动新增、手写保留、失效淘汰计数与相对路径的 rc 文件位置。
+    """
+    print_message(_subproject("子项目清单已扫描"), "additional")
+    _subproject_summary(entries, config, stats, rc_path, root)
+    for item in entries:
+        _subproject_row(item)
 
     console.print()
     panel_rule("=", style="white")

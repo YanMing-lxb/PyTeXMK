@@ -14,7 +14,7 @@
 
 # 这些目标是命令而非同名文件/目录；尤其 `build` 与 PyInstaller 的 build/ 目录同名，
 # 不声明 .PHONY 时 `make build` 可能被目录时间戳误判为“已是最新”。
-.PHONY: help build icon whl inswhl clean pot add-lang update mo dryrun actions upload
+.PHONY: help build icon whl inswhl clean pot add-lang update mo dryrun actions quality upload
 
 # 当前 dist 下的 wheel；inswhl 直接交给外层 uv，避免 uv run 嵌套 uv tool 时的锁冲突。
 # 注意：不能在文件顶层用 $(wildcard)，那会在 Makefile 解析期求值；`make whl inswhl`
@@ -42,6 +42,7 @@ help:
 	@echo   mo       将所有语言的 .po 文件编译为二进制 .mo 文件
 	@echo   dryrun   触发 GitHub Actions 打包 dry_run（只构建不发布，默认跟踪结果）
 	@echo   actions  检查 CI 引用的 action 是否有新版本（ARGS=--apply 可直接更新）
+	@echo   quality  输出软目标债务报告（模块/类/函数尺寸与 C901，不阻塞）
 	@echo   upload   上传包至 PyPI
 	@echo   help     显示本帮助信息
 
@@ -154,6 +155,11 @@ dryrun:
 #   make actions ARGS=--apply 把可升级的 semver 引用改写为最新标签（主版本标签不动）
 actions:
 	@uv run --no-project python ./tools/release/check_actions.py $(ARGS)
+
+# 软目标债务报告：只打印模块 >500 行、类 >300 行/20 方法、函数 >80 行与 C901 >12，
+# 退出码恒为 0；硬闸仍由 `ruff check` 与 tests/architecture 负责。
+quality:
+	@uv run python ./tools/quality/report_soft_targets.py
 
 # 注意：winget 发布不提供本地/Make 入口。
 # 发布完全在 GitHub Action（Release.yml 的 publish-to-winget job）内联调用

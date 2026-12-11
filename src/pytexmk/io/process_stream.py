@@ -107,11 +107,8 @@ class SubprocessStreamMixin:
                 if item is not empty:
                     # 顺手把队列里已经排好的行一起取走：一次 rich 渲染代替 N 次。
                     # 安静模式不收显示，但同样批量取，避免逐行 ``get`` 的空转。
-                    batch, eof_after_batch = self._drain_batch(lines, item, empty)
-                    collected.extend(batch)
                     last_output = now
-                    self._emit_batch(batch, display)
-                    if eof_after_batch:
+                    if self._consume_batch(lines, item, empty, collected, display):
                         eof = True
                         break
                     continue
@@ -128,6 +125,27 @@ class SubprocessStreamMixin:
             self._drain_after_interrupt(lines, collected)
             raise
 
+        self._finish_drain(process, program_name, eof)
+        return "".join(collected), truncated
+
+    def _consume_batch(
+        self,
+        lines: queue.Queue[str | None],
+        first: str,
+        empty: object,
+        collected: list[str],
+        display: bool,
+    ) -> bool:
+        """收集并显示一批输出；返回批中是否已经读到 EOF。"""
+        batch, eof = self._drain_batch(lines, first, empty)
+        collected.extend(batch)
+        self._emit_batch(batch, display)
+        return eof
+
+    def _finish_drain(
+        self, process: subprocess.Popen, program_name: str, eof: bool
+    ) -> None:
+        """收尾：未到 EOF 时告警，并补一次有界 wait 取得 returncode。"""
         if not eof:
             self.last_output_truncated = True
             self.logger.debug("%s: 子进程已退出但输出管道未关闭，停止等待", program_name)
@@ -145,7 +163,6 @@ class SubprocessStreamMixin:
             process.wait(timeout=_EOF_GRACE_SECONDS)
         except subprocess.TimeoutExpired:
             pass
-        return "".join(collected), truncated
 
     def _emit_batch(self, batch: list[str], display: bool) -> None:
         """一次渲染一批输出行；安静模式只收集不显示。"""

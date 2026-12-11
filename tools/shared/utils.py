@@ -173,6 +173,131 @@ def _kill_process_tree(pid: int) -> None:
         console.print(f"⚠ 终止进程树失败 (pid={pid}): {e}", style="warning")
 
 
+def _command_env(env_extra: dict[str, str] | None) -> dict[str, str] | None:
+    if env_extra is None:
+        return None
+    env = os.environ.copy()
+    env.update(env_extra)
+    return env
+
+
+def _start_process(
+    command: list,
+    *,
+    encoding: str,
+    cwd: str | None,
+    env: dict[str, str] | None,
+) -> subprocess.Popen:
+    return subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        encoding=encoding,
+        errors="ignore",
+        cwd=cwd,
+        env=env,
+    )
+
+
+def _collect_output(
+    process: subprocess.Popen,
+    q: queue.Queue[str | None],
+    deadline: float | None,
+    process_name: str,
+) -> tuple[bool, list[str]]:
+    """消费子进程输出并更新控制台状态；返回 ``(是否超时, 最近输出)``。"""
+    recent_lines: list[str] = []
+    timed_out = False
+    with console.status(f"[status]正在{process_name}..."):
+        while True:
+            remaining = None
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    break
+            try:
+                line = q.get(timeout=0.1 if remaining is None else min(0.1, remaining))
+            except queue.Empty:
+                if process.poll() is not None and q.empty():
+                    break
+                continue
+            if line is None:
+                break
+            if line:
+                console.print(f"[dim]{line.strip()}[/]")
+                recent_lines.append(line.strip())
+                if len(recent_lines) > 20:
+                    recent_lines.pop(0)
+    return timed_out, recent_lines
+
+
+def _terminate_timed_out(
+    process: subprocess.Popen,
+    reader_thread: threading.Thread,
+    timeout: int | None,
+    error_msg: str,
+) -> None:
+    try:
+        _kill_process_tree(process.pid)
+    except (OSError, subprocess.SubprocessError) as e:
+        console.print(f"⚠ 终止超时进程树失败: {e}", style="warning")
+        try:
+            process.kill()
+        except OSError as e2:
+            console.print(f"⚠ 强制终止进程失败: {e2}", style="warning")
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+    reader_thread.join(timeout=2)
+    console.print(
+        f"✗ {error_msg}: 命令执行超时 / Command timed out after {timeout}s",
+        style="error",
+    )
+
+
+def _print_success(start_time: float, success_msg: str) -> None:
+    duration = time.time() - start_time
+    if duration > 60:
+        format_duration = f"{duration // 60:.0f}m {duration % 60:.1f}s"
+    else:
+        format_duration = f"{duration:.2f}s"
+    console.print(
+        f"✓ {success_msg} [time](耗时: {format_duration})[/]", style="success"
+    )
+
+
+def _report_command_failure(
+    error: subprocess.CalledProcessError,
+    recent_lines: list[str],
+    error_msg: str,
+) -> None:
+    detail = " | ".join(recent_lines[-8:])
+    if len(detail) > 1200:
+        detail = detail[-1200:]
+    message = f"✗ {error_msg}: {error}"
+    if detail:
+        message += f"\n最近输出: {detail}"
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        console.print(
+            f"::error::{error_msg}: exit={error.returncode}; {detail or '<no output>'}",
+            markup=False,
+        )
+        # GitHub annotation 单条只保留约 50 字符；把最后输出分块，
+        # 每块独立成一条注释，便于在未登录状态还原真实错误行。
+        for line_index, line in enumerate(recent_lines[-2:], start=1):
+            for chunk_index in range(0, len(line), 40):
+                console.print(
+                    f"::error::L{line_index}C{chunk_index // 40}: "
+                    f"{line[chunk_index:chunk_index + 40]}",
+                    markup=False,
+                )
+    console.print(message, style="error", markup=False)
+
+
 def run_command(
     command: list,
     success_msg: str,
@@ -213,27 +338,13 @@ def run_command(
     subprocess.CalledProcessError
         当子进程返回非零退出码时抛出此异常
     """
-    env = None
-    if env_extra is not None:
-        env = os.environ.copy()
-        env.update(env_extra)
+    env = _command_env(env_extra)
 
     try:
         console.print(f"[dim]执行命令: {' '.join(command)}[/]")
         start_time = time.time()
 
-        process = subprocess.Popen(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            encoding=encoding,
-            errors="ignore",
-            cwd=cwd,
-            env=env,
-        )
-
+        process = _start_process(command, encoding=encoding, cwd=cwd, env=env)
         q: queue.Queue[str | None] = queue.Queue()
 
         def _reader():
@@ -250,48 +361,11 @@ def run_command(
         if timeout is not None:
             deadline = time.monotonic() + timeout
 
-        recent_lines: list[str] = []
-        timed_out = False
-        with console.status(f"[status]正在{process_name}..."):
-            while True:
-                remaining = None
-                if deadline is not None:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        timed_out = True
-                        break
-                try:
-                    line = q.get(timeout=0.1 if remaining is None else min(0.1, remaining))
-                except queue.Empty:
-                    if process.poll() is not None and q.empty():
-                        break
-                    continue
-                if line is None:
-                    break
-                if line:
-                    console.print(f"[dim]{line.strip()}[/]")
-                    recent_lines.append(line.strip())
-                    if len(recent_lines) > 20:
-                        recent_lines.pop(0)
-
+        timed_out, recent_lines = _collect_output(
+            process, q, deadline, process_name
+        )
         if timed_out:
-            try:
-                _kill_process_tree(process.pid)
-            except (OSError, subprocess.SubprocessError) as e:
-                console.print(f"⚠ 终止超时进程树失败: {e}", style="warning")
-                try:
-                    process.kill()
-                except OSError as e2:
-                    console.print(f"⚠ 强制终止进程失败: {e2}", style="warning")
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                pass
-            reader_thread.join(timeout=2)
-            console.print(
-                f"✗ {error_msg}: 命令执行超时 / Command timed out after {timeout}s",
-                style="error",
-            )
+            _terminate_timed_out(process, reader_thread, timeout, error_msg)
             return False
 
         reader_thread.join(timeout=2)
@@ -301,16 +375,7 @@ def run_command(
             pass
 
         if process.returncode == 0:
-            duration = time.time() - start_time
-            if duration > 60:
-                format_duration = (
-                    f"{duration // 60:.0f}m {duration % 60:.1f}s"
-                )
-            else:
-                format_duration = f"{duration:.2f}s"
-            console.print(
-                f"✓ {success_msg} [time](耗时: {format_duration})[/]", style="success"
-            )
+            _print_success(start_time, success_msg)
             return True
 
         raise subprocess.CalledProcessError(
@@ -318,27 +383,7 @@ def run_command(
         )
 
     except subprocess.CalledProcessError as e:
-        detail = " | ".join(recent_lines[-8:])
-        if len(detail) > 1200:
-            detail = detail[-1200:]
-        message = f"✗ {error_msg}: {e}"
-        if detail:
-            message += f"\n最近输出: {detail}"
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            console.print(
-                f"::error::{error_msg}: exit={e.returncode}; {detail or '<no output>'}",
-                markup=False,
-            )
-            # GitHub annotation 单条只保留约 50 字符；把最后输出分块，
-            # 每块独立成一条注释，便于在未登录状态还原真实错误行。
-            for line_index, line in enumerate(recent_lines[-2:], start=1):
-                for chunk_index in range(0, len(line), 40):
-                    console.print(
-                        f"::error::L{line_index}C{chunk_index // 40}: "
-                        f"{line[chunk_index:chunk_index + 40]}",
-                        markup=False,
-                    )
-        console.print(message, style="error", markup=False)
+        _report_command_failure(e, recent_lines, error_msg)
         return False
 
 

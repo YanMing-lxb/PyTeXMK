@@ -73,51 +73,63 @@ def test_imports_only_point_downward():
     assert not violations, "出现向上依赖：\n" + "\n".join(violations)
 
 
+def _core_import_violations(path: Path, node: ast.AST) -> list[str]:
+    """单个 import 节点越过 core 边界的证据。"""
+    relative = path.relative_to(PACKAGE_ROOT)
+    if isinstance(node, ast.ImportFrom):
+        root = (node.module or "").split(".", 1)[0]
+        violations = []
+        if root in {"argparse", "rich"}:
+            violations.append(f"{relative}:{node.lineno} 导入 {root}")
+        if root == "pytexmk" and node.module:
+            parts = node.module.split(".")
+            if len(parts) > 1 and parts[1] == "cli":
+                violations.append(f"{relative}:{node.lineno} 导入 CLI")
+        if any(alias.name == "exit_pytexmk" for alias in node.names):
+            violations.append(f"{relative}:{node.lineno} 导入 exit_pytexmk")
+        return violations
+    if isinstance(node, ast.Import):
+        return [
+            f"{relative}:{node.lineno} 导入 {alias.name}"
+            for alias in node.names
+            if alias.name.split(".", 1)[0] in {"argparse", "rich"}
+        ]
+    return []
+
+
+def _core_call_violations(path: Path, node: ast.AST) -> list[str]:
+    """单个调用节点越过 core 边界的证据。"""
+    if not isinstance(node, ast.Call):
+        return []
+    relative = path.relative_to(PACKAGE_ROOT)
+    func = node.func
+    if isinstance(func, ast.Name) and func.id == "exit_pytexmk":
+        return [f"{relative}:{node.lineno} 调用 exit_pytexmk"]
+    if not (
+        isinstance(func, ast.Attribute)
+        and isinstance(func.value, ast.Name)
+    ):
+        return []
+    if func.value.id == "sys" and func.attr == "exit":
+        return [f"{relative}:{node.lineno} 调用 sys.exit"]
+    if func.value.id == "os" and func.attr == "_exit":
+        return [f"{relative}:{node.lineno} 调用 os._exit"]
+    return []
+
+
+def _core_boundary_violations(path: Path) -> list[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        violations.extend(_core_import_violations(path, node))
+        violations.extend(_core_call_violations(path, node))
+    return violations
+
+
 def test_core_has_no_cli_argparse_rich_or_sys_exit():
     violations: list[str] = []
     for path in sorted(PACKAGE_ROOT.glob("core/**/*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                root = (node.module or "").split(".", 1)[0]
-                if root in {"argparse", "rich"}:
-                    violations.append(f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 导入 {root}")
-                if root == "pytexmk" and node.module:
-                    parts = node.module.split(".")
-                    if len(parts) > 1 and parts[1] == "cli":
-                        violations.append(f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 导入 CLI")
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name.split(".", 1)[0] in {"argparse", "rich"}:
-                        violations.append(
-                            f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 导入 {alias.name}"
-                        )
-            elif (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id == "sys"
-                and node.func.attr == "exit"
-            ):
-                violations.append(f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 调用 sys.exit")
-            elif (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id == "os"
-                and node.func.attr == "_exit"
-            ):
-                violations.append(f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 调用 os._exit")
-            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                if node.func.id == "exit_pytexmk":
-                    violations.append(
-                        f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 调用 exit_pytexmk"
-                    )
-            if isinstance(node, ast.ImportFrom):
-                if any(a.name == "exit_pytexmk" for a in node.names):
-                    violations.append(
-                        f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 导入 exit_pytexmk"
-                    )
+        violations.extend(_core_boundary_violations(path))
     assert not violations, "core 层越过边界：\n" + "\n".join(violations)
 
 

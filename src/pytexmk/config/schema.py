@@ -64,69 +64,92 @@ def _walk(
         )
 
 
+_SWITCH_VALUES = {"auto", "true", "false", "1", "0", "yes", "no", "on", "off"}
+_INTERACTION_VALUES = {
+    "",
+    "batchmode",
+    "nonstopmode",
+    "scrollmode",
+    "errorstopmode",
+}
+
+
+def _check_build_semantics(build: object, errors: list[str]) -> None:
+    if not isinstance(build, dict):
+        return
+    for key, allowed in (
+        ("native", _SWITCH_VALUES),
+        ("shell_escape", _SWITCH_VALUES),
+        ("interaction", _INTERACTION_VALUES),
+    ):
+        value = str(build.get(key, "")).lower()
+        if value not in allowed:
+            errors.append(
+                _("build.%(key)s: 不支持取值 %(value)r，可选 %(allowed)s")
+                % {"key": key, "value": build.get(key), "allowed": sorted(allowed)}
+            )
+    extra = build.get("extra_args", [])
+    if isinstance(extra, list) and any(not isinstance(item, str) for item in extra):
+        errors.append(_("build.extra_args: 列表元素必须全部是字符串"))
+
+
+def _check_index_semantics(index_cfg: object, errors: list[str]) -> None:
+    if not isinstance(index_cfg, dict):
+        return
+    tool = str(index_cfg.get("glossaries_tool", "makeindex")).lower()
+    if tool not in {"makeindex", "makeglossaries"}:
+        errors.append(
+            _(
+                "index.glossaries_tool: 不支持取值 %(value)r，"
+                "可选 ['makeindex', 'makeglossaries']"
+            )
+            % {"value": index_cfg.get("glossaries_tool")}
+        )
+
+
+def _check_subproject_semantics(subprojects: object, errors: list[str]) -> None:
+    if subprojects is not None and not isinstance(subprojects, dict):
+        errors.append(
+            _("subprojects: 期望配置段（表），实际 %(type)s")
+            % {"type": type(subprojects).__name__}
+        )
+        return
+    if not isinstance(subprojects, dict):
+        return
+    for name, value in subprojects.items():
+        if isinstance(value, str):
+            if not value.strip():
+                errors.append(
+                    _("subprojects.%(name)s: 路径不能为空") % {"name": name}
+                )
+            continue
+        if isinstance(value, dict) and any(
+            isinstance(value.get(key), str) and value.get(key)
+            for key in ("path", "root", "dir")
+        ):
+            continue
+        errors.append(
+            _(
+                "subprojects.%(name)s: 期望相对路径字符串或带 path 的表，"
+                "实际 %(type)s"
+            )
+            % {"name": name, "type": type(value).__name__}
+        )
+
+
 def _semantic(config: dict, errors: list[str]) -> None:
     """检查字符串枚举类配置的合法取值。
 
     配置段本身类型错误时 ``_walk`` 已经记过错误；这里只跳过语义检查，
     不能让 ``build.get``/``index_cfg.get`` 抛 AttributeError 把校验流程打断。
     """
-    build = config.get("build")
-    if isinstance(build, dict):
-        for key, allowed in (
-            ("native", {"auto", "true", "false", "1", "0", "yes", "no", "on", "off"}),
-            ("shell_escape", {"auto", "true", "false", "1", "0", "yes", "no", "on", "off"}),
-            ("interaction", {"", "batchmode", "nonstopmode", "scrollmode", "errorstopmode"}),
-        ):
-            value = str(build.get(key, "")).lower()
-            if value not in allowed:
-                errors.append(
-                    _("build.%(key)s: 不支持取值 %(value)r，可选 %(allowed)s")
-                    % {"key": key, "value": build.get(key), "allowed": sorted(allowed)}
-                )
-        extra = build.get("extra_args", [])
-        if isinstance(extra, list) and any(not isinstance(item, str) for item in extra):
-            errors.append(_("build.extra_args: 列表元素必须全部是字符串"))
+    _check_build_semantics(config.get("build"), errors)
     # 段类型错误已由 _walk 报告；这里不再拿空字典补跑语义检查，避免同一个
     # 问题衍生出三条“不支持取值 None”的噪声。
-    index_cfg = config.get("index")
-    if isinstance(index_cfg, dict):
-        tool = str(index_cfg.get("glossaries_tool", "makeindex")).lower()
-        if tool not in {"makeindex", "makeglossaries"}:
-            errors.append(
-                _(
-                    "index.glossaries_tool: 不支持取值 %(value)r，"
-                    "可选 ['makeindex', 'makeglossaries']"
-                )
-                % {"value": index_cfg.get("glossaries_tool")}
-            )
+    _check_index_semantics(config.get("index"), errors)
     # [subprojects] 是动态清单，但每个值的类型仍是契约：字符串路径，或带
     # path/root/dir 的表；写成数字/布尔会在 -s 解析时静默失效，必须在这里拒绝。
-    subprojects = config.get("subprojects")
-    if subprojects is not None and not isinstance(subprojects, dict):
-        errors.append(
-            _("subprojects: 期望配置段（表），实际 %(type)s")
-            % {"type": type(subprojects).__name__}
-        )
-    elif isinstance(subprojects, dict):
-        for name, value in subprojects.items():
-            if isinstance(value, str):
-                if not value.strip():
-                    errors.append(
-                        _("subprojects.%(name)s: 路径不能为空") % {"name": name}
-                    )
-                continue
-            if isinstance(value, dict) and any(
-                isinstance(value.get(key), str) and value.get(key)
-                for key in ("path", "root", "dir")
-            ):
-                continue
-            errors.append(
-                _(
-                    "subprojects.%(name)s: 期望相对路径字符串或带 path 的表，"
-                    "实际 %(type)s"
-                )
-                % {"name": name, "type": type(value).__name__}
-            )
+    _check_subproject_semantics(config.get("subprojects"), errors)
 
 
 def config_errors(
