@@ -6,6 +6,8 @@
 1.2.18 起短开关以单字符为主，多字符短开关只在确有语义时保留
 （-nq / -ca / -Ca / -pa / -sp / -vb / -pv / -iu / -ls / -sc / -ap / -rp）。
 """
+from pathlib import Path
+
 import pytest
 
 from pytexmk.cli.cli_args import build_parser, parse_args
@@ -210,3 +212,9 @@ def test_jobs_requires_all_subprojects_and_positive_int(argv):
     with pytest.raises(SystemExit) as exc:
         parse_args(argv)
     assert exc.value.code == 2
+
+
+def test_help_text_matches_golden():
+    """``--help`` 逐字锁定：分组拆分不得改变任何一行输出。"""
+    golden = Path(__file__).with_name("help_golden.txt").read_text(encoding="utf-8")
+    assert build_parser().format_help() == golden
