@@ -41,6 +41,20 @@ from .verify_log import em_diagnostic_text, validation_warning_items
 _ = set_language("submission")
 
 
+def _publish_paths(
+    submit_dir: str | Path, root: Path, project_name: str
+) -> tuple[Path, Path, Path | None, Path, Path | None]:
+    submit = Path(submit_dir)
+    if not submit.is_absolute():
+        submit = root / submit
+    submit.mkdir(parents=True, exist_ok=True)
+    final_zip = submit / f"{project_name}-em-submission.zip"
+    previous_zip = final_zip if final_zip.exists() else None
+    notes_path = submit / f"{project_name}-em-submission-notes.md"
+    previous_notes = notes_path if notes_path.exists() else None
+    return submit, final_zip, previous_zip, notes_path, previous_notes
+
+
 class EmPackBuilder:
     """生成 EM 平铺包：收集依赖 → 平铺改写 → 收录产物 → 验证发布。"""
 
@@ -210,17 +224,6 @@ class EmPackBuilder:
             )
         return em_order_entries(entries, self.project_name)
 
-    def _publish_paths(self) -> tuple[Path, Path, Path | None, Path, Path | None]:
-        submit = Path(self.submit_dir)
-        if not submit.is_absolute():
-            submit = self.root / submit
-        submit.mkdir(parents=True, exist_ok=True)
-        final_zip = submit / f"{self.project_name}-em-submission.zip"
-        previous_zip = final_zip if final_zip.exists() else None
-        notes_path = submit / f"{self.project_name}-em-submission-notes.md"
-        previous_notes = notes_path if notes_path.exists() else None
-        return submit, final_zip, previous_zip, notes_path, previous_notes
-
     def _validate_candidate(self, candidate_zip: Path):
         validation = run_validation(
             self.validator,
@@ -328,7 +331,9 @@ class EmPackBuilder:
         return result
 
     def _publish(self, ordered: list[EmEntry]) -> PackResult:
-        submit, final_zip, previous_zip, notes_path, previous_notes = self._publish_paths()
+        submit, final_zip, previous_zip, notes_path, previous_notes = _publish_paths(
+            self.submit_dir, self.root, self.project_name
+        )
         candidate_zip = self.staging_parent / "candidate.zip"
         write_zip(self.staging, self.staged, candidate_zip, reproducible=self.reproducible)
 
