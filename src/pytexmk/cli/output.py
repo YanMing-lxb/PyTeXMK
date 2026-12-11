@@ -11,7 +11,16 @@ from ..base.messages import (
     print_compile_separator,
     print_message,
 )
-from ..base.output import LineStyle, MessageCategory
+from ..base.output import CompileReport, MessageCategory, MessageLevel
+
+_LEVEL_STYLE = {
+    "plain": None,
+    "muted": "dim",
+    "accent": "status",
+    "success": "success",
+    "warning": "warning",
+    "error": "error",
+}
 
 
 class RichOutput:
@@ -20,10 +29,18 @@ class RichOutput:
     def message(self, text: str, category: MessageCategory) -> None:
         print_message(text, category)
 
-    def line(self, text: str, style: LineStyle = "plain") -> None:
-        console.print(Text(text, style=None if style == "plain" else style))
+    def line(self, text: str, level: MessageLevel = "plain") -> None:
+        console.print(Text(text, style=_LEVEL_STYLE[level]))
 
-    def segments(self, parts: Sequence[tuple[str, LineStyle]]) -> None:
+    def command(self, prefix: str, rows: Sequence[str]) -> None:
+        line = Text(prefix, style="bold")
+        line.append(rows[0], style="cyan")
+        console.print(line)
+        for row in rows[1:]:
+            console.print(Text(row, style="cyan"))
+
+    def segments(self, parts: Sequence[tuple[str, str]]) -> None:
+        """仅 CLI 视图使用的多段文本；不属于 core/io 的语义端口。"""
         line = Text()
         for text, style in parts:
             line.append(text, style=None if style == "plain" else style)
@@ -37,6 +54,7 @@ class RichOutput:
         value_style: str = "",
         label_style: str = "bold cyan",
     ) -> None:
+        """仅 CLI 视图使用的面板行；不属于 core/io 的语义端口。"""
         panel_kv(
             label,
             value,
@@ -48,25 +66,14 @@ class RichOutput:
     def separator(self) -> None:
         print_compile_separator()
 
-    def compile_report(
-        self,
-        *,
-        round_index: int,
-        next_extra_compilations: int,
-        total_compilations: int,
-        dims: dict[str, int],
-        compiled_program: str = "",
-        max_extra: int,
-        reached_limit: bool = False,
-        stop_reason: str = "",
-    ) -> None:
+    def compile_report(self, report: CompileReport) -> None:
         print_compile_report(
-            round_index=round_index,
-            next_extra_compilations=next_extra_compilations,
-            total_compilations=total_compilations,
-            dims=dims,
-            compiled_program=compiled_program,
-            max_extra=max_extra,
-            reached_limit=reached_limit,
-            stop_reason=stop_reason,
+            round_index=report.round_index,
+            next_extra_compilations=report.next_extra_compilations,
+            total_compilations=report.total_compilations,
+            dims=report.dims,
+            compiled_program=report.compiled_program,
+            max_extra=report.max_extra,
+            reached_limit=report.reached_limit,
+            stop_reason=report.stop_reason,
         )

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from pytexmk.base.i18n import set_language
-from pytexmk.base.output import OutputPort
 from pytexmk.core.project import MainFileSelection
+
+from .output import RichOutput
 
 _ = set_language("tex_project")
 
@@ -13,7 +14,7 @@ def report(
     selection: MainFileSelection,
     *,
     default_file: str = "",
-    output: OutputPort | None = None,
+    output: RichOutput | None = None,
 ) -> None:
     """把 ``MainFileSelection`` 渲染成既有的两段式提示；无 output 时静默。"""
     if output is None:

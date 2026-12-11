@@ -199,10 +199,10 @@ def archive(
     if same_dir:
         out.line(
             _("输出目录与辅助目录相同，%(p)s 已在目标位置，跳过归档") % {"p": archived},
-            "yellow",
+            "warning",
         )
     elif had_pdf:
-        out.line(_("归档 %(p)s 到输出目录...") % {"p": archived}, "yellow")
+        out.line(_("归档 %(p)s 到输出目录...") % {"p": archived}, "warning")
         pdf_move = time_count(
             mover.move_specific_files, [pdf_in_src.name], archive_src, plan.outdir
         )
@@ -222,7 +222,7 @@ def archive(
     if archive_aux and not plan.native:
         # 本轮新建的命名索引（首次出现的主干）只有编译后才在磁盘上看到
         aux_files = named_index_aux(plan.auxdir, jobname, plan.aux_files)
-        out.line(_("移动辅助文件到辅助目录..."), "yellow")
+        out.line(_("移动辅助文件到辅助目录..."), "warning")
         runtime_move_aux_auxdir = time_count(
             mover.move_specific_files, list(aux_files), ".", plan.auxdir
         ).seconds
@@ -284,7 +284,7 @@ def validate(
         out.line(
             _("提示：输出目录里缺少 SyncTeX 定位文件（%(n)s.synctex 或 .synctex.gz），编辑器将无法反向跳转")
             % {"n": jobname},
-            "yellow",
+            "warning",
         )
 
 
@@ -305,7 +305,7 @@ def _fail(
     先作废构建基线、再打印红字；退出码说明由 CLI 边界打印，顺序与旧实现一致。
     """
     discard_build_state(plan.auxdir, _jobname(plan))
-    (output or NULL_OUTPUT).line(message, "bold red")
+    (output or NULL_OUTPUT).line(message, "error")
     raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
 
@@ -391,13 +391,13 @@ def sweep_stale_root_aux(plan: BuildPlan, *, output: OutputPort | None = None) -
                             "根目录 %(f)s 与辅助目录同名但内容不同，已保留（疑似手写样式文件）"
                         )
                         % {"f": name},
-                        "yellow",
+                        "warning",
                     )
                     continue
                 root_copy.unlink()
                 out.line(
                     _("清理根目录残留的辅助文件: %(f)s") % {"f": name},
-                    "dim",
+                    "muted",
                 )
             else:
                 auxdir.mkdir(parents=True, exist_ok=True)

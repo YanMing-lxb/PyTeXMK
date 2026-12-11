@@ -53,10 +53,10 @@ class MainFileOperation:
 
         # 放开相对路径，但禁止绝对路径与".."越界
         if path_obj.is_absolute():
-            self.logger.error(_("不支持绝对路径: ") + f"[bold cyan]{check_project_name}")
+            self.logger.error(_("不支持绝对路径: ") + check_project_name)
             raise PyTeXMKError(EXIT_ERROR)
         if ".." in path_obj.parts:
-            self.logger.error(_("路径不能越过项目根目录: ") + f"[bold cyan]{check_project_name}")
+            self.logger.error(_("路径不能越过项目根目录: ") + check_project_name)
             raise PyTeXMKError(EXIT_ERROR)
 
         base_name = path_obj.stem
@@ -64,7 +64,7 @@ class MainFileOperation:
 
         if file_extension and file_extension != suffix:
             self.logger.error(
-                _("文件类型非 %(args)s: ") % {"args": suffix} + f"[bold cyan]{check_project_name}{suffix}"
+                _("文件类型非 %(args)s: ") % {"args": suffix} + f"{check_project_name}{suffix}"
             )
             raise PyTeXMKError(EXIT_ERROR)
 
@@ -74,13 +74,11 @@ class MainFileOperation:
         # 带子目录的相对路径：允许直接命中文件本身；目录不得被当成主文件
         if path_obj.exists():
             if not path_obj.is_file():
-                self.logger.error(
-                    _("路径是目录，不是主文件: ") + f"[bold cyan]{check_project_name}"
-                )
+                self.logger.error(_("路径是目录，不是主文件: ") + check_project_name)
                 raise PyTeXMKError(EXIT_ERROR)
             return path_obj.stem
 
-        self.logger.error(_("未找到主文件 %(args)s") % {"args": f"[bold cyan]{check_project_name}{suffix}[/bold cyan]"})
+        self.logger.error(_("未找到主文件 %(args)s") % {"args": f"{check_project_name}{suffix}"})
         raise PyTeXMKError(EXIT_ERROR)
 
     def get_suffix_files_in_dir(self, dir: str, suffix: str, *, required: bool = True) -> list:
@@ -188,7 +186,7 @@ class MainFileOperation:
                 else:
                     self.logger.warning(
                         _("魔法注释 % !TEX root 指定的文件名与当前文件名不同, 无法确定主文件: ")
-                        + f"[bold red]{check_file}.tex[/bold red], [bold green]{file_path}.tex[/bold green] "
+                        + f"{check_file}.tex, {file_path}.tex "
                     )
             elif len(all_magic_comments["root"]) > 1:
                 self.logger.warning(

@@ -46,7 +46,7 @@ def _announce_running(
     模式会踩到（非安静模式压根不建 Live）。这里改成普通的一行 print。
     """
     (output or NULL_OUTPUT).line(
-        _("正在%(prog)s…") % {"prog": program_name}, "status"
+        _("正在%(prog)s…") % {"prog": program_name}, "accent"
     )
 
 
@@ -431,7 +431,7 @@ class MySubProcess:
                     if display:
                         self.output.line(
                             "\n".join(line.rstrip("\r\n") for line in batch),
-                            "dim",
+                            "muted",
                         )
                     if eof_after_batch:
                         eof = True
@@ -492,7 +492,7 @@ class MySubProcess:
         self.output.line("")
         self.output.line(
             _("收到中断信号，正在终止 %(prog)s...") % {"prog": program_name},
-            "yellow",
+            "warning",
         )
         self._terminate_process(process)
 

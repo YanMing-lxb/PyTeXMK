@@ -309,10 +309,10 @@ class CompileLaTeX:
         tail = "\n".join(output.strip().splitlines()[-12:]) if output else ""
         self.output.line(
             _("索引工具执行失败: %(p)s") % {"p": program},
-            "bold red",
+            "error",
         )
         if tail:
-            self.output.line(tail, "dim")
+            self.output.line(tail, "muted")
         raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
     # ------------------------------------------------------------------ 命令构造

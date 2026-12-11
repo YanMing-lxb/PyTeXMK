@@ -38,7 +38,7 @@ import json
 from dataclasses import dataclass, replace
 
 from pytexmk.base.i18n import set_language
-from pytexmk.base.output import NULL_OUTPUT, OutputPort
+from pytexmk.base.output import NULL_OUTPUT, CompileReport, OutputPort
 from pytexmk.base.timing import ordinal, time_count
 from pytexmk.base.version import __version__
 from pytexmk.core.project import MainFileOperation, standardize_name
@@ -454,14 +454,16 @@ def _run_impl(
     if not quiet:
         out.separator()
         out.compile_report(
-            round_index=1,
-            next_extra_compilations=latex_compilation_times,
-            total_compilations=1,
-            dims=dims,
-            compiled_program=standardize_name(plan.engine),
-            reached_limit=False,
-            stop_reason=stop_reason,
-            max_extra=max_extra,
+            CompileReport(
+                round_index=1,
+                next_extra_compilations=latex_compilation_times,
+                total_compilations=1,
+                dims=dims,
+                compiled_program=standardize_name(plan.engine),
+                reached_limit=False,
+                stop_reason=stop_reason,
+                max_extra=max_extra,
+            )
         )
 
     # 进行额外的 LaTeX 编译（迭代收敛直到状态不再变化，或达到安全上限）
@@ -526,14 +528,16 @@ def _run_impl(
         if not quiet:
             out.separator()
             out.compile_report(
-                round_index=current_times,
-                next_extra_compilations=latex_compilation_times,
-                total_compilations=total_compilations,
-                dims=dims,
-                compiled_program=standardize_name(plan.engine),
-                reached_limit=reached_limit,
-                stop_reason=stop_reason,
-                max_extra=max_extra,
+                CompileReport(
+                    round_index=current_times,
+                    next_extra_compilations=latex_compilation_times,
+                    total_compilations=total_compilations,
+                    dims=dims,
+                    compiled_program=standardize_name(plan.engine),
+                    reached_limit=reached_limit,
+                    stop_reason=stop_reason,
+                    max_extra=max_extra,
+                )
             )
         if stop_reason:
             break

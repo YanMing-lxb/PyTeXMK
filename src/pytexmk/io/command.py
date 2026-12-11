@@ -180,6 +180,4 @@ def print_command(
     text = format_command(display)
     rows = wrap_command(text, total_len, " " * get_text_len(_COMMAND_PREFIX))
 
-    out.segments([(_COMMAND_PREFIX, "bold"), (rows[0], "cyan")])
-    for row in rows[1:]:
-        out.line(row, "cyan")
+    out.command(_COMMAND_PREFIX, rows)
