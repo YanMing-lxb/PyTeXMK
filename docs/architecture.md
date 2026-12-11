@@ -1,6 +1,6 @@
 # PyTeXMK 架构设计文档
 
-> 当前基线：**2026-12-11**，`src/pytexmk` 共 **64** 个 Python 文件（含 `__init__.py` 与
+> 当前基线：**2026-12-11**，`src/pytexmk` 共 **68** 个 Python 文件（含 `__init__.py` 与
 > 数据/语言包占位）。本文描述 **1.2.18 重构后** 的五层结构与 import 纪律，不再是
 > v1.2.5 的历史快照。模块行数以当前源码为准；行为契约以 `tests/contract/` 为准。
 
@@ -23,7 +23,7 @@
 │     plan  engine  runner  detector  signals  delivery        │
 │     diagnostics  reports  preflight  project  context        │
 │     deps  indextools  integrity  draft  state  subprojects   │
-│     submission/{compat,collect,verify,em,pack}               │
+│     submission/{model,compat,collect,verify,em,pack}         │
 └───────────────────────────┬──────────────────────────────────┘
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
@@ -33,7 +33,7 @@
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
 │ L1  io/        文件、路径、进程、PDF、TeX 文件、目录布局      │
-│     file_ops  paths  process  pdf  texfiles  layout  env      │
+│     file_ops  paths  process  command  pdf  texfiles  layout  env │
 └───────────────────────────┬──────────────────────────────────┘
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
@@ -49,16 +49,16 @@
 
 | 源 → 目标 | 边数 |
 |---|---:|
-| `cli → core` | 23 |
+| `cli → core` | 22 |
 | `cli → config` | 5 |
 | `cli → io` | 7 |
-| `cli → base` | 59 |
+| `cli → base` | 51 |
 | `core → config` | 1 |
 | `core → io` | 21 |
 | `core → base` | 31 |
 | `config → io` | 2 |
 | `config → base` | 3 |
-| `io → base` | 7 |
+| `io → base` | 8 |
 
 不存在任何反向边；`core` 不 import `cli`，也不直接 import `argparse` / `rich` / `sys.exit`。
 `core` 的终端输出统一经 `base.console` / `base.messages`，因此仍间接依赖 rich；这是
@@ -86,7 +86,7 @@
 行数为当前文件行数（`wc -l` 口径）；只列有运行时职责的模块，`__init__.py` 占位与
 `data/`、`locale/` 资源不计入职责表。
 
-### 3.1 CLI（L4，15 个功能模块）
+### 3.1 CLI（L4，17 个功能模块）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
@@ -99,14 +99,16 @@
 | `cli/pack.py` | 394 | `-sp` 投稿包编排、验证摘要与失败面板 |
 | `cli/panel.py` | 215 | `CuratedPanel` 三阶段实时面板 |
 | `cli/state.py` | 131 | `WorkflowState` 共享状态与后缀常量 |
-| `cli/cli_batch.py` | 676 | `-ap` 串行/并发调度、worker 池、结果汇总 |
+| `cli/cli_batch.py` | 490 | `-ap` 串行/并发调度、worker 池、结果汇总 |
+| `cli/batch_command.py` | 91 | 批处理子进程参数复制与命令行构造 |
+| `cli/batch_io.py` | 123 | 批处理子进程尾部日志、ANSI 清理与一次性回退执行 |
 | `cli/batch_worker.py` | 80 | `--batch-worker` 常驻子进程协议（仅 `__main__` 引用） |
 | `cli/cli_watch.py` | 289 | `--watch` / `-ap -w` 快照轮询与去抖 |
 | `cli/cli_early.py` | 134 | `-i/-iu/-ls/--show-config` 早退出子命令 |
 | `cli/cli_report.py` | 68 | `-r` 从最近日志生成报告 |
 | `cli/inspect.py` | 109 | `-sc` 配置展示与 `-e` 编译解释 |
 
-### 3.2 core（L3，23 个模块）
+### 3.2 core（L3，24 个模块）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
@@ -127,7 +129,7 @@
 | `core/draft.py` | 47 | `\documentclass` 草稿选项纯文本规则 |
 | `core/state.py` | 309 | `BuildState` 构建基线持久化 |
 | `core/subprojects.py` | 526 | 子项目发现、标签、写回 |
-| `core/submission/` | 2370 | 投稿包五拆：`compat` 204 / `collect` 215 / `verify` 470 / `em` 613 / `pack` 694 / `__init__` 174 |
+| `core/submission/` | 2252 | 投稿包六拆：`model` 106 / `collect` 215 / `compat` 188 / `verify` 434 / `em` 599 / `pack` 657 / `__init__` 53 |
 
 ### 3.3 config（L2）
 
@@ -137,13 +139,14 @@
 | `config/rc.py` | 291 | `.pytexmkrc` 行解析、转义、渲染、写回 |
 | `config/schema.py` | 149 | 配置键与取值校验 |
 
-### 3.4 io（L1）
+### 3.4 io（L1，8 个功能模块）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
 | `io/file_ops.py` | 231 | 原子替换、移动/删除、批量清理 |
 | `io/paths.py` | 141 | 应用/数据/配置目录与资源定位 |
-| `io/process.py` | 720 | 子进程执行、输出捕获、环境净化 |
+| `io/process.py` | 543 | 子进程执行、输出捕获、环境净化 |
+| `io/command.py` | 185 | 外部命令展示：引号、相对路径、折行与打印 |
 | `io/pdf.py` | 366 | PDF 预览、页数/校验、修复 |
 | `io/texfiles.py` | 283 | TeX 文件扫描与 `\input` 解析 |
 | `io/layout.py` | 141 | 输出/辅助后缀与目录布局常量 |
@@ -212,7 +215,7 @@ core 越界与跨层私有导入；`test_module_size.py` 检查 750 行上限。
 
 1. **先基座后上层**：S1 base → S2 io → S3 config → S4 core 项目域 → S5 编译核心 →
    S6 交付/错误传播 → S7 诊断/投稿包 → S8 CLI → S9 减法与文档。
-2. **双上帝模块拆除**：`submission.py` 2119 行拆为 6 文件；`cli_compile.py` 1084 行
+2. **双上帝模块拆除**：`submission.py` 2119 行拆为 7 文件；`cli_compile.py` 1084 行
    拆为 `build/clean/pack`；`cli_workflow.py` 只留 130 行分派。
 3. **`BuildPlan` 单一计划源**：复用判定与真正编译读同一份计划，避免两套字段拼装漂移。
 4. **错误传播**：core 抛 `PyTeXMKError`，CLI 边界统一 `exit_pytexmk`；原有

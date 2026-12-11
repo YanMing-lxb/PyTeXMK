@@ -2,11 +2,11 @@
 
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...base.i18n import set_language
 from ...io.texfiles import mask_tex_noncode
+from .model import CompatReport
 
 _ = set_language("submission")
 
@@ -46,22 +46,6 @@ _FONT_SETUP_REAL_PREFIXES = (
     "\\xeCJKsetup",
     "\\ctexset",
 )
-
-
-@dataclass
-class CompatReport:
-    """pdflatex 兼容性体检结果：只报问题，不做任何改写。"""
-
-    #: 非 ASCII 字符 → 出现次数（提交副本原样保留，需用户自己改成 ASCII 写法）
-    non_ascii_chars: dict[str, int] = field(default_factory=dict)
-    incompatible_packages: dict[str, str] = field(default_factory=dict)  # 宏包 → 原因
-    tex_files: list[Path] = field(default_factory=list)
-    #: 字符 → 前若干处 ``文件:行号``，写进诊断日志供排查
-    char_locations: dict[str, list[str]] = field(default_factory=dict)
-
-    @property
-    def ok(self) -> bool:
-        return not self.non_ascii_chars and not self.incompatible_packages
 
 
 def _package_names(text: str) -> set[str]:

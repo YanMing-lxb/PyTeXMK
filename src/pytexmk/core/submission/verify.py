@@ -5,9 +5,7 @@ import shutil
 import time
 import zipfile
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from ...base.exit import PyTeXMKError
 from ...base.i18n import set_language
@@ -18,43 +16,9 @@ from ...io.layout import (
 from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from .collect import _locate_build_file, _pdf_summary, _read_rounds
 from .compat import CompatReport
-
-if TYPE_CHECKING:
-    from .pack import PackResult
+from .model import EmValidation, PackResult
 
 _ = set_language("submission")
-
-
-@dataclass
-class EmValidation:
-    """候选 ZIP 本机编译验证结果。
-
-    ``ok`` 只反映**阻断级**检查：编译进程错误、未生成 PDF、缺失文件。
-    未定义交叉引用 / 文献引用属**告警级**，仅记录在 ``undefined_refs`` /
-    ``undefined_citations``，不置 ``ok=False``，候选包照常发布。
-    """
-
-    ok: bool = True
-    engine: str = ""
-    engine_version: str = ""
-    distribution: str = ""
-    backends: list[str] = field(default_factory=list)
-    pdf_pages: int | None = None
-    undefined_refs: list[str] = field(default_factory=list)
-    undefined_citations: list[str] = field(default_factory=list)
-    missing_files: list[str] = field(default_factory=list)
-    error: str = ""
-    #: 本次解包验证构建跑了几轮（读验证目录的共享状态；缺失为 None）
-    rounds: int | None = None
-    #: 逐轮 LaTeX 耗时（秒），顺序与编译轮次一致；无回调时为空
-    round_times: list[float] = field(default_factory=list)
-    #: 验证日志的诊断计数；日志不可用时 ``summary_available=False``
-    summary_available: bool = True
-    summary_errors: int = 0
-    summary_warnings: int = 0
-    summary_typesetting: int = 0
-    #: 捕获的警告分组展开文本（面板在后处理段日志路径下方渲染）
-    warning_block: str = ""
 
 
 _MISSING_FILE_RE = re.compile(r"! LaTeX Error: File `([^']+)' not found")

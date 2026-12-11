@@ -21,10 +21,9 @@ from .collect import (
     _require_fls,
     _stale_sources,
 )
-from .compat import CompatReport, sanitize_preamble, scan_compat
+from .compat import sanitize_preamble, scan_compat
 from .em import (
     EM_PRESET,
-    EmEntry,
     EmPackError,
     _build_em_guide,
     _em_candidates,
@@ -39,8 +38,8 @@ from .em import (
     _invalid_flat_name,
     _rel_posix,
 )
+from .model import CompatReport, EmEntry, PackResult
 from .verify import (
-    EmValidation,
     _diagnostic_log_text,
     _em_diagnostic_text,
     _manifest_checklist,
@@ -59,42 +58,6 @@ SUBMISSION_NOTES_TXT = "pytexmk-submission-notes.txt"
 def count_submission_files(files: Iterable[str]) -> int:
     """面板入包文件计数：包内说明 txt 是随附 README，不计入投稿文件数。"""
     return sum(1 for name in files if name != SUBMISSION_NOTES_TXT)
-
-
-@dataclass
-class PackResult:
-    """投稿包生成结果。"""
-
-    zip_path: Path
-    files: list[str]
-    compat: CompatReport
-    pdf_pages: int | None = None
-    pdf_bytes: int | None = None
-    sha256: str = ""
-    rounds: int | None = None
-    #: 本次是否对导言区做净化（决定“不兼容宏包”算已处理还是需手改）
-    sanitize: bool = False
-    #: 导言区被注释/补丁的命令
-    sanitized: list[str] = field(default_factory=list)
-    #: 应存在的 ``.fls`` 路径（硬前置校验通过后写入）
-    fls_path: Path | None = None
-    #: 比 PDF 新的入包源文件（相对项目根）；空表示 PDF 不旧于源码
-    stale_sources: list[str] = field(default_factory=list)
-    #: 详细信息日志（与 zip 同目录，不进包）
-    log_path: Path | None = None
-    #: EM 上传指南（包外 Markdown，与 zip 同目录；默认包说明仍在包内）
-    notes_path: Path | None = None
-    # ── EM（Editorial Manager）平铺包专用 ──────────────────────────
-    #: 打包预设：``default`` 或 ``em``
-    preset: str = "default"
-    #: EM 指南逐文件条目（dict：file/type/purpose/order）
-    em_entries: list[dict] = field(default_factory=list)
-    #: 候选 ZIP 本机编译验证结果；非 EM 模式为 None
-    em_validation: EmValidation | None = None
-    #: EM 验证是否通过；默认模式恒为 True
-    em_ok: bool = True
-    #: 打包/验证阶段的告警与未能自动解析的动态路径（文件:行号）
-    warnings: list[str] = field(default_factory=list)
 
 
 def _build_manifest(

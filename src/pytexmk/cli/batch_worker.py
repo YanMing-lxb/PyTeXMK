@@ -10,7 +10,7 @@ import traceback
 from pathlib import Path
 
 from ..base.exit import EXIT_ERROR
-from .cli_batch import last_error_line, tail_file
+from .batch_io import last_error_line, tail_file
 
 
 def _worker_execute(task: dict) -> dict:

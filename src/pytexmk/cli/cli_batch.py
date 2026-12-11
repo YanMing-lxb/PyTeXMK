@@ -3,24 +3,22 @@
 ``-ap --jobs N`` 不在父进程里直接调用 ``run_workflow``：每个子项目都需要独立的
 ``cwd``、控制台和 TeX 子进程环境。串行路径保持原来的进程内实现；并发路径使用
 独立 Python/PyInstaller 进程，避免线程间争用全局工作目录。
+
+命令构造与日志尾部读取分别由 :mod:`pytexmk.cli.batch_command` /
+:mod:`pytexmk.cli.batch_io` 提供；本模块只保留 worker 池与调度。
 """
 
 from __future__ import annotations
 
 import contextlib
-import copy
 import json
 import os
 import queue
-import re
 import subprocess
-import sys
 import tempfile
 import threading
 import time
-from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
 from pathlib import Path
 
 from ..base.console import console
@@ -35,205 +33,21 @@ from ..base.messages import (
 )
 from ..base.timing import pair_stats_table, print_elapsed
 from ..core.subprojects import has_magic
+from .batch_command import (
+    BatchResult,
+    _interpreter_command,
+    build_child_argv,
+    build_child_command,
+    make_child_args,
+)
+from .batch_io import (
+    _capture_tail,
+    last_error_line,
+    tail_file,
+    tail_output,
+)
 
 _ = set_language("cli_workflow")
-
-_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-_TAIL_LIMIT = 16000
-
-
-@dataclass
-class BatchResult:
-    """一个子项目的子进程执行结果。"""
-
-    name: str
-    ok: bool
-    elapsed: float
-    code: int
-    output: str = ""
-    error: str = ""
-
-
-def make_child_args(args, *, alias: str | None, document: str | None):
-    """复制父参数，构造一个不继承 -ap/-w 的子流程参数对象。"""
-    child = copy.copy(args)
-    child.subproject = alias
-    child.all_subprojects = False
-    child.watch = False
-    child._batch_child = True
-    child._batch_state = None
-    child.document = document if alias is None else None
-    child.jobs = 1
-    return child
-
-
-def _interpreter_command() -> list[str]:
-    # 源码运行走 -m；PyInstaller 冻结后 sys.executable 本身就是启动器。
-    if getattr(sys, "frozen", False):
-        return [sys.executable]
-    return [sys.executable, "-m", "pytexmk"]
-
-
-def build_child_argv(args) -> list[str]:
-    """把父 Namespace 转成子进程参数；返回不含解释器的 argv。"""
-    command: list[str] = []
-
-    if getattr(args, "pdflatex", False):
-        command.append("-p")
-    elif getattr(args, "xelatex", False):
-        command.append("-x")
-    elif getattr(args, "lualatex", False):
-        command.append("-l")
-
-    if getattr(args, "draft", False):
-        command.append("-d")
-    if getattr(args, "non_quiet", False):
-        command.append("-nq")
-    if getattr(args, "verbose", False):
-        command.append("-vb")
-    if getattr(args, "force_rebuild", False):
-        command.append("-f")
-
-    if getattr(args, "clean", False):
-        command.append("-c")
-    elif getattr(args, "clean_out", False):
-        command.append("-C")
-    elif getattr(args, "clean_recursive", False):
-        command.append("-ca")
-    elif getattr(args, "clean_recursive_out", False):
-        command.append("-Ca")
-
-    for extra in getattr(args, "extra_args", None) or []:
-        command.append(f"-pa={extra}")
-
-    if getattr(args, "submission_pack", False):
-        command.append("-sp")
-        preset = getattr(args, "submission_preset", None)
-        if preset:
-            command.append(preset)
-
-    # 内部标记：子流程不再打印版本横幅；也避免被误认为普通公开参数。
-    command.append("--batch-child")
-    if args.subproject:
-        command.extend(["-s", args.subproject])
-    elif args.document:
-        command.append(args.document)
-    return command
-
-
-def build_child_command(args) -> list[str]:
-    """构造完整的子进程命令（解释器 + 参数）。"""
-    return [*_interpreter_command(), *build_child_argv(args)]
-
-
-def _clean_output(text: str) -> str:
-    return _ANSI_RE.sub("", text or "").replace("\r\n", "\n").replace("\r", "\n")
-
-
-def tail_output(text: str, limit: int = 16000) -> str:
-    """限制并发子进程回显长度，避免一次失败刷满终端。"""
-    cleaned = _clean_output(text).rstrip()
-    if len(cleaned) <= limit:
-        return cleaned
-    return "…（前文已截断）\n" + cleaned[-limit:]
-
-
-def last_error_line(output: str) -> str:
-    for line in reversed(_clean_output(output).splitlines()):
-        stripped = line.strip()
-        if stripped:
-            return stripped
-    return ""
-
-
-class _TailBuffer:
-    """只保留最后 ``limit`` 个字符，避免并发批次把完整日志留在内存。
-
-    读取线程按块追加；每块进入后立即裁掉头部超出上限的部分。这样即使单个
-    子项目输出几十 MB，父进程的驻留字符串也不会超过上限（忽略最后一个块的
-    临时大小）。
-    """
-
-    def __init__(self, limit: int = _TAIL_LIMIT) -> None:
-        self._chunks: deque[str] = deque()
-        self._size = 0
-        self._limit = limit
-
-    def append(self, text: str) -> None:
-        if not text:
-            return
-        self._chunks.append(text)
-        self._size += len(text)
-        while self._size > self._limit and len(self._chunks) > 1:
-            removed = self._chunks.popleft()
-            self._size -= len(removed)
-        if self._size > self._limit and self._chunks:
-            self._chunks[0] = self._chunks[0][-self._limit :]
-            self._size = self._limit
-
-    def text(self) -> str:
-        return "".join(self._chunks)
-
-
-def _capture_tail(
-    command: list[str],
-    cwd: str,
-    env: dict[str, str],
-    *,
-    limit: int = _TAIL_LIMIT,
-) -> tuple[int, str]:
-    """启动子进程并只保留 stdout 尾部；返回 ``(returncode, tail)``。"""
-    process = subprocess.Popen(
-        command,
-        cwd=cwd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-    )
-    tail = _TailBuffer(limit)
-
-    def _drain() -> None:
-        stream = process.stdout
-        if stream is None:
-            return
-        while True:
-            chunk = stream.read(4096)
-            if not chunk:
-                return
-            tail.append(chunk)
-
-    reader = threading.Thread(target=_drain, name="pytexmk-batch-tail", daemon=True)
-    reader.start()
-    try:
-        code = process.wait()
-    except KeyboardInterrupt:
-        process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-        raise
-    finally:
-        reader.join()
-    return code, tail.text()
-
-
-def tail_file(path: Path, limit: int = _TAIL_LIMIT) -> str:
-    """从日志文件尾部读取最多 ``limit`` 个 UTF-8 字节。"""
-    try:
-        with path.open("rb") as stream:
-            stream.seek(0, os.SEEK_END)
-            size = stream.tell()
-            stream.seek(max(0, size - limit))
-            data = stream.read()
-    except OSError:
-        return ""
-    text = data.decode("utf-8", errors="replace")
-    return text[-limit:]
 
 
 class _WorkerUnavailable(RuntimeError):

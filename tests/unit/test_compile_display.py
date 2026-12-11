@@ -16,7 +16,7 @@ from pytexmk.cli import build as cli_build
 from pytexmk.cli.cli_args import build_parser
 from pytexmk.core import delivery
 from pytexmk.core.runner import CompileLaTeX
-from pytexmk.io.process import (
+from pytexmk.io.command import (
     format_command,
     shorten_command,
     wrap_command,
@@ -95,7 +95,7 @@ def test_wrap_single_line_when_it_fits():
 
 def test_print_command_lines_fit_banner_width(tmp_path, monkeypatch, capsys):
     """正常情况下，打印出来每一行的显示宽度都不超过横幅宽度。"""
-    from pytexmk.io.process import print_command
+    from pytexmk.io.command import print_command
 
     monkeypatch.chdir(tmp_path)
     command = ["lualatex", "-recorder", "-file-line-error", "-halt-on-error",
@@ -111,7 +111,7 @@ def test_print_command_lines_fit_banner_width(tmp_path, monkeypatch, capsys):
 
 def test_long_argument_breaks_after_path_separator():
     """超长路径优先在 ``\\`` 后断开，避免把目录名/中文词切成两半。"""
-    from pytexmk.io.process import _split_by_width
+    from pytexmk.io.command import _split_by_width
 
     text = r'"-output-directory=D:\Document YM\Desktop Document\科研\论文\期刊论文\paper-01-dr-ym\Auxiliary"'
     chunks = _split_by_width(text, 68)
@@ -123,7 +123,7 @@ def test_long_argument_breaks_after_path_separator():
 
 def test_print_command_keeps_long_argument_rows_within_width(tmp_path, monkeypatch, capsys):
     """外部深层路径这种超长参数，也要保证每行不超过横幅宽度。"""
-    from pytexmk.io.process import print_command
+    from pytexmk.io.command import print_command
 
     monkeypatch.chdir(tmp_path)
     bulky = "-output-directory=" + "D:\\" + "\\".join(["深层目录"] * 8)

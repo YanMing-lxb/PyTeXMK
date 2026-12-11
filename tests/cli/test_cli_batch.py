@@ -9,7 +9,7 @@ import os
 import sys
 from types import SimpleNamespace
 
-from pytexmk.cli import cli_batch
+from pytexmk.cli import batch_io, cli_batch
 
 
 def _args(**overrides):
@@ -129,7 +129,7 @@ def test_run_child_returns_tail_not_full_output(tmp_path, monkeypatch):
     result = cli_batch.run_child("one", SimpleNamespace(), tmp_path)
 
     assert result.ok is False
-    assert len(result.output) <= cli_batch._TAIL_LIMIT
+    assert len(result.output) <= batch_io._TAIL_LIMIT
     assert "ERROR: tail only" in result.output
     assert result.error == "ERROR: tail only"
 

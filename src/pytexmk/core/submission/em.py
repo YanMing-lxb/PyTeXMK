@@ -8,23 +8,9 @@ from ...base.i18n import set_language
 from ...io.texfiles import graphics_path_items, mask_tex_noncode, matching_brace
 from .. import indextools as det_indextools
 from .collect import _fls_files, _locate_build_file, _resolve_data_file
-from .verify import EmValidation
+from .model import EmEntry, EmValidation
 
 _ = set_language("submission")
-
-
-@dataclass
-class EmEntry:
-    """指南清单中的一个包内条目。"""
-
-    flat: str
-    rel: str
-    kind: str
-    em_type: str
-    purpose: str
-    order: int = 0
-    #: 用途排序优先级：主稿 0 / 源码样式 1 / 表格 2 / 索引产物 3 / 插图 4
-    purpose_rank: int = 1
 
 
 EM_PRESET = "em"
