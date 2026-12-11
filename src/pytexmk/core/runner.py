@@ -108,7 +108,12 @@ class CompileLaTeX:
             output=self.output,
         )
 
-        self.detector = CompilationDetector(
+        self.detector = self._make_detector(index_options)
+        self.command = self._make_command()
+        self.tools = self._make_tools()
+
+    def _make_detector(self, index_options: IndexOptions) -> CompilationDetector:
+        return CompilationDetector(
             project_name=self.project_name,
             compiled_program=self.compiled_program,
             out_files=self.out_files,
@@ -122,7 +127,8 @@ class CompileLaTeX:
             index_options=index_options,
         )
 
-        self.command = LatexCommandBuilder(
+    def _make_command(self) -> LatexCommandBuilder:
+        return LatexCommandBuilder(
             project_name=self.project_name,
             compiled_program=self.compiled_program,
             auxdir=self.auxdir,
@@ -133,7 +139,9 @@ class CompileLaTeX:
             interaction=self.interaction,
             extra_args=self.extra_args,
         )
-        self.tools = ExternalToolRunner(
+
+    def _make_tools(self) -> ExternalToolRunner:
+        return ExternalToolRunner(
             msp_getter=lambda: self.MSP,
             out_files=self.out_files,
             aux_files=self.aux_files,

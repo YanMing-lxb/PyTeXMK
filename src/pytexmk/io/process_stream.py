@@ -43,6 +43,18 @@ def _pump_stream(stream, lines: queue.Queue[str | None]) -> None:
 
 
 class SubprocessStreamMixin:
+    @staticmethod
+    def _start_stream_reader(stream) -> queue.Queue[str | None]:
+        """启动输出泵线程，返回读线程与主线程共享的队列。"""
+        lines: queue.Queue[str | None] = queue.Queue(maxsize=_OUTPUT_QUEUE_MAX)
+        threading.Thread(
+            target=_pump_stream,
+            args=(stream, lines),
+            name="pytexmk-output",
+            daemon=True,
+        ).start()
+        return lines
+
     def _drain_stream(
         self,
         process: subprocess.Popen,
@@ -67,13 +79,7 @@ class SubprocessStreamMixin:
         返回 ``(已收集文本, 是否因宽限期截断)``；截断状态同时写入
         ``self.last_output_truncated``，失败时会带进 ``SubprocessFailedError``。
         """
-        lines: queue.Queue[str | None] = queue.Queue(maxsize=_OUTPUT_QUEUE_MAX)
-        threading.Thread(
-            target=_pump_stream,
-            args=(stream, lines),
-            name="pytexmk-output",
-            daemon=True,
-        ).start()
+        lines = self._start_stream_reader(stream)
 
         collected: list[str] = []
         last_output = time.monotonic()
