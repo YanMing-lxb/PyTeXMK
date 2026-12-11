@@ -85,7 +85,7 @@ class SubprocessFailedError(Exception):
         return cls(command=command, exit_code=-1, stdout=stdout, stderr=str(error))
 
 
-class MySubProcess:
+class SubprocessExecutionMixin:
     def __init__(
         self,
         outdir,
@@ -107,45 +107,6 @@ class MySubProcess:
         #: 上一次外部命令是否因为"进程已退出、管道仍被握着"而提前停止读取。
         #: 成功/失败两条路径都可读；失败时会带进 SubprocessFailedError。
         self.last_output_truncated = False
-
-    def _format_duration(self, seconds: float) -> str:
-        if seconds > 60:
-            return f"{seconds // 60:.0f}m {seconds % 60:.2f}s"
-        return f"{seconds:.4f}s"
-
-    @staticmethod
-    def _terminate_process(proc: subprocess.Popen) -> None:
-        """安全终止子进程及其后代，跨平台兼容。
-
-        Windows: LaTeX 工具链（latexmk/biber/makeindex）常产生子进程，
-        单纯 proc.terminate() 只杀父进程，会留下孤儿进程。
-        这里优先用 taskkill /T /F 杀掉整个进程树。
-        POSIX: 先 SIGTERM，再 SIGKILL 兜底。
-        """
-        if proc.poll() is not None:
-            return  # 已退出，无需处理
-
-        try:
-            if sys.platform == "win32":
-                # taskkill 杀掉进程树，/F 强制
-                subprocess.run(
-                    ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
-                    capture_output=True,
-                    timeout=5,
-                    check=False,
-                )
-            else:
-                # POSIX: 先温和终止，500ms 后仍存活则强杀
-                proc.terminate()
-                try:
-                    proc.wait(timeout=0.5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=2)
-        except subprocess.TimeoutExpired, OSError:
-            # 终止过程本身出错（进程已死、权限不足等），忽略
-            with suppress(OSError):
-                proc.kill()
 
     def run_command(
         self,
@@ -350,6 +311,8 @@ class MySubProcess:
         )
         return process, stdout_text, ""
 
+
+class SubprocessStreamMixin:
     def _drain_stream(
         self,
         process: subprocess.Popen,
@@ -414,18 +377,7 @@ class MySubProcess:
                 if item is not empty:
                     # 顺手把队列里已经排好的行一起取走：一次 rich 渲染代替 N 次。
                     # 安静模式不收显示，但同样批量取，避免逐行 ``get`` 的空转。
-                    batch = [item]
-                    eof_after_batch = False
-                    while len(batch) < _DISPLAY_BATCH_MAX:
-                        try:
-                            nxt = lines.get_nowait()
-                        except queue.Empty:
-                            break
-                        if nxt is None:
-                            eof_after_batch = True
-                            break
-                        if nxt is not empty:
-                            batch.append(nxt)
+                    batch, eof_after_batch = self._drain_batch(lines, item, empty)
                     collected.extend(batch)
                     last_output = now
                     if display:
@@ -473,6 +425,27 @@ class MySubProcess:
             pass
         return "".join(collected), truncated
 
+    def _drain_batch(
+        self,
+        lines: queue.Queue[str | None],
+        first: str,
+        empty: object,
+    ) -> tuple[list[str], bool]:
+        """取走队列里已排好的行；返回 ``(批, 批中是否出现 EOF)``。"""
+        batch = [first]
+        eof = False
+        while len(batch) < _DISPLAY_BATCH_MAX:
+            try:
+                nxt = lines.get_nowait()
+            except queue.Empty:
+                break
+            if nxt is None:
+                eof = True
+                break
+            if nxt is not empty:
+                batch.append(nxt)
+        return batch, eof
+
     def _drain_after_interrupt(
         self, lines: queue.Queue[str | None], collected: list[str]
     ) -> None:
@@ -495,6 +468,47 @@ class MySubProcess:
             "warning",
         )
         self._terminate_process(process)
+
+
+class SubprocessFailureMixin:
+    def _format_duration(self, seconds: float) -> str:
+        if seconds > 60:
+            return f"{seconds // 60:.0f}m {seconds % 60:.2f}s"
+        return f"{seconds:.4f}s"
+
+    @staticmethod
+    def _terminate_process(proc: subprocess.Popen) -> None:
+        """安全终止子进程及其后代，跨平台兼容。
+
+        Windows: LaTeX 工具链（latexmk/biber/makeindex）常产生子进程，
+        单纯 proc.terminate() 只杀父进程，会留下孤儿进程。
+        这里优先用 taskkill /T /F 杀掉整个进程树。
+        POSIX: 先 SIGTERM，再 SIGKILL 兜底。
+        """
+        if proc.poll() is not None:
+            return  # 已退出，无需处理
+
+        try:
+            if sys.platform == "win32":
+                # taskkill 杀掉进程树，/F 强制
+                subprocess.run(
+                    ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                )
+            else:
+                # POSIX: 先温和终止，500ms 后仍存活则强杀
+                proc.terminate()
+                try:
+                    proc.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+        except subprocess.TimeoutExpired, OSError:
+            # 终止过程本身出错（进程已死、权限不足等），忽略
+            with suppress(OSError):
+                proc.kill()
 
     def _raise_failure(
         self,
@@ -544,3 +558,12 @@ class MySubProcess:
             stderr=stderr_text,
             output_truncated=self.last_output_truncated,
         )
+
+
+class MySubProcess(
+    SubprocessExecutionMixin,
+    SubprocessStreamMixin,
+    SubprocessFailureMixin,
+):
+    """子进程 facade：启动、流泵与失败回收拆到 mixin，公开 API 不变。"""
+
