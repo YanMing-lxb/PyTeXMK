@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pytexmk.cli import clean as cli_clean
-from pytexmk.cli.state import WorkflowState
+from pytexmk.cli.state import RunContext, WorkflowState
 
 
 def _args(**flags):
@@ -22,8 +22,10 @@ def _args(**flags):
 
 def _state(tmp_path: Path) -> SimpleNamespace:
     return SimpleNamespace(
-        start_perf=None,
-        start_time=datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(seconds=1),
+        stats=SimpleNamespace(
+            start_perf=None,
+            start_time=datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(seconds=1),
+        ),
     )
 
 
@@ -84,10 +86,12 @@ def test_recursive_build_row_counts_only_deleted_outputs(tmp_path, capsys, monke
             return [aux, synctex], [(pdf, "PermissionError: 文件被占用")]
 
     state = SimpleNamespace(
-        mro=Mro(),
-        runtime_dict={},
-        start_perf=None,
-        start_time=datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(seconds=1),
+        tools=SimpleNamespace(mro=Mro()),
+        stats=SimpleNamespace(
+            runtime_dict={},
+            start_perf=None,
+            start_time=datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(seconds=1),
+        ),
     )
     cli_clean.clean_recursive(_args(clean_recursive_out=True), state)
 
@@ -190,10 +194,10 @@ def test_old_green_sentence_is_gone(tmp_path, capsys):
 def test_recursive_out_cleans_named_and_discovered_projects(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     args = _args(clean_recursive_out=True)
-    state = WorkflowState(args=args, logger=logging.getLogger(__name__))
-    state.config_dict = {"subprojects": {"named": "named/paper.tex"}}
-    state.output_name = "main"
-    state.refresh_file_lists()
+    state = WorkflowState(context=RunContext(args=args, logger=logging.getLogger(__name__)))
+    state.context.config_dict = {"subprojects": {"named": "named/paper.tex"}}
+    state.project.output_name = "main"
+    state.project.refresh_file_lists()
     files = {
         "Build/main.pdf": "output",
         "named/paper.tex": "% !TEX outdir = dist\n\\documentclass{article}",

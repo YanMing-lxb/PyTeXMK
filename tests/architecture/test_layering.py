@@ -227,3 +227,65 @@ def test_root_package_stays_a_thin_shell():
                     f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 模块级 import {target}"
                 )
     assert not violations, "根包不应直接依赖分层模块：\n" + "\n".join(violations)
+
+
+def test_workflow_state_is_composed_by_responsibility():
+    """WorkflowState 只保留六个组合字段，旧平铺字段与 __getattr__ 都不得复活。"""
+    from dataclasses import fields
+
+    from pytexmk.cli.state import WorkflowState
+
+    assert [f.name for f in fields(WorkflowState)] == [
+        "context",
+        "project",
+        "build",
+        "submission",
+        "stats",
+        "tools",
+    ]
+    assert "__getattr__" not in WorkflowState.__dict__
+    old_fields = {
+        "args",
+        "logger",
+        "config_dict",
+        "work_root",
+        "root_cwd",
+        "default_file",
+        "explicit_default",
+        "compiled_program",
+        "non_quiet",
+        "outdir",
+        "auxdir",
+        "project_name",
+        "output_name",
+        "out_files",
+        "aux_files",
+        "aux_regex_files",
+        "index_options",
+        "main_files_in_root",
+        "all_magic_comments",
+        "magic_comments",
+        "native_build",
+        "shell_escape",
+        "synctex",
+        "interaction",
+        "extra_args",
+        "max_extra_compilations",
+        "preflight_enabled",
+        "preflight_depth",
+        "submission_reproducible",
+        "submission_output_dir",
+        "submission_keep_preamble",
+        "submission_preset",
+        "start_time",
+        "start_perf",
+        "runtime_dict",
+        "preview_after_compile",
+        "last_summary",
+        "warning_block",
+        "round_callback",
+        "mfo",
+        "mro",
+        "pfo",
+    }
+    assert not old_fields & {f.name for f in fields(WorkflowState)}

@@ -34,22 +34,33 @@ def _run(
         return result
 
     monkeypatch.setattr(submission, "build_pack", fake_build_pack)
-    state = SimpleNamespace(
-        project_name="main",
-        outdir="Build",
-        auxdir="Auxiliary",
-        output_name="main",
-        compiled_program="PdfLaTeX",
-        submission_reproducible=True,
-        submission_output_dir="./Submission/",
-        submission_keep_preamble=keep_preamble,
-        submission_preset=preset,
-    )
     args = SimpleNamespace(
         verbose=verbose,
         submission_pack=pack_only,
         force_rebuild=False,
         pdf_repair=None,
+    )
+    state = SimpleNamespace(
+        context=SimpleNamespace(args=args),
+        project=SimpleNamespace(
+            project_name="main",
+            outdir="Build",
+            auxdir="Auxiliary",
+            output_name="main",
+            compiled_program="PdfLaTeX",
+            index_options=None,
+        ),
+        build=SimpleNamespace(
+            shell_escape="true",
+            interaction=None,
+            max_extra_compilations=8,
+        ),
+        submission=SimpleNamespace(
+            submission_reproducible=True,
+            submission_output_dir="./Submission/",
+            submission_keep_preamble=keep_preamble,
+            submission_preset=preset,
+        ),
     )
     if not pack_only:
         monkeypatch.setattr(cli_build, "_compile", lambda *_: True)
@@ -430,13 +441,25 @@ def test_missing_fls_panel_single_failure_block(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(submission, "build_pack", _raise)
     state = SimpleNamespace(
-        project_name="main",
-        outdir="Build",
-        auxdir="Auxiliary",
-        output_name="main",
-        submission_reproducible=True,
-        submission_output_dir="./Submission/",
-        submission_keep_preamble=False,
+        project=SimpleNamespace(
+            project_name="main",
+            outdir="Build",
+            auxdir="Auxiliary",
+            output_name="main",
+            compiled_program="XeLaTeX",
+            index_options=None,
+        ),
+        build=SimpleNamespace(
+            shell_escape="true",
+            interaction=None,
+            max_extra_compilations=8,
+        ),
+        submission=SimpleNamespace(
+            submission_reproducible=True,
+            submission_output_dir="./Submission/",
+            submission_keep_preamble=False,
+            submission_preset="default",
+        ),
     )
 
     with pytest.raises(SystemExit):

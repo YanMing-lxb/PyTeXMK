@@ -34,14 +34,17 @@ def _aux_patterns() -> list[str]:
 
 def _clean_state(tmp: Path, *, out_files: list[str] | None = None):
     return SimpleNamespace(
-        aux_regex_files=_aux_patterns(),
-        output_name="main",
-        outdir="Build",
-        auxdir="Auxiliary",
-        aux_files=["main.aux", "main.log", "main.bbl", "main.xdv", "main.xdy"],
-        out_files=out_files or ["main.pdf", "main.synctex.gz"],
-        mro=FileMoveRemoveManager(),
-        runtime_dict={},
+        project=SimpleNamespace(
+            aux_regex_files=_aux_patterns(),
+            output_name="main",
+            outdir="Build",
+            auxdir="Auxiliary",
+            aux_files=["main.aux", "main.log", "main.bbl", "main.xdv", "main.xdy"],
+            out_files=out_files or ["main.pdf", "main.synctex.gz"],
+        ),
+        context=SimpleNamespace(config_dict={}),
+        tools=SimpleNamespace(mro=FileMoveRemoveManager()),
+        stats=SimpleNamespace(runtime_dict={}),
     )
 
 
@@ -117,7 +120,7 @@ def test_clean_ca_without_main_removes_aux_only(tmp_path, monkeypatch):
     (tmp_path / "main.bbl").write_text("bbl", encoding="utf-8")
     (tmp_path / "main.xdv").write_text("xdv", encoding="utf-8")
     state = _clean_state(tmp_path)
-    state.output_name = ""
+    state.project.output_name = ""
     args = SimpleNamespace(clean_recursive_out=False)
 
     targets = cli_clean._recursive_clean_targets(args, state)
@@ -300,9 +303,9 @@ def test_archive_same_directory_does_not_claim_source_leftover(tmp_path, monkeyp
         out_files=["main.pdf"],
         aux_files=[],
         runtime_dict={},
-        mro=FileMoveRemoveManager(),
+        tools=SimpleNamespace(mro=FileMoveRemoveManager()),
     )
-    archive = delivery.archive(make_plan(state), mover=state.mro)
+    archive = delivery.archive(make_plan(state), mover=state.tools.mro)
     assert archive.had_pdf is True
     assert archive.source_pdf is None
 
@@ -360,21 +363,25 @@ def test_diagnostics_reusable_requires_log_digest(tmp_path):
 def test_build_key_changes_with_max_runs(tmp_path, make_plan):
     """轮次预算属于构建参数：0 与 8 不能共用复用基线。"""
     state = SimpleNamespace(
-        args=SimpleNamespace(draft=False),
-        compiled_program="XeLaTeX",
-        interaction="",
-        shell_escape="false",
-        synctex=True,
-        native_build=True,
-        outdir="Build",
-        auxdir="Auxiliary",
-        extra_args=[],
-        output_name="main",
-        max_extra_compilations=0,
-        project_name="main",
+        context=SimpleNamespace(args=SimpleNamespace(draft=False)),
+        project=SimpleNamespace(
+            compiled_program="XeLaTeX",
+            outdir="Build",
+            auxdir="Auxiliary",
+            output_name="main",
+            project_name="main",
+        ),
+        build=SimpleNamespace(
+            interaction="",
+            shell_escape="false",
+            synctex=True,
+            native_build=True,
+            extra_args=[],
+            max_extra_compilations=0,
+        ),
     )
     key0 = delivery.current_build_key(make_plan(state))
-    state.max_extra_compilations = 8
+    state.build.max_extra_compilations = 8
     assert key0 != delivery.current_build_key(make_plan(state))
 
 
@@ -532,24 +539,28 @@ def test_submission_and_preflight_config_are_applied():
             pass
 
     state = SimpleNamespace(
-        config_dict={
-            "submission": {
-                "output_dir": "./Submit/",
-                "keep_preamble": True,
+        context=SimpleNamespace(
+            config_dict={
+                "submission": {
+                    "output_dir": "./Submit/",
+                    "keep_preamble": True,
+                },
+                "preflight": {"enabled": False},
             },
-            "preflight": {"enabled": False},
-        },
-        submission_output_dir="./Submission/",
-        submission_keep_preamble=False,
-        preflight_enabled=True,
-        logger=_Logger(),
+            logger=_Logger(),
+        ),
+        submission=SimpleNamespace(
+            submission_output_dir="./Submission/",
+            submission_keep_preamble=False,
+        ),
+        build=SimpleNamespace(preflight_enabled=True),
     )
     _apply_submission_config(state)
     _apply_preflight_config(state)
 
-    assert state.submission_output_dir == "./Submit/"
-    assert state.submission_keep_preamble is True
-    assert state.preflight_enabled is False
+    assert state.submission.submission_output_dir == "./Submit/"
+    assert state.submission.submission_keep_preamble is True
+    assert state.build.preflight_enabled is False
 
 
 def test_submission_cli_preset_overrides_config():
@@ -565,13 +576,12 @@ def test_submission_cli_preset_overrides_config():
 
     args = SimpleNamespace(submission_preset="em")
     state = SimpleNamespace(
-        args=args,
-        logger=_Logger(),
-        submission_preset="default",
+        context=SimpleNamespace(args=args, logger=_Logger()),
+        submission=SimpleNamespace(submission_preset="default"),
     )
     _apply_submission_cli_overrides(state)
 
-    assert state.submission_preset == "em"
+    assert state.submission.submission_preset == "em"
 
 
 def test_explicit_file_alias_beats_config_default(tmp_path):
@@ -583,18 +593,19 @@ def test_explicit_file_alias_beats_config_default(tmp_path):
             pass
 
     state = SimpleNamespace(
-        config_dict={"default_file": "main", "compiled_program": ""},
-        explicit_default=True,
-        default_file="paper",
-        logger=_Logger(),
+        context=SimpleNamespace(
+            config_dict={"default_file": "main", "compiled_program": ""},
+            logger=_Logger(),
+        ),
+        project=SimpleNamespace(explicit_default=True, default_file="paper"),
     )
     _apply_main_config(state)
-    assert state.default_file == "paper"
+    assert state.project.default_file == "paper"
 
     # 没有显式选择时才允许配置兜底
-    state.explicit_default = False
+    state.project.explicit_default = False
     _apply_main_config(state)
-    assert state.default_file == "main"
+    assert state.project.default_file == "main"
 
 
 # ---------------------------------------------------------------- P2：其他

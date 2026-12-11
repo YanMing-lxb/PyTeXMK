@@ -28,9 +28,11 @@ class _StubState:
     """``_apply_quiet_mode`` 只需要这些字段。"""
 
     def __init__(self, quiet_mode):
-        self.config_dict = {"quiet_mode": quiet_mode}
-        self.non_quiet = False
-        self.logger = logging.getLogger("pytexmk")
+        self.context = SimpleNamespace(
+            config_dict={"quiet_mode": quiet_mode},
+            logger=logging.getLogger("pytexmk"),
+        )
+        self.project = SimpleNamespace(non_quiet=False)
 
 
 def _args(*, non_quiet=False, verbose=False, document=None):
@@ -56,17 +58,17 @@ class TestQuietResolution:
         """配置文件 quiet_mode=true 时，-nq 必须回到非安静模式。"""
         state = _StubState(quiet_mode=True)
         bootstrap._apply_quiet_mode(state, _args(non_quiet=True))
-        assert state.non_quiet is True
+        assert state.project.non_quiet is True
 
     def test_config_quiet_when_no_flag(self):
         state = _StubState(quiet_mode=True)
         bootstrap._apply_quiet_mode(state, _args())
-        assert state.non_quiet is False
+        assert state.project.non_quiet is False
 
     def test_config_non_quiet_when_no_flag(self):
         state = _StubState(quiet_mode=False)
         bootstrap._apply_quiet_mode(state, _args())
-        assert state.non_quiet is True
+        assert state.project.non_quiet is True
 
 
 class TestConsoleLevelStaysOutOfQuietMode:

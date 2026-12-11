@@ -25,14 +25,14 @@ def run(args, state: WorkflowState) -> None:
     """常规编译路径：修复 PDF / 只打包 / 完整编译（清理在 workflow 中单独分派）。"""
     if args.pdf_repair not in (None, False):
         repair = time_count(
-            state.pfo.pdf_repair,
-            state.output_name,
+            state.tools.pfo.pdf_repair,
+            state.project.output_name,
             ".",
-            state.outdir,
-            state.auxdir,
+            state.project.outdir,
+            state.project.auxdir,
             list(args.pdf_repair) or None,
         )
-        state.runtime_dict["repair_pdf"] = repair.seconds
+        state.stats.runtime_dict["repair_pdf"] = repair.seconds
         if not repair.value:
             exit_pytexmk(EXIT_ERROR)
         return
@@ -53,17 +53,17 @@ def run(args, state: WorkflowState) -> None:
 
 def finalize(state: WorkflowState) -> None:
     """全部流程收尾：编译后 PDF 预览与耗时统计。"""
-    if state.preview_after_compile and state.output_name:
-        state.pfo.pdf_preview(state.output_name, state.outdir)
+    if state.stats.preview_after_compile and state.project.output_name:
+        state.tools.pfo.pdf_preview(state.project.output_name, state.project.outdir)
         # 不再在这里 exit：耗时统计与成功摘要还没打印（U3）
 
     # 批次子项目 / 投稿包编译段不出整张时长统计表：用时由面板逐轮回填记录。
-    if state.runtime_dict and not is_curated(state.args):
+    if state.stats.runtime_dict and not is_curated(state.context.args):
         time_print(
-            state.start_time,
-            state.runtime_dict,
-            program=state.compiled_program,
-            start_perf=state.start_perf,
+            state.stats.start_time,
+            state.stats.runtime_dict,
+            program=state.project.compiled_program,
+            start_perf=state.stats.start_perf,
         )
 
 
@@ -78,24 +78,24 @@ def _build_plan(state: WorkflowState, args) -> BuildPlan:
         or getattr(args, "submission_pack", False)
     )
     return BuildPlan(
-        project_name=state.project_name,
-        engine=state.compiled_program,
-        out_files=tuple(state.out_files),
-        aux_files=tuple(state.aux_files),
-        outdir=state.outdir,
-        auxdir=state.auxdir,
-        non_quiet=state.non_quiet,
+        project_name=state.project.project_name,
+        engine=state.project.compiled_program,
+        out_files=tuple(state.project.out_files),
+        aux_files=tuple(state.project.aux_files),
+        outdir=state.project.outdir,
+        auxdir=state.project.auxdir,
+        non_quiet=state.project.non_quiet,
         draft=bool(args.draft),
         force_rebuild=bool(getattr(args, "force_rebuild", False)),
-        shell_escape=state.shell_escape,
-        synctex=state.synctex,
-        native=state.native_build,
-        extra_args=tuple(state.extra_args or ()),
-        interaction=state.interaction or None,
-        jobname=state.output_name,
-        max_extra=state.max_extra_compilations,
+        shell_escape=state.build.shell_escape,
+        synctex=state.build.synctex,
+        native=state.build.native_build,
+        extra_args=tuple(state.build.extra_args or ()),
+        interaction=state.build.interaction or None,
+        jobname=state.project.output_name,
+        max_extra=state.build.max_extra_compilations,
         quiet=curated_child,
-        index=getattr(state, "index_options", DEFAULT_INDEX_OPTIONS),
+        index=getattr(state.project, "index_options", DEFAULT_INDEX_OPTIONS),
     )
 
 
@@ -114,7 +114,7 @@ def _compile(args, state: WorkflowState) -> bool:
     panel: CuratedPanel | None = None
     if is_curated(args):
         panel = CuratedPanel(state, Path.cwd())
-        state.round_callback = panel.round
+        state.stats.round_callback = panel.round
         if getattr(args, "submission_pack", False):
             print_message(_("开始强制编译"), "running", output=presenter)
         panel.preprocess()
@@ -122,7 +122,7 @@ def _compile(args, state: WorkflowState) -> bool:
     elif not batch_child:
         print_message(_("开始预处理"), "additional")
 
-    if state.preflight_enabled:
+    if state.build.preflight_enabled:
         preflight_report = _run_preflight(state)
         if preflight_report is not None:
             # 预检阻断不是“可以继续的提示”：必须让调用方看到非零退出码。
@@ -145,7 +145,7 @@ def _compile(args, state: WorkflowState) -> bool:
 
     if not batch_child and panel is None:
         print_message(_("开始后处理"), "additional")
-    delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+    delivery.publish(plan, before, mover=state.tools.mro, runtime=state.stats.runtime_dict)
     _finish_compile(state, plan)
     if panel is not None:
         panel.postprocess()
@@ -154,13 +154,13 @@ def _compile(args, state: WorkflowState) -> bool:
 
 def _prepare_project_state(state: WorkflowState, plan: BuildPlan) -> None:
     """编译前整理辅助文件：原生目录直接写 auxdir，传统模式先搬到根目录。"""
-    if state.native_build:
+    if state.build.native_build:
         # 原生目录构建：辅助文件直接由 TeX 写进 auxdir，不再往返搬运（3.7）
-        Path(state.auxdir).mkdir(parents=True, exist_ok=True)
-        Path(state.outdir).mkdir(parents=True, exist_ok=True)
+        Path(state.project.auxdir).mkdir(parents=True, exist_ok=True)
+        Path(state.project.outdir).mkdir(parents=True, exist_ok=True)
         console.print(
             "[green]"
-            + _("原生目录构建：辅助文件直接写入 %(d)s") % {"d": state.auxdir}
+            + _("原生目录构建：辅助文件直接写入 %(d)s") % {"d": state.project.auxdir}
             + "[/green]"
         )
         # 切换过 --no-native 的项目根目录会残留同名辅助文件，而 TeX 找输入时
@@ -171,9 +171,9 @@ def _prepare_project_state(state: WorkflowState, plan: BuildPlan) -> None:
         return
 
     runtime_move_aux_root, aux_moved_count, _err = time_count(
-        state.mro.move_specific_files, list(plan.aux_files), state.auxdir, "."
+        state.tools.mro.move_specific_files, list(plan.aux_files), state.project.auxdir, "."
     )
-    state.runtime_dict["move_aux_root"] = runtime_move_aux_root
+    state.stats.runtime_dict["move_aux_root"] = runtime_move_aux_root
 
     aux_exist_count = sum(1 for f in plan.aux_files if Path(f).exists())
     if aux_exist_count == 0:
@@ -205,8 +205,8 @@ def _run_latex(plan: BuildPlan, state: WorkflowState) -> None:
     批次子项目（``_batch_child``）与投稿包编译段（``submission_pack``）的
     quiet 开关已在 ``_build_plan`` 固化，这里不再重复判断。
     """
-    outcome = build_engine.run(plan, round_callback=state.round_callback)
-    state.runtime_dict.update(outcome.runtime)
+    outcome = build_engine.run(plan, round_callback=state.stats.round_callback)
+    state.stats.runtime_dict.update(outcome.runtime)
 
 
 def _finish_compile(
@@ -218,16 +218,16 @@ def _finish_compile(
     现有 .log 并按原格式展示警告 / 错误。末尾的下一步提示由 pytexlogs
     摘要的页脚统一给出，这里不再自己拼计数或第二个出口。
     """
-    curated = is_curated(getattr(state, "args", None))
+    curated = is_curated(getattr(state.context, "args", None))
     summary = report_summary(
-        state.output_name,
-        state.auxdir,
-        root_file=f"{state.project_name}.tex",
+        state.project.output_name,
+        state.project.auxdir,
+        root_file=f"{state.project.project_name}.tex",
         translate_fn=set_language("diagnostics"),
         capture=curated,
     )
-    state.last_summary = summary
-    state.warning_block = summary.warning_block
+    state.stats.last_summary = summary
+    state.stats.warning_block = summary.warning_block
     if status != "skipped":
         delivery.record_output_digests(plan)
     if not summary.available:
@@ -245,7 +245,7 @@ def _run_preflight(state: WorkflowState):
     """返回阻断性的 preflight 报告；通过时返回 None。"""
     from ..core.preflight import check_project, format_report
 
-    report = check_project(state.project_name, Path(), depth=state.preflight_depth)
+    report = check_project(state.project.project_name, Path(), depth=state.build.preflight_depth)
     if report.warnings:
         console.print("[yellow]" + _("编译前检查提示") + "[/yellow]")
         for line in format_report(report, limit=5):
@@ -283,8 +283,8 @@ def _apply_build_overrides(
     side_effects=False 供只读入口使用。旧 SyncTeX 由归档流程在新 PDF 发布后清理。
     """
     if getattr(args, "extra_args", None):
-        state.extra_args.extend(str(a) for a in args.extra_args)
-    if not state.synctex and side_effects:
+        state.build.extra_args.extend(str(a) for a in args.extra_args)
+    if not state.build.synctex and side_effects:
         console.print(
             "[yellow]"
             + _("SyncTeX 已关闭：本次不生成 .synctex.gz，编辑器将无法正/反向跳转")
@@ -293,15 +293,15 @@ def _apply_build_overrides(
 
 
 def _collect_named_index_aux(state: WorkflowState) -> None:
-    """把命名索引的产物补进 ``state.aux_files``。
+    """把命名索引的产物补进 ``state.project.aux_files``。
 
     根目录与 auxdir 都会被扫描，主干取自磁盘上真实存在的 ``*.idx``；与 jobname
     同名的那份已在静态列表里，跳过。补进列表后，非 native 的“辅助文件→auxdir”、
     ``-ca`` 清理、``-C`` 递归清理才会认得 ``author.idx`` / ``author.ind``。
     规则本体在 ``core.delivery.named_index_aux``，这里只负责回写 CLI 状态。
     """
-    state.aux_files = list(
-        delivery.named_index_aux(state.auxdir, state.output_name, state.aux_files)
+    state.project.aux_files = list(
+        delivery.named_index_aux(state.project.auxdir, state.project.output_name, state.project.aux_files)
     )
 
 
@@ -314,9 +314,9 @@ def _repair_truncated_aux_files(state: WorkflowState) -> None:
     让本轮编译完整重建它们。
     """
     repaired = repair_auxiliary_files(
-        [Path(), Path(state.auxdir)],
-        project_name=state.output_name,
-        logger=state.logger,
+        [Path(), Path(state.project.auxdir)],
+        project_name=state.project.output_name,
+        logger=state.context.logger,
     )
     if repaired:
         console.print(
@@ -333,7 +333,7 @@ def _report_skipped_compile(state: WorkflowState) -> None:
         + _("源文件与上次编译一致，已跳过编译（如需强制重新编译请加 [bold cyan]-f[/bold cyan]）。")
         + "[/bold green]"
     )
-    pdf_path = Path(state.outdir) / f"{state.output_name}.pdf"
+    pdf_path = Path(state.project.outdir) / f"{state.project.output_name}.pdf"
     if pdf_path.exists():
         console.print(
             "[green]"
@@ -353,7 +353,7 @@ def _warn_if_last_compile_interrupted(state: WorkflowState) -> None:
          - "Transcript written on ..." (latexmk 等包装的收尾)
       3. 若没有完成标记 ⇒ 上次编译被 Ctrl+C / 崩溃中断
     """
-    log_path = Path(state.auxdir) / f"{state.output_name}.log"
+    log_path = Path(state.project.auxdir) / f"{state.project.output_name}.log"
     if not log_path.exists():
         return
 

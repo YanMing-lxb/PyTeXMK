@@ -33,7 +33,10 @@ def _args(**overrides):
 def wired(monkeypatch):
     """把所有阶段替换成记录器，返回 (calls, state)。"""
     calls: list[str] = []
-    state = SimpleNamespace(project_name="main")
+    state = SimpleNamespace(
+        project=SimpleNamespace(project_name="main"),
+        context=SimpleNamespace(),
+    )
 
     monkeypatch.setattr(workflow, "console", SimpleNamespace(print=lambda *a, **k: None))
     monkeypatch.setattr(workflow, "setup_logger", lambda verbose: SimpleNamespace())
@@ -149,7 +152,7 @@ def test_explain_with_clean_still_explains_instead_of_cleaning(wired):
 
 def test_no_project_name_skips_run_but_finalizes(wired):
     calls, state = wired
-    state.project_name = None
+    state.project.project_name = None
     workflow.run_workflow(_args())
     assert calls == ["early", "build", "resolve_target", "magic", "finalize"]
 
@@ -216,14 +219,22 @@ def test_all_subprojects_panel_backfills_state(tmp_path, monkeypatch, capsys):
 
     fake_summary = SimpleNamespace(warnings=3, typesetting=0, errors=0, available=True)
     fake_state = SimpleNamespace(
-        output_name="paper",
-        compiled_program="LuaLaTeX",
-        synctex=True,
-        runtime_dict={"latex_1": 2.4528, "latex_2": 2.3232, "latex_after_pythontex": 0.1},
-        last_summary=fake_summary,
-        work_root=tmp_path / "one",
-        auxdir="Auxiliary",
-        warning_block="",
+        context=SimpleNamespace(work_root=tmp_path / "one"),
+        project=SimpleNamespace(
+            output_name="paper",
+            compiled_program="LuaLaTeX",
+            auxdir="Auxiliary",
+        ),
+        build=SimpleNamespace(synctex=True),
+        stats=SimpleNamespace(
+            runtime_dict={
+                "latex_1": 2.4528,
+                "latex_2": 2.3232,
+                "latex_after_pythontex": 0.1,
+            },
+            last_summary=fake_summary,
+            warning_block="",
+        ),
     )
 
     def fake_run(sub_args):
@@ -327,6 +338,13 @@ def _run_args(**overrides):
     return SimpleNamespace(**values)
 
 
+def _pack_state():
+    return SimpleNamespace(
+        project=SimpleNamespace(project_name="", compiled_program=""),
+        submission=SimpleNamespace(submission_preset="default"),
+    )
+
+
 @pytest.fixture
 def pack_spy(monkeypatch):
     from pytexmk.cli import build as cli_build
@@ -345,7 +363,7 @@ def test_sp_alone_packs_without_entering_compile(pack_spy):
     """``-sp`` 单独使用时只打包：不预处理、不预检、不汇总警告。"""
     from pytexmk.cli import build as cli_build
 
-    cli_build.run(_run_args(), SimpleNamespace())
+    cli_build.run(_run_args(), _pack_state())
     assert pack_spy == ["pack"]
 
 
@@ -353,7 +371,7 @@ def test_sp_with_force_compiles_then_packs(pack_spy):
     """``-f -sp`` 明确要求重编：先编译再打包。"""
     from pytexmk.cli import build as cli_build
 
-    cli_build.run(_run_args(force_rebuild=True), SimpleNamespace())
+    cli_build.run(_run_args(force_rebuild=True), _pack_state())
     assert pack_spy == ["compile", "pack"]
 
 
@@ -374,11 +392,11 @@ def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
 
     base = dict(pdf_repair=None, submission_pack=True, force_rebuild=True)
 
-    cli_build.run(SimpleNamespace(**base, verbose=False), SimpleNamespace())
+    cli_build.run(SimpleNamespace(**base, verbose=False), _pack_state())
     assert calls == ["compile", "pack"]
     assert "SP_CHATTER" not in capsys.readouterr().out
 
-    cli_build.run(SimpleNamespace(**base, verbose=True), SimpleNamespace())
+    cli_build.run(SimpleNamespace(**base, verbose=True), _pack_state())
     assert "SP_CHATTER" in capsys.readouterr().out
 
 

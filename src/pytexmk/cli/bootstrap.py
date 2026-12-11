@@ -17,6 +17,7 @@ from ..core.project import standardize_name
 from .state import (
     MAGIC_COMMENT_KEYS,
     PREVIEW_AFTER_COMPILE,
+    RunContext,
     WorkflowState,
 )
 
@@ -36,7 +37,7 @@ def bootstrap(args, cp: ConfigParser, logger) -> WorkflowState:
         SubprojectNoMainError,
     )
 
-    state = WorkflowState(args=args, logger=logger)
+    state = WorkflowState(context=RunContext(args=args, logger=logger))
 
     try:
         ctx = ContextResolver(cp).resolve(args)
@@ -53,8 +54,8 @@ def bootstrap(args, cp: ConfigParser, logger) -> WorkflowState:
         logger.warning(_("请检查该目录内是否存在含 \\documentclass 的主 .tex 文件"))
         exit_pytexmk(EXIT_ERROR)
 
-    state.config_dict = ctx.config
-    state.work_root = ctx.work_root
+    state.context.config_dict = ctx.config
+    state.context.work_root = ctx.work_root
     if ctx.subproject and args.verbose:
         logger.info(_("子项目调用: 忽略子项目目录下的本地 .pytexmkrc, 以根配置为准"))
     ambiguous = ctx.ambiguous_mains.get(ctx.subproject) if ctx.subproject else None
@@ -69,12 +70,12 @@ def bootstrap(args, cp: ConfigParser, logger) -> WorkflowState:
     # 子项目条目直接指向某个 .tex 时，把它作为默认主文件，避免被配置里的
     # default_file 覆盖成不存在的名字
     if ctx.work_file is not None:
-        state.default_file = ctx.work_file.stem
-        state.explicit_default = True
+        state.project.default_file = ctx.work_file.stem
+        state.project.explicit_default = True
         if ctx.subproject:
-            logger.info(_("通过子项目条目指定主文件为: ") + f"[bold cyan]{state.default_file}[/bold cyan]")
+            logger.info(_("通过子项目条目指定主文件为: ") + f"[bold cyan]{state.project.default_file}[/bold cyan]")
         else:
-            logger.info(_("通过命令行指定子目录主文件为: ") + f"[bold cyan]{state.default_file}[/bold cyan]")
+            logger.info(_("通过命令行指定子目录主文件为: ") + f"[bold cyan]{state.project.default_file}[/bold cyan]")
 
     logger.info("-" * 70)
     # -ca/-Ca 只清理产物，不应因为“根目录下有多个主文件/没有主文件”而退出。
@@ -83,11 +84,11 @@ def bootstrap(args, cp: ConfigParser, logger) -> WorkflowState:
         getattr(args, "clean_recursive", False)
         or getattr(args, "clean_recursive_out", False)
     )
-    tex_files_in_root = state.mfo.get_suffix_files_in_dir(".", ".tex", required=not clean_any)
-    state.main_files_in_root = state.mfo.find_tex_commands(
+    tex_files_in_root = state.tools.mfo.get_suffix_files_in_dir(".", ".tex", required=not clean_any)
+    state.project.main_files_in_root = state.tools.mfo.find_tex_commands(
         tex_files_in_root, required=not clean_any
     )
-    state.all_magic_comments = state.mfo.search_magic_comments(state.main_files_in_root, MAGIC_COMMENT_KEYS)
+    state.project.all_magic_comments = state.tools.mfo.search_magic_comments(state.project.main_files_in_root, MAGIC_COMMENT_KEYS)
 
     _apply_config_file(state)
     _apply_submission_cli_overrides(state)
@@ -127,21 +128,21 @@ def _apply_quiet_mode(state: WorkflowState, args) -> None:
     只有在命令行显式给出 ``-nq`` 时才回显一行来源，配置文件驱动的
     默认行为保持安静（需要看结论用 ``-e/--explain``）。
     """
-    config_quiet = _as_bool(state.config_dict.get("quiet_mode"), True)
+    config_quiet = _as_bool(state.context.config_dict.get("quiet_mode"), True)
 
     if getattr(args, "non_quiet", False):
-        state.non_quiet = True
+        state.project.non_quiet = True
         console.print(_("非安静模式: TeX 编译过程将实时显示在终端（-nq 覆盖 quiet_mode）"))
     else:
-        state.non_quiet = not config_quiet
+        state.project.non_quiet = not config_quiet
 
 
 def resolve_target(args, state: WorkflowState) -> None:
     """决定本次要处理的目标：待编译的主文件名。"""
-    state.project_name = state.mfo.get_main_file(
-        state.default_file, args.document, state.main_files_in_root, state.all_magic_comments
+    state.project.project_name = state.tools.mfo.get_main_file(
+        state.project.default_file, args.document, state.project.main_files_in_root, state.project.all_magic_comments
     )
-    state.output_name = state.project_name
+    state.project.output_name = state.project.project_name
 
 
 def resolve_clean_target(args, state: WorkflowState) -> None:
@@ -151,23 +152,23 @@ def resolve_clean_target(args, state: WorkflowState) -> None:
     推断时用真实 output_name 决定是否额外删除 ``Build/`` 里的 PDF/SyncTeX；
     推断不了就留空，只按后缀递归清理辅助文件。
     """
-    names = list(state.main_files_in_root)
+    names = list(state.project.main_files_in_root)
     document = getattr(args, "document", None)
     candidate = ""
 
-    if state.explicit_default and state.default_file:
-        candidate = state.default_file
+    if state.project.explicit_default and state.project.default_file:
+        candidate = state.project.default_file
     elif document:
         candidate = Path(str(document)).stem
     elif len(names) == 1:
         candidate = names[0]
-    elif state.default_file in names:
-        candidate = state.default_file
-    elif len(state.all_magic_comments.get("root", {})) == 1:
-        candidate = next(iter(state.all_magic_comments["root"]))
+    elif state.project.default_file in names:
+        candidate = state.project.default_file
+    elif len(state.project.all_magic_comments.get("root", {})) == 1:
+        candidate = next(iter(state.project.all_magic_comments["root"]))
 
-    state.project_name = candidate
-    state.output_name = candidate
+    state.project.project_name = candidate
+    state.project.output_name = candidate
 
 
 def _as_bool(value, default: bool = False) -> bool:
@@ -181,36 +182,36 @@ def _as_bool(value, default: bool = False) -> bool:
 
 def apply_magic_comments(state: WorkflowState) -> None:
     """用魔法注释覆盖程序与目录设置，并派生出本次运行的文件清单。"""
-    logger = state.logger
+    logger = state.context.logger
 
-    if state.all_magic_comments:
-        for key, values in state.all_magic_comments.items():
+    if state.project.all_magic_comments:
+        for key, values in state.project.all_magic_comments.items():
             if key == "root":
                 continue
-            if state.project_name in values:
-                state.magic_comments[key] = values[state.project_name]
+            if state.project.project_name in values:
+                state.project.magic_comments[key] = values[state.project.project_name]
                 logger.info(
-                    _("提取魔法注释: ") + f"{state.project_name}.tex ==> % !TEX {key} = {values[state.project_name]}"
+                    _("提取魔法注释: ") + f"{state.project.project_name}.tex ==> % !TEX {key} = {values[state.project.project_name]}"
                 )
 
-    if state.args.xelatex:
-        state.compiled_program = "XeLaTeX"
-    elif state.args.pdflatex:
-        state.compiled_program = "PdfLaTeX"
-    elif state.args.lualatex:
-        state.compiled_program = "LuaLaTeX"
-    elif state.magic_comments.get("program"):
-        state.compiled_program = standardize_name(state.magic_comments["program"])
-        console.print(_("通过魔法注释设置程序为: ") + f"[bold cyan]{state.compiled_program}")
+    if state.context.args.xelatex:
+        state.project.compiled_program = "XeLaTeX"
+    elif state.context.args.pdflatex:
+        state.project.compiled_program = "PdfLaTeX"
+    elif state.context.args.lualatex:
+        state.project.compiled_program = "LuaLaTeX"
+    elif state.project.magic_comments.get("program"):
+        state.project.compiled_program = standardize_name(state.project.magic_comments["program"])
+        console.print(_("通过魔法注释设置程序为: ") + f"[bold cyan]{state.project.compiled_program}")
 
-    if state.magic_comments.get("outdir"):
-        state.outdir = state.magic_comments["outdir"]
-        console.print(_("通过魔法注释设置输出目录: ") + f"[bold cyan]{state.outdir}[/bold cyan]")
-    if state.magic_comments.get("auxdir"):
-        state.auxdir = state.magic_comments["auxdir"]
-        console.print(_("通过魔法注释设置辅助目录: ") + f"[bold cyan]{state.auxdir}[/bold cyan]")
+    if state.project.magic_comments.get("outdir"):
+        state.project.outdir = state.project.magic_comments["outdir"]
+        console.print(_("通过魔法注释设置输出目录: ") + f"[bold cyan]{state.project.outdir}[/bold cyan]")
+    if state.project.magic_comments.get("auxdir"):
+        state.project.auxdir = state.project.magic_comments["auxdir"]
+        console.print(_("通过魔法注释设置辅助目录: ") + f"[bold cyan]{state.project.auxdir}[/bold cyan]")
 
-    state.refresh_file_lists()
+    state.project.refresh_file_lists()
 
 
 def _apply_config_file(state: WorkflowState) -> None:
@@ -230,164 +231,164 @@ def _apply_config_file(state: WorkflowState) -> None:
 
 def _apply_main_config(state: WorkflowState) -> None:
     """default_file / compiled_program 两个顶层键。"""
-    config_dict = state.config_dict
-    logger = state.logger
+    config_dict = state.context.config_dict
+    logger = state.context.logger
 
-    if config_dict["default_file"] and not state.explicit_default:
-        state.default_file = config_dict["default_file"]
-        logger.info(_("通过配置文件设置默认文件为: ") + f"[bold cyan]{state.default_file}")
+    if config_dict["default_file"] and not state.project.explicit_default:
+        state.project.default_file = config_dict["default_file"]
+        logger.info(_("通过配置文件设置默认文件为: ") + f"[bold cyan]{state.project.default_file}")
     if config_dict["compiled_program"]:
-        state.compiled_program = standardize_name(config_dict["compiled_program"])
-        logger.info(_("通过配置文件设置编译器为: ") + f"[bold cyan]{state.compiled_program}")
+        state.project.compiled_program = standardize_name(config_dict["compiled_program"])
+        logger.info(_("通过配置文件设置编译器为: ") + f"[bold cyan]{state.project.compiled_program}")
 
 
 def _apply_build_config(state: WorkflowState) -> None:
     """[build] 段：native / shell_escape / synctex / interaction / extra_args。"""
-    build = state.config_dict.get("build") or {}
+    build = state.context.config_dict.get("build") or {}
     if not build:
         return
 
     native = str(build.get("native", "auto")).lower()
     # auto：TeX 都支持 -output-directory，默认走原生目录构建（3.7 中期方案）
-    state.native_build = native not in ("false", "0", "no", "off")
+    state.build.native_build = native not in ("false", "0", "no", "off")
     if build.get("shell_escape") not in (None, ""):
-        state.shell_escape = str(build["shell_escape"]).lower()
+        state.build.shell_escape = str(build["shell_escape"]).lower()
     if build.get("synctex") is not None:
-        state.synctex = _as_bool(build.get("synctex"), True)
+        state.build.synctex = _as_bool(build.get("synctex"), True)
     if build.get("interaction"):
-        state.interaction = str(build["interaction"])
+        state.build.interaction = str(build["interaction"])
     extra = build.get("extra_args") or []
     if isinstance(extra, list):
-        state.extra_args = [str(x) for x in extra]
+        state.build.extra_args = [str(x) for x in extra]
     try:
-        state.max_extra_compilations = int(build.get("max_extra_compilations", 8))
+        state.build.max_extra_compilations = int(build.get("max_extra_compilations", 8))
     except TypeError, ValueError:
-        state.max_extra_compilations = 8
-    state.logger.info(
+        state.build.max_extra_compilations = 8
+    state.context.logger.info(
         _("构建模式: native=%(n)s, shell_escape=%(s)s, synctex=%(x)s")
-        % {"n": state.native_build, "s": state.shell_escape, "x": state.synctex}
+        % {"n": state.build.native_build, "s": state.build.shell_escape, "x": state.build.synctex}
     )
 
 
 def _apply_folder_config(state: WorkflowState) -> None:
     """[folder] 段：outdir / auxdir。"""
-    folder = state.config_dict["folder"]
+    folder = state.context.config_dict["folder"]
     if not folder:
         return
     if folder["outdir"]:
-        state.outdir = folder["outdir"]
-        state.logger.info(
-            _("通过配置文件设置输出目录为: ") + f"[bold cyan]{state.outdir}"
+        state.project.outdir = folder["outdir"]
+        state.context.logger.info(
+            _("通过配置文件设置输出目录为: ") + f"[bold cyan]{state.project.outdir}"
         )
     if folder["auxdir"]:
-        state.auxdir = folder["auxdir"]
-        state.logger.info(
-            _("通过配置文件设置辅助目录为: ") + f"[bold cyan]{state.auxdir}"
+        state.project.auxdir = folder["auxdir"]
+        state.context.logger.info(
+            _("通过配置文件设置辅助目录为: ") + f"[bold cyan]{state.project.auxdir}"
         )
 
 
 def _apply_pdf_config(state: WorkflowState) -> None:
     """[pdf] 段：编译后预览开关与预览器。"""
-    pdf = state.config_dict["pdf"]
+    pdf = state.context.config_dict["pdf"]
     if not pdf:
         return
     if pdf["pdf_preview_status"]:
-        state.preview_after_compile = True
-        state.logger.info(
+        state.stats.preview_after_compile = True
+        state.context.logger.info(
             _("通过配置文件设置 PDF 预览为: ") + f"[bold cyan]{pdf['pdf_preview_status']}"
         )
     if pdf["pdf_viewer"]:
-        state.pfo.set_viewer(pdf["pdf_viewer"])
-        state.logger.info(
+        state.tools.pfo.set_viewer(pdf["pdf_viewer"])
+        state.context.logger.info(
             _("通过配置文件设置 PDF 预览器为: ") + f"[bold cyan]{pdf['pdf_viewer']}"
         )
 
 
 def _apply_submission_config(state: WorkflowState) -> None:
     """[submission] 段：`-sp` 的打包开关与输出目录。"""
-    submission_cfg = state.config_dict.get("submission") or {}
+    submission_cfg = state.context.config_dict.get("submission") or {}
     if not submission_cfg:
         return
     if submission_cfg.get("reproducible") is not None:
-        state.submission_reproducible = _as_bool(
+        state.submission.submission_reproducible = _as_bool(
             submission_cfg.get("reproducible"), True
         )
     if submission_cfg.get("output_dir"):
-        state.submission_output_dir = str(submission_cfg["output_dir"])
-        state.logger.info(
+        state.submission.submission_output_dir = str(submission_cfg["output_dir"])
+        state.context.logger.info(
             _("通过配置文件设置投稿包输出目录为: ")
-            + f"[bold cyan]{state.submission_output_dir}"
+            + f"[bold cyan]{state.submission.submission_output_dir}"
         )
     if submission_cfg.get("keep_preamble") is not None:
-        state.submission_keep_preamble = _as_bool(
+        state.submission.submission_keep_preamble = _as_bool(
             submission_cfg.get("keep_preamble"), False
         )
     preset = str(submission_cfg.get("preset") or "default").lower()
-    state.submission_preset = preset if preset in {"default", "em"} else "default"
+    state.submission.submission_preset = preset if preset in {"default", "em"} else "default"
     if preset not in {"default", "em"}:
-        state.logger.warning(_("[submission] preset 取值未知，回退 default: ") + preset)
+        state.context.logger.warning(_("[submission] preset 取值未知，回退 default: ") + preset)
 
 
 def _apply_submission_cli_overrides(state: WorkflowState) -> None:
     """命令行投稿预设压过配置文件（优先级：命令行 > 项目 > 用户 > 默认）。"""
-    args = state.args
+    args = state.context.args
     preset = getattr(args, "submission_preset", None)
     if preset:
         if preset in {"default", "em"}:
-            state.submission_preset = preset
+            state.submission.submission_preset = preset
         else:
-            state.logger.warning(_("[submission] 命令行 preset 取值未知，回退 default: ") + preset)
-            state.submission_preset = "default"
+            state.context.logger.warning(_("[submission] 命令行 preset 取值未知，回退 default: ") + preset)
+            state.submission.submission_preset = "default"
 
 
 def _apply_preflight_config(state: WorkflowState) -> None:
     """[preflight] 段：编译前静态检查开关与递归深度。"""
-    preflight_cfg = state.config_dict.get("preflight") or {}
+    preflight_cfg = state.context.config_dict.get("preflight") or {}
     if not isinstance(preflight_cfg, dict):
         return
     if preflight_cfg.get("enabled") is not None:
-        state.preflight_enabled = _as_bool(preflight_cfg.get("enabled"), True)
+        state.build.preflight_enabled = _as_bool(preflight_cfg.get("enabled"), True)
     depth = preflight_cfg.get("depth")
     if isinstance(depth, int) and not isinstance(depth, bool):
-        state.preflight_depth = max(1, min(depth, 20))
+        state.build.preflight_depth = max(1, min(depth, 20))
 
 
 def _apply_index_config(state: WorkflowState) -> None:
     """``[index]`` 段：索引样式文件与 glossaries 后端。
 
-    解析结果写进 ``state.index_options``（即 ``BuildPlan.index``），不再改检测器
+    解析结果写进 ``state.project.index_options``（即 ``BuildPlan.index``），不再改检测器
     模块级全局：``-ap`` 批次与投稿包复编各带自己的那一份，互不串味。
     """
-    index_cfg = state.config_dict.get("index") or {}
+    index_cfg = state.context.config_dict.get("index") or {}
     style_file = index_cfg.get("index_style_file")
     glossaries_tool = index_cfg.get("glossaries_tool")
     if not style_file and not glossaries_tool:
         return
 
-    options = state.index_options
+    options = state.project.index_options
     if style_file:
         options = replace(options, nomencl_ist=str(style_file))
-        state.logger.info(
+        state.context.logger.info(
             _("通过配置文件设置索引样式文件为: ") + f"[bold cyan]{style_file}"
         )
     if glossaries_tool in {"makeindex", "makeglossaries"}:
         options = replace(options, glossaries_tool=str(glossaries_tool))
-        state.logger.info(
+        state.context.logger.info(
             _("通过配置文件设置 glossaries 工具为: ") + f"[bold cyan]{glossaries_tool}"
         )
-    state.index_options = options
+    state.project.index_options = options
 
 
 def _apply_pdf_preview(state: WorkflowState) -> None:
     """合并命令行 -pv 语义：给出文件名则预览该文件后退出，否则标记编译后预览。"""
-    args = state.args
+    args = state.context.args
     if args.pdf_preview is None:
         return
 
     # 命令行显式给出 -pv，以命令行为准；-pv FILE 只做一次预览，不触发编译后预览
-    state.preview_after_compile = False
+    state.stats.preview_after_compile = False
     if args.pdf_preview == PREVIEW_AFTER_COMPILE:
-        state.preview_after_compile = True
+        state.stats.preview_after_compile = True
         return
     if not args.pdf_preview or args.document:
         return
@@ -395,7 +396,7 @@ def _apply_pdf_preview(state: WorkflowState) -> None:
     if getattr(args, "explain", False):
         return
 
-    pdf_files_in_outdir = state.mfo.get_suffix_files_in_dir(state.outdir, ".pdf")
-    target = state.mfo.check_project_name(pdf_files_in_outdir, args.pdf_preview, ".pdf")
-    state.pfo.pdf_preview(target, state.outdir)
+    pdf_files_in_outdir = state.tools.mfo.get_suffix_files_in_dir(state.project.outdir, ".pdf")
+    target = state.tools.mfo.check_project_name(pdf_files_in_outdir, args.pdf_preview, ".pdf")
+    state.tools.pfo.pdf_preview(target, state.project.outdir)
     exit_pytexmk()

@@ -11,17 +11,20 @@ from pytexmk.cli.panel import CuratedPanel, is_curated
 
 def _state(tmp_path, **overrides):
     state = SimpleNamespace(
-        work_root=tmp_path,
-        output_name="paper",
-        compiled_program="LuaLaTeX",
-        synctex=True,
-        auxdir="Auxiliary",
-        root_cwd=tmp_path,
-        last_summary=SimpleNamespace(available=True, warnings=3, typesetting=1, errors=0),
-        warning_block="GROUP_LINE",
+        context=SimpleNamespace(work_root=tmp_path, root_cwd=tmp_path),
+        project=SimpleNamespace(
+            output_name="paper",
+            compiled_program="LuaLaTeX",
+            auxdir="Auxiliary",
+        ),
+        build=SimpleNamespace(synctex=True),
+        stats=SimpleNamespace(
+            last_summary=SimpleNamespace(available=True, warnings=3, typesetting=1, errors=0),
+            warning_block="GROUP_LINE",
+        ),
     )
     for key, value in overrides.items():
-        setattr(state, key, value)
+        setattr(state.stats, key, value)
     return state
 
 
@@ -94,23 +97,30 @@ def test_postprocess_falls_back_when_file_uri_import_fails(tmp_path, monkeypatch
 
 
 def _latex_state(tmp_path):
+    from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS
+
     return SimpleNamespace(
-        runtime_dict={},
-        project_name="paper",
-        compiled_program="LuaLaTeX",
-        out_files=["paper.pdf"],
-        aux_files=["paper.aux"],
-        outdir=str(tmp_path / "Build"),
-        auxdir=str(tmp_path / "Auxiliary"),
-        non_quiet=False,
-        shell_escape="true",
-        synctex=True,
-        native_build=False,
-        extra_args=None,
-        interaction=None,
-        output_name="paper",
-        max_extra_compilations=8,
-        round_callback=None,
+        context=SimpleNamespace(),
+        project=SimpleNamespace(
+            project_name="paper",
+            compiled_program="LuaLaTeX",
+            out_files=["paper.pdf"],
+            aux_files=["paper.aux"],
+            outdir=str(tmp_path / "Build"),
+            auxdir=str(tmp_path / "Auxiliary"),
+            non_quiet=False,
+            output_name="paper",
+            index_options=DEFAULT_INDEX_OPTIONS,
+        ),
+        build=SimpleNamespace(
+            shell_escape="true",
+            synctex=True,
+            native_build=False,
+            extra_args=None,
+            interaction=None,
+            max_extra_compilations=8,
+        ),
+        stats=SimpleNamespace(runtime_dict={}, round_callback=None),
     )
 
 

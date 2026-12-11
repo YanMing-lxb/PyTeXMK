@@ -39,7 +39,7 @@ class CuratedPanel:
 
     def __init__(self, state: Any, original_cwd: Path) -> None:
         self.state = state
-        self.root_cwd = getattr(state, "root_cwd", None) or original_cwd
+        self.root_cwd = getattr(state.context, "root_cwd", None) or original_cwd
 
     def _rel(self, path: Path) -> str:
         try:
@@ -50,13 +50,13 @@ class CuratedPanel:
     # ── 阶段一 · 预处理 ──
     def preprocess(self) -> None:
         phase_header(_("开始预处理"), output=presenter)
-        work_root = self.state.work_root
+        work_root = self.state.context.work_root
         if work_root is not None:
             panel_kv(_("项目路径"), self._rel(Path(work_root)), value_style="dim", output=presenter)
-        if self.state.output_name:
-            panel_kv(_("主文件名"), f"{self.state.output_name}.tex", output=presenter)
-        if self.state.compiled_program:
-            panel_kv(_("编译程序"), self.state.compiled_program, output=presenter)
+        if self.state.project.output_name:
+            panel_kv(_("主文件名"), f"{self.state.project.output_name}.tex", output=presenter)
+        if self.state.project.compiled_program:
+            panel_kv(_("编译程序"), self.state.project.compiled_program, output=presenter)
 
     # ── 阶段二 · 编译 ──
     def compile_header(self) -> None:
@@ -64,18 +64,18 @@ class CuratedPanel:
         phase_header(_("开始编译"), output=presenter)
 
     def round(self, round_no: int, seconds: float) -> None:
-        print_compile_round(self.state.compiled_program, round_no, seconds)
+        print_compile_round(self.state.project.compiled_program, round_no, seconds)
 
     # ── 阶段三 · 后处理 ──
     def postprocess(self) -> None:
         presenter.print()
         phase_header(_("开始后处理"), output=presenter)
         archived = (
-            _("PDF / synctex 到输出目录") if self.state.synctex else _("PDF 到输出目录")
+            _("PDF / synctex 到输出目录") if self.state.build.synctex else _("PDF 到输出目录")
         )
         panel_kv(_("归档文件"), archived, output=presenter)
 
-        summary = self.state.last_summary
+        summary = self.state.stats.last_summary
         warnings: int | None = None
         errors: int | None = None
         if summary is not None and summary.available:
@@ -96,8 +96,8 @@ class CuratedPanel:
                 output=presenter,
             )
 
-        work_root = Path(self.state.work_root) if self.state.work_root else self.root_cwd
-        log = Path(self.state.auxdir) / f"{self.state.output_name}.log"
+        work_root = Path(self.state.context.work_root) if self.state.context.work_root else self.root_cwd
+        log = Path(self.state.project.auxdir) / f"{self.state.project.output_name}.log"
         if log.is_absolute() and log.is_relative_to(work_root):
             log = log.relative_to(work_root)
         if (work_root / log).is_file():
@@ -111,9 +111,9 @@ class CuratedPanel:
                 label = Text(log.as_posix(), style=f"dim link {uri}")
             panel_kv(_("日志路径"), label, output=presenter)
 
-        if self.state.warning_block:
+        if self.state.stats.warning_block:
             presenter.print()
-            for line in self.state.warning_block.splitlines():
+            for line in self.state.stats.warning_block.splitlines():
                 presenter.print(line, markup=False)
 
 

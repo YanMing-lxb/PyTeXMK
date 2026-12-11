@@ -97,19 +97,19 @@ def _snapshot(
 def _generated_outputs(state: WorkflowState) -> frozenset[Path]:
     """只排除实际目标产物，同一目录中的 PDF 图片仍可触发重编。
 
-    相对路径统一以 ``state.work_root`` 为基准；全子项目 watch 从根目录调用时，
+    相对路径统一以 ``state.context.work_root`` 为基准；全子项目 watch 从根目录调用时，
     不能按父进程当前目录解析，否则子项目的 ``Auxiliary/main.pdf`` 会漏排除。
     """
-    name = state.output_name
-    base = Path(state.work_root) if getattr(state, "work_root", None) else Path.cwd()
+    name = state.project.output_name
+    base = Path(state.context.work_root) if getattr(state.context, "work_root", None) else Path.cwd()
 
     def absolute(path: Path) -> Path:
         return path if path.is_absolute() else base / path
 
-    source = absolute(Path(state.auxdir if state.native_build else "."))
+    source = absolute(Path(state.project.auxdir if state.build.native_build else "."))
     outputs = {
         (folder / f"{name}{suffix}").resolve()
-        for folder in (source, absolute(Path(state.outdir)))
+        for folder in (source, absolute(Path(state.project.outdir)))
         for suffix in OUT_SUFFIXES
     }
     return frozenset(outputs)
@@ -163,8 +163,8 @@ def watch_all_subprojects(
     for name, alias in targets:
         ok, state = _compile(name, alias)
         base = (
-            Path(state.work_root).resolve()
-            if state is not None and getattr(state, "work_root", None)
+            Path(state.context.work_root).resolve()
+            if state is not None and getattr(state.context, "work_root", None)
             else (root / alias).resolve() if alias else root
         )
         infos[alias] = {
@@ -226,8 +226,8 @@ def watch_all_subprojects(
                 ok, state = _compile(info["name"], key)
                 if state is not None:
                     info["state"] = state
-                    if getattr(state, "work_root", None):
-                        info["root"] = Path(state.work_root).resolve()
+                    if getattr(state.context, "work_root", None):
+                        info["root"] = Path(state.context.work_root).resolve()
                     info["excluded"] = _generated_outputs(state)
                 after = _snapshot(info["root"], info["excluded"], _skip_dirs(key))
                 # 编译期间又保存了文件：保留旧基线，让下一轮立即再编；

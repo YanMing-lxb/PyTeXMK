@@ -52,10 +52,12 @@ def test_recursive_clean_keeps_user_xml_and_tmp(tmp_path, monkeypatch):
     (tmp_path / "data" / "records.xml").write_text("<records/>", encoding="utf-8")
 
     state = SimpleNamespace(
-        aux_regex_files=_aux_patterns(),
-        output_name="main",
-        outdir="Build",
-        out_files=["main.pdf"],
+        project=SimpleNamespace(
+            aux_regex_files=_aux_patterns(),
+            output_name="main",
+            outdir="Build",
+            out_files=["main.pdf"],
+        )
     )
     targets = cli_clean._recursive_clean_targets(
         SimpleNamespace(clean_recursive_out=False), state
@@ -74,21 +76,23 @@ def test_resolve_clean_target_is_best_effort(tmp_path, monkeypatch):
 
     args = SimpleNamespace(document=None)
     state = SimpleNamespace(
-        main_files_in_root=["a", "b"],
-        default_file="main",
-        explicit_default=False,
-        all_magic_comments={},
-        logger=_Logger(),
-        project_name="",
-        output_name="main",
+        project=SimpleNamespace(
+            main_files_in_root=["a", "b"],
+            default_file="main",
+            explicit_default=False,
+            all_magic_comments={},
+            project_name="",
+            output_name="main",
+        ),
+        context=SimpleNamespace(logger=_Logger()),
     )
     bootstrap.resolve_clean_target(args, state)
-    assert state.project_name == ""
-    assert state.output_name == ""
+    assert state.project.project_name == ""
+    assert state.project.output_name == ""
 
-    state.main_files_in_root = ["main"]
+    state.project.main_files_in_root = ["main"]
     bootstrap.resolve_clean_target(args, state)
-    assert (state.project_name, state.output_name) == ("main", "main")
+    assert (state.project.project_name, state.project.output_name) == ("main", "main")
 
 
 def test_clean_recursive_works_without_a_main_file(tmp_path):
@@ -198,12 +202,14 @@ def test_clean_returns_actual_removals(tmp_path, monkeypatch):
     (tmp_path / "main.bbl").write_text("bbl", encoding="utf-8")
     (tmp_path / "main.xdv").write_text("xdv", encoding="utf-8")
     state = SimpleNamespace(
-        auxdir=".",
-        output_name="main",
-        aux_files=["main.aux", "main.log", "main.bbl", "main.xdv"],
-        out_files=["main.pdf"],
-        runtime_dict={},
-        mro=FileMoveRemoveManager(),
+        project=SimpleNamespace(
+            auxdir=".",
+            output_name="main",
+            aux_files=["main.aux", "main.log", "main.bbl", "main.xdv"],
+            out_files=["main.pdf"],
+        ),
+        stats=SimpleNamespace(runtime_dict={}),
+        tools=SimpleNamespace(mro=FileMoveRemoveManager()),
     )
     args = SimpleNamespace(clean_out=False)
 

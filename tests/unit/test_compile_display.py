@@ -239,16 +239,20 @@ def test_cli_has_no_continuation_flag():
 
 def _override_state(tmp_path) -> SimpleNamespace:
     return SimpleNamespace(
-        native_build=True,
-        shell_escape="auto",
-        synctex=True,
-        interaction="",
-        extra_args=[],
-        max_extra_compilations=8,
-        outdir=str(tmp_path / "Build"),
-        auxdir=str(tmp_path / "Auxiliary"),
-        preview_after_compile=False,
-        non_quiet=False,
+        build=SimpleNamespace(
+            native_build=True,
+            shell_escape="auto",
+            synctex=True,
+            interaction="",
+            extra_args=[],
+            max_extra_compilations=8,
+        ),
+        project=SimpleNamespace(
+            outdir=str(tmp_path / "Build"),
+            auxdir=str(tmp_path / "Auxiliary"),
+            non_quiet=False,
+        ),
+        stats=SimpleNamespace(preview_after_compile=False),
     )
 
 
@@ -259,5 +263,5 @@ def test_apply_build_overrides_leaves_synctex_to_config(tmp_path):
     )
     state = _override_state(tmp_path)
     cli_build._apply_build_overrides(args, state)
-    assert state.synctex is True
-    assert state.extra_args == ["-8bit"]
+    assert state.build.synctex is True
+    assert state.build.extra_args == ["-8bit"]

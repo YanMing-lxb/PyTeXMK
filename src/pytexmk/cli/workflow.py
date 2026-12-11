@@ -75,7 +75,7 @@ def _run_workflow(
     # 上下文解析与「配置文件」层参数合并（-pv FILE 会在这一步预览后退出）
     root_cwd = Path.cwd()
     state = bootstrap.bootstrap(args, cp, logger)
-    state.root_cwd = root_cwd
+    state.context.root_cwd = root_cwd
     # 回挂 state 供批次子项目（-ap）读取解析后的主文件/引擎/诊断计数；
     # 单独编译不读该属性，不影响既有流程。
     args._batch_state = state
@@ -124,7 +124,7 @@ def _run_workflow(
 
     if before_build is not None:
         before_build(state)
-    if state.project_name:
+    if state.project.project_name:
         cli_build.run(args, state)
 
     cli_build.finalize(state)

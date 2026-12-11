@@ -10,7 +10,7 @@ from pypdf import PdfWriter
 
 from pytexmk.base.exit import PyTeXMKError
 from pytexmk.cli import cli_watch, workflow
-from pytexmk.cli.state import WorkflowState
+from pytexmk.cli.state import RunContext, WorkflowState
 from pytexmk.core import delivery
 from pytexmk.core.context import AmbiguousProjectError, ContextResolver
 from pytexmk.core.deps import iter_source_files
@@ -24,14 +24,14 @@ _DOCUMENT = r"\documentclass{article}\begin{document}Text\end{document}"
 
 
 def _state(tmp_path, *, native=True):
-    state = WorkflowState(args=SimpleNamespace(), logger=logging.getLogger("test"))
-    state.project_name = state.output_name = "main"
-    state.outdir = str(tmp_path / "custom-output")
-    state.auxdir = str(tmp_path / "custom-aux")
-    state.native_build = native
-    for folder in (state.outdir, state.auxdir):
+    state = WorkflowState(context=RunContext(args=SimpleNamespace(), logger=logging.getLogger("test")))
+    state.project.project_name = state.project.output_name = "main"
+    state.project.outdir = str(tmp_path / "custom-output")
+    state.project.auxdir = str(tmp_path / "custom-aux")
+    state.build.native_build = native
+    for folder in (state.project.outdir, state.project.auxdir):
         Path(folder).mkdir()
-    state.refresh_file_lists()
+    state.project.refresh_file_lists()
     return state
 
 
@@ -45,22 +45,22 @@ def _write_pdf(path):
 def test_recent_pdf_is_preserved_when_engine_outputs_nothing(tmp_path, same_directory, make_plan):
     state = _state(tmp_path)
     if same_directory:
-        state.outdir = state.auxdir
-    old_pdf = Path(state.outdir) / "main.pdf"
+        state.project.outdir = state.project.auxdir
+    old_pdf = Path(state.project.outdir) / "main.pdf"
     _write_pdf(old_pdf)
     old_content = old_pdf.read_bytes()
 
     plan = make_plan(state)
     before = delivery.capture(plan)
     with pytest.raises(PyTeXMKError) as excinfo:
-        delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+        delivery.publish(plan, before, mover=state.tools.mro, runtime=state.stats.runtime_dict)
     assert excinfo.value.code == 5
     assert old_pdf.read_bytes() == old_content
 
 
 def test_publication_failure_does_not_pair_new_synctex_with_previous_pdf(tmp_path, monkeypatch, make_plan):
     state = _state(tmp_path)
-    aux, out = Path(state.auxdir), Path(state.outdir)
+    aux, out = Path(state.project.auxdir), Path(state.project.outdir)
     _write_pdf(out / "main.pdf")
     (out / "main.synctex.gz").write_bytes(b"previous")
     plan = make_plan(state)
@@ -73,9 +73,9 @@ def test_publication_failure_does_not_pair_new_synctex_with_previous_pdf(tmp_pat
         (Path(source) / files[0]).rename(Path(dest) / ".pdf-recovery")
         return 0
 
-    monkeypatch.setattr(state.mro, "move_specific_files", fail_after_staging)
+    monkeypatch.setattr(state.tools.mro, "move_specific_files", fail_after_staging)
     with pytest.raises(PyTeXMKError) as excinfo:
-        delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+        delivery.publish(plan, before, mover=state.tools.mro, runtime=state.stats.runtime_dict)
     assert excinfo.value.code == 5
     assert (out / "main.synctex.gz").read_bytes() == b"previous"
     assert (out / ".pdf-recovery").is_file()
@@ -85,29 +85,29 @@ def test_no_pages_in_final_log_rejects_pdf_left_by_earlier_round(tmp_path, make_
     state = _state(tmp_path)
     plan = make_plan(state)
     before = delivery.capture(plan)
-    aux = Path(state.auxdir)
+    aux = Path(state.project.auxdir)
     _write_pdf(aux / "main.pdf")
     (aux / "main.log").write_text("This is pdfTeX\nNo pages of output.\n", encoding="utf-8")
 
     with pytest.raises(PyTeXMKError) as excinfo:
-        delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+        delivery.publish(plan, before, mover=state.tools.mro, runtime=state.stats.runtime_dict)
     assert excinfo.value.code == 5
-    assert not (Path(state.outdir) / "main.pdf").exists()
+    assert not (Path(state.project.outdir) / "main.pdf").exists()
 
 
 @pytest.mark.parametrize("same_directory", [False, True])
 def test_archiving_new_pdf_replaces_old_synctex_format(tmp_path, same_directory, make_plan):
     state = _state(tmp_path)
     if same_directory:
-        state.outdir = state.auxdir
-    aux, out = Path(state.auxdir), Path(state.outdir)
+        state.project.outdir = state.project.auxdir
+    aux, out = Path(state.project.auxdir), Path(state.project.outdir)
     (out / "main.synctex.gz").write_bytes(b"previous")
     plan = make_plan(state)
     before = delivery.capture(plan)
 
     _write_pdf(aux / "main.pdf")
     (aux / "main.synctex").write_bytes(b"current")
-    delivery.publish(plan, before, mover=state.mro, runtime=state.runtime_dict)
+    delivery.publish(plan, before, mover=state.tools.mro, runtime=state.stats.runtime_dict)
 
     assert (out / "main.synctex").read_bytes() == b"current"
     assert not (out / "main.synctex.gz").exists()
@@ -166,7 +166,7 @@ def test_bibtex_checks_local_style_timestamp(tmp_path, monkeypatch):
 def test_watch_ignores_generated_pdf_but_not_edited_figure(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     state = _state(tmp_path)
-    out = Path(state.outdir)
+    out = Path(state.project.outdir)
     fig = out / "figure.pdf"
     fig.write_bytes(b"initial figure")
     builds, sleeps, scans = [], [], []

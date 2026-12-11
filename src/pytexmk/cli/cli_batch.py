@@ -443,9 +443,9 @@ def run_all_subprojects(args, cp, logger, *, runner, watch_runner=None) -> None:
 
                 state = getattr(sub_args, "_batch_state", None)
                 log_rel = None
-                if not ok and state is not None and state.work_root and state.output_name:
-                    log = Path(state.auxdir) / f"{state.output_name}.log"
-                    path = state.work_root / log
+                if not ok and state is not None and state.context.work_root and state.project.output_name:
+                    log = Path(state.project.auxdir) / f"{state.project.output_name}.log"
+                    path = state.context.work_root / log
                     if path.is_file():
                         log_rel = (
                             path.relative_to(original_cwd).as_posix()

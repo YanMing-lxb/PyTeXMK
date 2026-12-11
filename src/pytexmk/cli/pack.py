@@ -25,7 +25,6 @@ from ..base.messages import (
 from ..base.messages import (
     wrap_display as _wrap_display,
 )
-from ..core.plan import DEFAULT_INDEX_OPTIONS
 from .panel import print_compile_round
 from .state import WorkflowState
 
@@ -119,13 +118,13 @@ def _pack_issue_lines(compat, *, sanitize: bool, verbose: bool = False) -> list[
 
 def print_submission_header(args, state: WorkflowState) -> None:
     print_message(_("开始投稿包处理"), "additional")
-    em = getattr(state, "submission_preset", "default") == "em"
+    em = state.submission.submission_preset == "em"
     _panel_kv(_("处理类型"), _("EM 投稿包") if em else _("普通投稿包"))
     if is_pack_only(args):
-        if getattr(state, "project_name", ""):
-            _panel_kv(_("主文件名"), f"{state.project_name}.tex")
-        if getattr(state, "compiled_program", ""):
-            _panel_kv(_("编译程序"), state.compiled_program)
+        if state.project.project_name:
+            _panel_kv(_("主文件名"), f"{state.project.project_name}.tex")
+        if state.project.compiled_program:
+            _panel_kv(_("编译程序"), state.project.compiled_program)
 
 
 def _print_pack_issues(compat, *, sanitize: bool, verbose: bool) -> None:
@@ -212,8 +211,8 @@ def run_submission_pack(args, state: WorkflowState) -> None:
         validation_warning_items,
     )
 
-    submit_dir = state.submission_output_dir
-    sanitize = not state.submission_keep_preamble
+    submit_dir = state.submission.submission_output_dir
+    sanitize = not state.submission.submission_keep_preamble
     root = Path().resolve()
     verbose = bool(getattr(args, "verbose", False))
     # 打包期内部的 EM 验证构建（解包复编）流水账默认收拢：命令行 / 逐轮横幅 /
@@ -228,21 +227,21 @@ def run_submission_pack(args, state: WorkflowState) -> None:
         with suppressed_output(quiet):
             result = build_pack(
                 Path(),
-                state.project_name,
-                state.outdir,
-                state.auxdir,
-                pdf_name=state.output_name,
+                state.project.project_name,
+                state.project.outdir,
+                state.project.auxdir,
+                pdf_name=state.project.output_name,
                 submit_dir=submit_dir,
                 # 开关全部来自配置文件 [submission]；命令行不再暴露 include-bib / pack-verify。
                 sanitize=sanitize,
-                reproducible=state.submission_reproducible,
-                preset=getattr(state, "submission_preset", "default"),
-                engine=getattr(state, "compiled_program", None),
-                shell_escape=getattr(state, "shell_escape", "true"),
-                interaction=getattr(state, "interaction", None) or None,
+                reproducible=state.submission.submission_reproducible,
+                preset=state.submission.submission_preset,
+                engine=state.project.compiled_program,
+                shell_escape=state.build.shell_escape,
+                interaction=state.build.interaction or None,
                 extra_args=getattr(args, "extra_args", None),
-                max_extra=getattr(state, "max_extra_compilations", 8),
-                index=getattr(state, "index_options", DEFAULT_INDEX_OPTIONS),
+                max_extra=state.build.max_extra_compilations,
+                index=state.project.index_options,
                 on_validation_start=on_validation_start,
                 on_validation_round=print_compile_round,
             )
@@ -256,13 +255,13 @@ def run_submission_pack(args, state: WorkflowState) -> None:
         _panel_kv(_("原因"), str(exc), value_style="red")
         _panel_kv(
             _("可执行命令"),
-            f"pytexmk -f {state.project_name}.tex",
+            f"pytexmk -f {state.project.project_name}.tex",
             value_style="dim",
         )
 
-        old_pack = (root / submit_dir) / f"{state.project_name}-submission.zip"
-        if getattr(state, "submission_preset", "default") == "em":
-            old_pack = old_pack.with_name(f"{state.project_name}-em-submission.zip")
+        old_pack = (root / submit_dir) / f"{state.project.project_name}-submission.zip"
+        if state.submission.submission_preset == "em":
+            old_pack = old_pack.with_name(f"{state.project.project_name}-em-submission.zip")
         if old_pack.exists():
             _panel_kv(_("旧包状态"), _("保留未改动: ") + _relative(old_pack, root))
         else:
@@ -306,7 +305,7 @@ def run_submission_pack(args, state: WorkflowState) -> None:
 
     size_mb = result.zip_path.stat().st_size / 1024 / 1024
 
-    preset = getattr(state, "submission_preset", "default")
+    preset = state.submission.submission_preset
     em_preset = preset == "em"
 
     if validation is not None:
@@ -353,7 +352,7 @@ def run_submission_pack(args, state: WorkflowState) -> None:
         _panel_kv(_("PDF 产物"), _("源码包不附编译 PDF"), value_style="dim")
     elif result.pdf_bytes is None:
         pdf_rel = _relative(
-            Path(state.outdir) / f"{state.output_name or state.project_name}.pdf",
+            Path(state.project.outdir) / f"{state.project.output_name or state.project.project_name}.pdf",
             root,
         )
         _panel_kv(

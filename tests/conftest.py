@@ -118,28 +118,34 @@ def make_plan():
     from pytexmk.core.plan import BuildPlan
 
     def _make(state, **overrides) -> BuildPlan:
-        args = getattr(state, "args", None)
+        def _read(group, name, default):
+            group_obj = getattr(state, group, None)
+            if group_obj is not None:
+                return getattr(group_obj, name, default)
+            return getattr(state, name, default)
+
+        args = _read("context", "args", None)
         fields = {
             "project_name": (
-                getattr(state, "project_name", "")
-                or getattr(state, "output_name", "")
+                _read("project", "project_name", "")
+                or _read("project", "output_name", "")
                 or "main"
             ),
-            "engine": getattr(state, "compiled_program", "XeLaTeX"),
-            "out_files": tuple(getattr(state, "out_files", ()) or ()),
-            "aux_files": tuple(getattr(state, "aux_files", ()) or ()),
-            "outdir": getattr(state, "outdir", "Build"),
-            "auxdir": getattr(state, "auxdir", "Auxiliary"),
-            "non_quiet": bool(getattr(state, "non_quiet", False)),
+            "engine": _read("project", "compiled_program", "XeLaTeX"),
+            "out_files": tuple(_read("project", "out_files", ()) or ()),
+            "aux_files": tuple(_read("project", "aux_files", ()) or ()),
+            "outdir": _read("project", "outdir", "Build"),
+            "auxdir": _read("project", "auxdir", "Auxiliary"),
+            "non_quiet": bool(_read("project", "non_quiet", False)),
             "draft": bool(getattr(args, "draft", False)),
             "force_rebuild": bool(getattr(args, "force_rebuild", False)),
-            "shell_escape": getattr(state, "shell_escape", "true"),
-            "synctex": bool(getattr(state, "synctex", True)),
-            "native": bool(getattr(state, "native_build", False)),
-            "extra_args": tuple(getattr(state, "extra_args", ()) or ()),
-            "interaction": getattr(state, "interaction", "") or None,
-            "jobname": getattr(state, "output_name", "") or None,
-            "max_extra": getattr(state, "max_extra_compilations", 8),
+            "shell_escape": _read("build", "shell_escape", "true"),
+            "synctex": bool(_read("build", "synctex", True)),
+            "native": bool(_read("build", "native_build", False)),
+            "extra_args": tuple(_read("build", "extra_args", ()) or ()),
+            "interaction": _read("build", "interaction", "") or None,
+            "jobname": _read("project", "output_name", "") or None,
+            "max_extra": _read("build", "max_extra_compilations", 8),
         }
         fields.update(overrides)
         return BuildPlan(**fields)

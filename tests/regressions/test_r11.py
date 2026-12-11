@@ -46,10 +46,13 @@ def test_preflight_block_exits_nonzero(tmp_path):
 def test_skipped_finish_compile_reads_log_and_hints(capsys, monkeypatch):
     """跳过编译仍要生成摘要；错误计数可见，但不再自己拼 -r 出口。"""
     state = SimpleNamespace(
-        project_name="main",
-        output_name="main",
-        auxdir="Auxiliary",
-        runtime_dict={},
+        context=SimpleNamespace(args=None),
+        project=SimpleNamespace(
+            project_name="main",
+            output_name="main",
+            auxdir="Auxiliary",
+        ),
+        stats=SimpleNamespace(runtime_dict={}),
     )
     summary = LogSummary(
         warnings=2,
@@ -77,13 +80,16 @@ def test_skipped_finish_compile_reads_log_and_hints(capsys, monkeypatch):
 def test_compile_routes_skip_through_finish(monkeypatch):
     """跳过分支必须走 _finish_compile(status="skipped")，不能提前 return。"""
     state = SimpleNamespace(
-        project_name="main",
-        output_name="main",
-        outdir="Build",
-        auxdir="Auxiliary",
-        aux_files=[],
-        runtime_dict={},
-        preflight_enabled=False,
+        context=SimpleNamespace(args=None),
+        project=SimpleNamespace(
+            project_name="main",
+            output_name="main",
+            outdir="Build",
+            auxdir="Auxiliary",
+            aux_files=[],
+        ),
+        build=SimpleNamespace(preflight_enabled=False),
+        stats=SimpleNamespace(runtime_dict={}),
     )
     args = SimpleNamespace(clean=False, clean_out=False, pdf_repair=False)
     calls = {}

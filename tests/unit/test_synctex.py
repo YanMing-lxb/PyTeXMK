@@ -73,11 +73,11 @@ def test_aux_regex_escapes_inner_dots():
     import argparse
     import logging
 
-    from pytexmk.cli.state import WorkflowState
+    from pytexmk.cli.state import RunContext, WorkflowState
 
-    state = WorkflowState(args=argparse.Namespace(), logger=logging.getLogger())
-    state.output_name = "main"
-    state.refresh_file_lists()
-    patterns = [re.compile(pattern) for pattern in state.aux_regex_files]
+    state = WorkflowState(context=RunContext(args=argparse.Namespace(), logger=logging.getLogger()))
+    state.project.output_name = "main"
+    state.project.refresh_file_lists()
+    patterns = [re.compile(pattern) for pattern in state.project.aux_regex_files]
     assert not any(pattern.match("x.runXxml") for pattern in patterns)
     assert any(pattern.match("main.run.xml") for pattern in patterns)

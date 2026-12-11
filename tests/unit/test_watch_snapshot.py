@@ -89,11 +89,13 @@ def test_watch_all_compiles_each_target_then_exits_on_interrupt(tmp_path, monkey
         root = tmp_path / alias if alias else tmp_path
         calls.append(alias)
         child._batch_state = SimpleNamespace(
-            work_root=root,
-            output_name="main",
-            auxdir="Auxiliary",
-            native_build=True,
-            outdir="Build",
+            context=SimpleNamespace(work_root=root),
+            project=SimpleNamespace(
+                output_name="main",
+                auxdir="Auxiliary",
+                outdir="Build",
+            ),
+            build=SimpleNamespace(native_build=True),
         )
 
     monkeypatch.setattr("pytexmk.cli.workflow.run_workflow", fake_run)

@@ -38,9 +38,11 @@ def _detector(auxdir: str = AUX) -> CompilationDetector:
 
 def _state(auxdir: str = AUX, output_name: str = "main") -> SimpleNamespace:
     return SimpleNamespace(
-        auxdir=auxdir,
-        output_name=output_name,
-        aux_files=[f"{output_name}.aux", f"{output_name}.idx", f"{output_name}.ind"],
+        project=SimpleNamespace(
+            auxdir=auxdir,
+            output_name=output_name,
+            aux_files=[f"{output_name}.aux", f"{output_name}.idx", f"{output_name}.ind"],
+        )
     )
 
 
@@ -50,12 +52,12 @@ def _plan(state: SimpleNamespace) -> BuildPlan:
         project_name="main",
         engine="XeLaTeX",
         out_files=("main.pdf",),
-        aux_files=tuple(state.aux_files),
+        aux_files=tuple(state.project.aux_files),
         outdir="Build",
-        auxdir=state.auxdir,
+        auxdir=state.project.auxdir,
         non_quiet=False,
         draft=False,
-        jobname=state.output_name,
+        jobname=state.project.output_name,
     )
 
 
@@ -149,11 +151,11 @@ def test_collect_named_index_aux_adds_stems(tmp_path, monkeypatch):
     (tmp_path / AUX / "main.idx").write_text("x", encoding="utf-8")
     state = _state()
     _collect_named_index_aux(state)
-    assert "author.idx" in state.aux_files
-    assert "author.ind" in state.aux_files
-    assert "author.ilg" in state.aux_files
+    assert "author.idx" in state.project.aux_files
+    assert "author.ind" in state.project.aux_files
+    assert "author.ilg" in state.project.aux_files
     # 与 jobname 同名的那份不重复添加
-    assert state.aux_files.count("main.idx") == 1
+    assert state.project.aux_files.count("main.idx") == 1
 
 
 def test_sweep_stale_root_aux_removes_shadowed_copies(tmp_path, monkeypatch):
@@ -174,7 +176,7 @@ def test_sweep_stale_root_aux_moves_orphan_copies(tmp_path, monkeypatch):
     (tmp_path / AUX).mkdir()
     (tmp_path / "author.idx").write_text("keep\n", encoding="utf-8")
     state = _state()
-    state.aux_files.append("author.idx")
+    state.project.aux_files.append("author.idx")
     delivery.sweep_stale_root_aux(_plan(state))
     assert not (tmp_path / "author.idx").exists()
     assert (tmp_path / AUX / "author.idx").read_text(encoding="utf-8") == "keep\n"
@@ -187,6 +189,6 @@ def test_sweep_stale_root_aux_leaves_unrelated_files(tmp_path, monkeypatch):
     (tmp_path / "main.bbl").write_text("user bbl\n", encoding="utf-8")
     (tmp_path / AUX / "main.bbl").write_text("generated\n", encoding="utf-8")
     state = _state()
-    state.aux_files.append("main.bbl")
+    state.project.aux_files.append("main.bbl")
     delivery.sweep_stale_root_aux(_plan(state))
     assert Path("main.bbl").exists()

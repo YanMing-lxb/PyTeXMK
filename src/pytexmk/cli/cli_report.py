@@ -33,7 +33,7 @@ def _report_rel(path: Path | str) -> str:
 
 def handle(state: WorkflowState) -> None:
     """为 ``-r`` 生成报告；不进入编译流程。"""
-    jobname = state.output_name
+    jobname = state.project.output_name
     if not jobname:
         console.print(
             "[bold red]" + _("无法确定主文件，不能定位最近一次编译日志") + "[/bold red]"
@@ -42,9 +42,9 @@ def handle(state: WorkflowState) -> None:
 
     try:
         json_path, reason = generate_report_from_latest_log(
-            state.auxdir,
+            state.project.auxdir,
             jobname,
-            root_file=f"{state.project_name}.tex",
+            root_file=f"{state.project.project_name}.tex",
         )
     except ReportWriteError as exc:
         console.print(str(exc), style="bold red", markup=False)
@@ -57,7 +57,7 @@ def handle(state: WorkflowState) -> None:
         )
         exit_pytexmk(EXIT_ERROR)
 
-    md_path = Path(state.auxdir) / f"{jobname}.pytexmk-report.md"
+    md_path = Path(state.project.auxdir) / f"{jobname}.pytexmk-report.md"
     result = export_report(json_path, md_path)
     if not result.ok:
         print_report_error(result)

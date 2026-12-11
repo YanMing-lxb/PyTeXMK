@@ -46,9 +46,9 @@ class _CleanResult:
 
 def _clean_elapsed(state: WorkflowState) -> float:
     """清理动作的墙钟耗时：优先单调时钟，退化为开始时间戳。"""
-    if state.start_perf is not None:
-        return max(time.perf_counter() - state.start_perf, 0.0)
-    return max((time.time() - state.start_time.timestamp()), 0.0)
+    if state.stats.start_perf is not None:
+        return max(time.perf_counter() - state.stats.start_perf, 0.0)
+    return max((time.time() - state.stats.start_time.timestamp()), 0.0)
 
 
 def _clean_mode_label(args) -> str:
@@ -151,8 +151,8 @@ def clean_recursive(args, state: WorkflowState) -> None:
     build_paths = _recursive_build_targets(args, state)
     targets = _recursive_clean_targets(args, state, build_paths=build_paths)
     build_set = set(build_paths)
-    removed, failed = state.mro.remove_paths(targets)
-    state.runtime_dict["clear_all_aux_auxdir"] = 0
+    removed, failed = state.tools.mro.remove_paths(targets)
+    state.stats.runtime_dict["clear_all_aux_auxdir"] = 0
 
     # Build 行是“实际删掉了哪些输出”：删失败的 PDF 只能留在失败块里，
     # 不能再算进 Build 的数量与文件名，否则与 `已删除文件` 自相矛盾。
@@ -178,25 +178,25 @@ def _recursive_clean_targets(
     """递归清理的实际目标清单（后缀匹配，无保护清单）。
 
     ``-Ca`` 额外把 outdir 里的主输出文件（PDF / SyncTeX）纳入同一清单；
-    ``-ca`` 不删任何输出。主文件名未确定时 ``state.output_name`` 为空，
+    ``-ca`` 不删任何输出。主文件名未确定时 ``state.project.output_name`` 为空，
     此时不会加入 ``.pdf``/``.synctex.gz`` 这类无主名称。
     """
     if build_paths is None:
         build_paths = _recursive_build_targets(args, state)
-    return list(dict.fromkeys([*iter_matched_files(".", state.aux_regex_files), *build_paths]))
+    return list(dict.fromkeys([*iter_matched_files(".", state.project.aux_regex_files), *build_paths]))
 
 
 def _recursive_build_targets(args, state: WorkflowState) -> list[Path]:
     """``-Ca`` 额外要删的输出文件（PDF/SyncTeX 等）；``-ca`` 返回空清单。"""
     if not getattr(args, "clean_recursive_out", False):
         return []
-    outdir = Path(state.outdir)
+    outdir = Path(state.project.outdir)
     targets = [
         candidate
-        for name in state.out_files
-        if state.output_name and (candidate := outdir / name).is_file()
+        for name in state.project.out_files
+        if state.project.output_name and (candidate := outdir / name).is_file()
     ]
-    if getattr(state, "config_dict", None) is not None:
+    if getattr(state.context, "config_dict", None) is not None:
         targets.extend(_subproject_output_targets(state))
     return list(dict.fromkeys(targets))
 
@@ -208,7 +208,7 @@ def _subproject_output_targets(state: WorkflowState) -> list[Path]:
 
     root = Path.cwd().resolve()
     resolver = ContextResolver(None)
-    config = state.config_dict
+    config = state.context.config_dict
     sources = {
         root / entry.rel / f"{name}.tex"
         for entry in discover_subprojects(root, config)
@@ -229,7 +229,7 @@ def _subproject_output_targets(state: WorkflowState) -> list[Path]:
     for source in sorted(sources):
         if not source.is_file() or not source.resolve().is_relative_to(root):
             continue
-        magic = state.mfo.search_magic_comments([source], ["outdir"])
+        magic = state.tools.mfo.search_magic_comments([source], ["outdir"])
         outdir = (source.parent / magic.get("outdir", {}).get(source, default_outdir)).resolve()
         if not outdir.is_relative_to(root):
             continue
@@ -247,18 +247,18 @@ def _clean(args, state: WorkflowState) -> tuple[list[Path], list[tuple[Path, str
     任何文件，计数因此为 0。
     """
     # 命名索引（author.idx/ind）与多套 glossary 产物不在静态列表里，先补齐
-    state.aux_files = list(
-        delivery.named_index_aux(state.auxdir, state.output_name, state.aux_files)
+    state.project.aux_files = list(
+        delivery.named_index_aux(state.project.auxdir, state.project.output_name, state.project.aux_files)
     )
 
     # -c 只看辅助目录；-C 再连同项目根目录里的同名副本一起清理。
-    folders = [state.auxdir]
-    if args.clean_out and not delivery.same_directory(state.auxdir, "."):
+    folders = [state.project.auxdir]
+    if args.clean_out and not delivery.same_directory(state.project.auxdir, "."):
         folders.append(".")
 
     targets: list[Path] = []
     for folder in folders:
-        for name in state.aux_files:
+        for name in state.project.aux_files:
             candidate = Path(folder) / name
             if candidate.exists() and candidate not in targets:
                 targets.append(candidate)
@@ -269,28 +269,28 @@ def _clean(args, state: WorkflowState) -> tuple[list[Path], list[tuple[Path, str
     failed: list[tuple[Path, str]] = []
     for folder in folders:
         folder_targets = [path for path in targets if path.parent == Path(folder)]
-        timed = time_count(state.mro.remove_paths, folder_targets)
+        timed = time_count(state.tools.mro.remove_paths, folder_targets)
         removed.extend(timed.value[0])
         failed.extend(timed.value[1])
-        key = "clear_aux_auxdir" if folder == state.auxdir else "clear_aux_root"
-        state.runtime_dict[key] = timed.seconds
+        key = "clear_aux_auxdir" if folder == state.project.auxdir else "clear_aux_root"
+        state.stats.runtime_dict[key] = timed.seconds
 
     # 构建基线必须同步作废：否则下次编译会把"已删除的产物"误判为"未变动"
-    discard_build_state(state.auxdir, state.output_name)
+    discard_build_state(state.project.auxdir, state.project.output_name)
 
     build_paths: list[Path] = []
     if args.clean_out:
         out_targets: list[Path] = []
-        if state.output_name:
-            for name in state.out_files:
-                candidate = Path(state.outdir) / name
+        if state.project.output_name:
+            for name in state.project.out_files:
+                candidate = Path(state.project.outdir) / name
                 if candidate.exists() and candidate not in targets:
                     out_targets.append(candidate)
-        timed_out = time_count(state.mro.remove_paths, out_targets)
+        timed_out = time_count(state.tools.mro.remove_paths, out_targets)
         removed.extend(timed_out.value[0])
         failed.extend(timed_out.value[1])
         build_paths = list(timed_out.value[0])
-        state.runtime_dict["clear_out_outdir"] = timed_out.seconds
+        state.stats.runtime_dict["clear_out_outdir"] = timed_out.seconds
 
     in_build = set(build_paths)
     return _CleanResult(

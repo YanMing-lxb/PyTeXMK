@@ -189,13 +189,25 @@ def test_submission_pack_uses_config_flags(tmp_path, monkeypatch):
     monkeypatch.setattr(submission, "build_pack", fake_build_pack)
 
     state = SimpleNamespace(
-        project_name="main",
-        outdir="Build",
-        auxdir="Auxiliary",
-        output_name="main",
-        submission_reproducible=False,
-        submission_output_dir="./Out/",
-        submission_keep_preamble=True,
+        project=SimpleNamespace(
+            project_name="main",
+            outdir="Build",
+            auxdir="Auxiliary",
+            output_name="main",
+            compiled_program="XeLaTeX",
+            index_options=None,
+        ),
+        build=SimpleNamespace(
+            shell_escape="true",
+            interaction=None,
+            max_extra_compilations=8,
+        ),
+        submission=SimpleNamespace(
+            submission_reproducible=False,
+            submission_output_dir="./Out/",
+            submission_keep_preamble=True,
+            submission_preset="default",
+        ),
     )
     args = SimpleNamespace()
     cli_pack.run_submission_pack(args, state)

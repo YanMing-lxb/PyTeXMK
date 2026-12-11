@@ -22,22 +22,25 @@ from pytexmk.cli import bootstrap
 from pytexmk.cli import build as cli_build
 from pytexmk.cli import clean as cli_clean
 from pytexmk.cli import inspect as cli_config
-from pytexmk.cli.state import WorkflowState
+from pytexmk.cli.state import RunContext, WorkflowState
 from pytexmk.core import delivery, submission
 from pytexmk.core import integrity as aux_repair
 
 
 def _workflow_state(**overrides) -> WorkflowState:
-    state = WorkflowState(args=SimpleNamespace(), logger=logging.getLogger("test"))
-    state.project_name = "main"
-    state.output_name = "main"
-    state.outdir = "./Build/"
-    state.auxdir = "./Auxiliary/"
-    state.native_build = True
-    state.synctex = True
-    state.refresh_file_lists()
+    state = WorkflowState(context=RunContext(args=SimpleNamespace(), logger=logging.getLogger("test")))
+    state.project.project_name = "main"
+    state.project.output_name = "main"
+    state.project.outdir = "./Build/"
+    state.project.auxdir = "./Auxiliary/"
+    state.build.native_build = True
+    state.build.synctex = True
+    state.project.refresh_file_lists()
     for key, value in overrides.items():
-        setattr(state, key, value)
+        if key == "preview_after_compile":
+            state.stats.preview_after_compile = value
+        else:
+            setattr(state, key, value)
     return state
 
 
@@ -68,9 +71,9 @@ def test_plain_synctex_is_in_clean_patterns_and_output_list(tmp_path, monkeypatc
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.synctex").write_text("plain", encoding="utf-8")
     state = _workflow_state()
-    assert "main.synctex" in state.out_files
-    assert "main.synctex.gz" in state.out_files
-    assert any(re.fullmatch(pattern, "main.synctex") for pattern in state.aux_regex_files)
+    assert "main.synctex" in state.project.out_files
+    assert "main.synctex.gz" in state.project.out_files
+    assert any(re.fullmatch(pattern, "main.synctex") for pattern in state.project.aux_regex_files)
 
     targets = cli_clean._recursive_clean_targets(  # noqa: SLF001
         SimpleNamespace(clean_recursive_out=False), state
@@ -146,34 +149,34 @@ def test_explain_applies_cli_overrides_without_side_effects(tmp_path, monkeypatc
     stale.write_bytes(b"old")
 
     state = _workflow_state(preview_after_compile=True)
-    state.interaction = "batchmode"  # 只来自 [build] interaction，命令行没有该开关
+    state.build.interaction = "batchmode"  # 只来自 [build] interaction，命令行没有该开关
     args = SimpleNamespace(
         extra_args=["-pa=-8bit"],
         draft=False,
     )
-    state.args = args
+    state.context.args = args
     cli_build.apply_effective_build_plan(args, state)  # noqa: SLF001
     assert stale.exists()  # --explain 不应顺手删旧 sidecar
 
-    assert state.native_build is True
-    assert state.synctex is True
-    assert state.interaction == "batchmode"
-    assert state.extra_args == ["-pa=-8bit"]
-    assert state.preview_after_compile is True
+    assert state.build.native_build is True
+    assert state.build.synctex is True
+    assert state.build.interaction == "batchmode"
+    assert state.build.extra_args == ["-pa=-8bit"]
+    assert state.stats.preview_after_compile is True
 
     cli_config.explain(state)
     out = capsys.readouterr().out
     assert "batchmode" in out
     assert "-pa=-8bit" in out
     # 面板路径相对项目根显示：Build/main.pdf，而不是 tmp 下的绝对路径
-    pdf_rel = (Path(state.outdir) / "main.pdf").resolve().relative_to(Path.cwd()).as_posix()
+    pdf_rel = (Path(state.project.outdir) / "main.pdf").resolve().relative_to(Path.cwd()).as_posix()
     assert pdf_rel in out
 
 
 def test_explain_does_not_open_pdf_for_pv(tmp_path, monkeypatch):
     """`--explain -pv FILE` 是只读解释，不能先把用户的 PDF 拉起来。"""
     state = _workflow_state()
-    state.pfo = SimpleNamespace(pdf_preview=lambda *_a: pytest.fail("不应预览"))
-    state.args = SimpleNamespace(pdf_preview="main", document=None, explain=True)
+    state.tools.pfo = SimpleNamespace(pdf_preview=lambda *_a: pytest.fail("不应预览"))
+    state.context.args = SimpleNamespace(pdf_preview="main", document=None, explain=True)
 
     bootstrap._apply_pdf_preview(state)  # noqa: SLF001

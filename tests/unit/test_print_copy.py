@@ -1,34 +1,41 @@
 """B 类「文案与实现对齐」回归：explain 默认交互模式、-ls 写回语义、-ap 帮助转义、epilog 退出码。"""
 
+import logging
 from types import SimpleNamespace
 
 import pytest
 
 from pytexmk.cli import cli_args, cli_early
 from pytexmk.cli import inspect as cli_config
-from pytexmk.cli.state import WorkflowState
+from pytexmk.cli.state import RunContext, WorkflowState
+
+
+def _explain_state(**build_overrides):
+    state = WorkflowState(
+        context=RunContext(args=SimpleNamespace(draft=False), logger=logging.getLogger("test"))
+    )
+    state.project.project_name = "main"
+    state.project.output_name = None
+    state.project.compiled_program = "XeLaTeX"
+    state.project.outdir = "Build"
+    state.project.auxdir = "Auxiliary"
+    state.project.non_quiet = False
+    state.build.native_build = True
+    state.build.shell_escape = "auto"
+    state.build.synctex = True
+    state.build.extra_args = []
+    state.build.max_extra_compilations = 8
+    state.build.preflight_enabled = True
+    state.stats.preview_after_compile = False
+    state.submission.submission_output_dir = "./Submission/"
+    for key, value in build_overrides.items():
+        setattr(state.build, key, value)
+    return state
 
 
 def test_explain_shows_effective_interaction_mode(capsys):
     """未显式设置 interaction 时，安静模式也用 nonstopmode（quiet 只管显示）。"""
-    state = SimpleNamespace(
-        interaction="",
-        non_quiet=False,
-        project_name="main",
-        output_name=None,
-        compiled_program="XeLaTeX",
-        native_build=True,
-        outdir="Build",
-        auxdir="Auxiliary",
-        shell_escape="auto",
-        synctex=True,
-        extra_args=[],
-        max_extra_compilations=8,
-        preview_after_compile=False,
-        submission_output_dir="./Submission/",
-        preflight_enabled=True,
-        args=SimpleNamespace(draft=False),
-    )
+    state = _explain_state(interaction="")
     cli_config.explain(state)
     out = capsys.readouterr().out
 
@@ -37,24 +44,7 @@ def test_explain_shows_effective_interaction_mode(capsys):
 
 
 def test_explain_keeps_explicit_interaction(capsys):
-    state = SimpleNamespace(
-        interaction="errorstopmode",
-        non_quiet=False,
-        project_name="main",
-        output_name=None,
-        compiled_program="XeLaTeX",
-        native_build=True,
-        outdir="Build",
-        auxdir="Auxiliary",
-        shell_escape="auto",
-        synctex=False,
-        extra_args=[],
-        max_extra_compilations=8,
-        preview_after_compile=False,
-        submission_output_dir="./Submission/",
-        preflight_enabled=True,
-        args=SimpleNamespace(draft=False),
-    )
+    state = _explain_state(interaction="errorstopmode", synctex=False)
     cli_config.explain(state)
     out = capsys.readouterr().out
 
@@ -235,6 +225,13 @@ def test_workflow_state_has_attributes_used_by_explain():
     """explain 依赖的属性在 WorkflowState 上真实存在（避免测试与实现漂移）。"""
     import logging
 
-    state = WorkflowState(args=SimpleNamespace(), logger=logging.getLogger("test"))
-    for attr in ("interaction", "non_quiet", "project_name", "output_name", "compiled_program"):
-        assert hasattr(state, attr)
+    state = WorkflowState(context=RunContext(args=SimpleNamespace(), logger=logging.getLogger("test")))
+    for attr in (
+        "build.interaction",
+        "project.non_quiet",
+        "project.project_name",
+        "project.output_name",
+        "project.compiled_program",
+    ):
+        owner, name = attr.split(".", 1)
+        assert hasattr(getattr(state, owner), name)
