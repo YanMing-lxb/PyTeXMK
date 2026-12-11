@@ -20,7 +20,8 @@ from .diagnostics_view import (
     report_failure,
     report_summary,
 )
-from .pack import is_pack_only, print_submission_header, run_submission_pack
+from .pack import is_pack_only, run_submission_pack
+from .pack_view import print_submission_header
 from .panel import CuratedPanel, is_curated
 from .pdf_view import repair as repair_pdfs
 from .state import WorkflowState
@@ -46,7 +47,7 @@ def run(args, state: WorkflowState, *, output=None) -> None:
             exit_pytexmk(EXIT_ERROR)
         return
     if getattr(args, "submission_pack", False):
-        print_submission_header(args, state)
+        print_submission_header(state, is_pack_only(args))
     if is_pack_only(args):
         run_submission_pack(args, state)
         return

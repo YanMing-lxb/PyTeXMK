@@ -67,7 +67,7 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("cli/pack.py", "run_submission_validation", "core.submission"): (
         "cli-dispatch", "打包入口延迟导入，保留测试替换点并减轻启动负担",
     ),
-    ("cli/pack.py", "_render_success_panel", "core.submission"): (
+    ("cli/pack_view.py", "_render_success_panel", "core.submission"): (
         "cli-dispatch", "成功面板按需取投稿包计数与警告工具",
     ),
     ("cli/workflow.py", "_handle_readonly", "cli.cli_report"): (
