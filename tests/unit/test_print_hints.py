@@ -20,15 +20,15 @@ def _report(*entries):
 
 
 def test_pytexlogs_command_uses_subcommand_and_quotes_spaces():
-    assert diagnostics._pytexlogs_command("export", "Build/main.log", "--format", "json") == (
+    assert diagnostics_view._pytexlogs_command("export", "Build/main.log", "--format", "json") == (
         "pytexlogs export Build/main.log --format json"
     )
-    quoted = diagnostics._pytexlogs_command("summary", "Auxiliary/main dir/main.log", "--max-entries", "0")
+    quoted = diagnostics_view._pytexlogs_command("summary", "Auxiliary/main dir/main.log", "--max-entries", "0")
     assert quoted == 'pytexlogs summary "Auxiliary/main dir/main.log" --max-entries 0'
 
 
 def test_failure_hint_prints_executable_export_command(monkeypatch, capsys):
-    many = [_entry("error", f"Undefined control sequence {i}", line=i) for i in range(diagnostics.MAX_FAILURE_ERRORS + 2)]
+    many = [_entry("error", f"Undefined control sequence {i}", line=i) for i in range(diagnostics_view.MAX_FAILURE_ERRORS + 2)]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*many))
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
 
@@ -43,7 +43,7 @@ def test_failure_hint_prints_executable_export_command(monkeypatch, capsys):
 
 def test_success_hint_prints_executable_summary_command(monkeypatch, capsys):
     many = [_entry("warning", f"LaTeX Warning: Reference `r{i}' undefined on input line {i}.", line=i)
-            for i in range(diagnostics.MAX_SUCCESS_WARNINGS + 2)]
+            for i in range(diagnostics_view.MAX_SUCCESS_WARNINGS + 2)]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*many))
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
 
@@ -67,7 +67,7 @@ def test_report_summary_counts_levels(monkeypatch):
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
 
-    summary = diagnostics.report_summary("main", "Auxiliary", "main.tex")
+    summary = diagnostics.analyze_summary("main", "Auxiliary", "main.tex")
 
     assert isinstance(summary, LogSummary)
     assert (summary.errors, summary.warnings, summary.typesetting) == (1, 2, 1)

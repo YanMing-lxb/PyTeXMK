@@ -13,7 +13,7 @@ from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
 from pytexmk.core import delivery
 from pytexmk.core.deps import tool_input_files
-from pytexmk.core.diagnostics import LogSummary, report_summary
+from pytexmk.core.diagnostics import LogSummary, analyze_summary
 from pytexmk.core.engine import _persist_build_state
 from pytexmk.core.preflight import check_project
 from pytexmk.core.state import BuildState
@@ -333,7 +333,7 @@ def test_limit_and_tool_pending_are_not_converged(tmp_path, monkeypatch):
 
 def test_diagnostics_unavailable_is_not_zero_warnings(tmp_path):
     """日志缺失时 summary 必须带 available=False，门禁才能拒绝放行。"""
-    summary = report_summary("main", str(tmp_path / "Build"), root_file="main.tex")
+    summary = analyze_summary("main", str(tmp_path / "Build"), root_file="main.tex")
     assert isinstance(summary, LogSummary)
     assert summary.available is False
     assert summary.source == "unavailable"

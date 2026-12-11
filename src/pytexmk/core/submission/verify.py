@@ -140,23 +140,21 @@ def _default_em_validator(
         | {m.group(1) for m in _NO_FILE_RE.finditer(log_content)}
     )
 
-    from ..diagnostics import report_summary
+    from ..diagnostics import analyze_summary
 
     with contextlib.chdir(unpacked):
-        summary = report_summary(
+        summary = analyze_summary(
             project_name,
             str(log_path.parent if log_path is not None else aux_dir),
             root_file=f"{project_name}.tex",
             translate_fn=set_language("diagnostics"),
-            capture=True,
-            include_summary_command=False,
         )
     validation.round_times = round_times
     validation.summary_available = summary.available
     validation.summary_errors = summary.errors
     validation.summary_warnings = summary.warnings
     validation.summary_typesetting = summary.typesetting
-    validation.warning_block = summary.warning_block
+    validation.warning_summary = summary
 
     pdf_path: Path | None = None
     for base in (out_dir, unpacked):

@@ -25,6 +25,7 @@ from ..base.messages import (
 from ..base.messages import (
     wrap_display as _wrap_display,
 )
+from .diagnostics_view import render_warning_block
 from .panel import print_compile_round
 from .state import WorkflowState
 
@@ -196,10 +197,12 @@ def _print_validation_summary(validation, *, verbose: bool) -> None:
         _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
     if validation.undefined_citations:
         _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
-    if verbose and validation.warning_block:
-        console.print()
-        for line in validation.warning_block.splitlines():
-            console.print(Text(line))
+    if verbose and validation.warning_summary is not None:
+        block = render_warning_block(validation.warning_summary)
+        if block:
+            console.print()
+            for line in block.splitlines():
+                console.print(Text(line))
 
 
 def run_submission_pack(args, state: WorkflowState) -> None:

@@ -15,23 +15,17 @@
 ``text``，供编辑器插件或 CI 直接跳到出错行，不必再解析人类可读输出。
 """
 
-import io
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from pytexmk.base.i18n import get_locale_lang, set_language
-from pytexmk.base.layout import get_text_len, total_len
 
 _ = set_language("diagnostics")
 
 logger = logging.getLogger(__name__)
 
-MAX_FAILURE_ERRORS = 5
-#: 成功摘要里**每个「等级 × 类别」分组**最多展示的警告条数，交给 PyTeXLogs 的
-#: ``print_summary(max_entries=)`` 执行；``None`` 是全量口径，不要改成传 ``None``。
-MAX_SUCCESS_WARNINGS = 3
 #: ``--json`` 载荷里最多带多少条问题条目；全量请配合 ``--report`` 导出。
 MAX_JSON_ISSUES = 20
 
@@ -130,7 +124,7 @@ def _entry_hint(entry, *, jobname: str, root_file: str | None, tool_name: str | 
     )
 
 
-def _parsed_logs(entries) -> list:
+def parsed_logs(entries) -> list:
     """把条目按工具分组，转成 PyTeXLogs 摘要渲染器要的 ``ParsedLog``。
 
     ``_iter_entries`` 返回的是 ``ToolResultReport`` 里的字符串等级条目；摘要
@@ -163,96 +157,6 @@ def _parsed_logs(entries) -> list:
             )
         )
     return logs
-
-
-def _render_groups(
-    entries,
-    *,
-    jobname: str,
-    root_file: str | None,
-    max_entries: int | None = None,
-    stream=None,
-) -> str:
-    """用 PyTeXLogs 的 ``==== 汇总 ====`` + ``+-- [分类]`` 版式渲染条目。
-
-    宽度显式传 ``total_len``（PyTeXMK 自己的横幅宽度）：0.6.3 起摘要版式支持
-    ``width=``，不传就退回库默认的 74 列，会和本程序 78 列的分隔线错位。
-    ``max_entries`` 是**每个「等级 × 类别」分组**的上限（库的口径），``None``
-    表示全量；折叠行与“还有 N 条”都由库自己排版，调用方不要再手写一份。
-
-    ``stream`` 传入缓冲时渲染进缓冲并返回拼接文本（curated 面板归位用）；
-    缺省写到共享 console。
-    """
-    from pytexlogs import print_summary
-
-    return print_summary(
-        _parsed_logs(entries),
-        use_logger=False,
-        non_quiet=True,
-        show_hints=True,
-        jobname=jobname,
-        root_file=root_file,
-        text_len_fn=get_text_len,
-        language=_hint_language(),
-        width=total_len,
-        max_entries=max_entries,
-        stream=stream,
-        hint_style="brief",
-        show_footer=False,
-    )
-
-
-def _print_groups(
-    entries,
-    *,
-    jobname: str,
-    root_file: str | None,
-    max_entries: int | None = None,
-) -> str:
-    """把成功/失败摘要渲染成纯文本块（不直接写控制台）。"""
-    return _render_groups(
-        entries,
-        jobname=jobname,
-        root_file=root_file,
-        max_entries=max_entries,
-        stream=io.StringIO(),
-    ).strip("\n")
-
-
-def _print_footer(*, has_errors: bool) -> str:
-    """返回 pytexlogs 的统一页脚文本（文案由库提供，翻译由本程序负责）。"""
-    from pytexlogs import format_footer
-
-    text = format_footer(has_errors=has_errors)
-    if not str(get_locale_lang() or "").lower().startswith("zh"):
-        # diagnostics 没有独立翻译目录，这里只对页脚做最小英文回退，
-        # 避免中文摘要里混进一行英文或英文摘要里混进一行中文。
-        text = (
-            "Next: fix the ERRORs above (jump by file:line), then rerun; if only "
-            "typesetting/font warnings remain and the PDF is fine, you can continue."
-            if has_errors
-            else "Next: check the warnings above by file:line; if only typesetting/font "
-            "warnings remain and the PDF is fine, you can continue."
-        )
-    return text
-
-
-def _print_failure_groups(entries, *, jobname: str, root_file: str | None) -> str:
-    """失败摘要：调用方已截到 ``MAX_FAILURE_ERRORS``，这里不再二次折叠。"""
-    return _print_groups(entries, jobname=jobname, root_file=root_file)
-
-
-def _pytexlogs_command(subcmd: str, log_path: Path | str, *options: str) -> str:
-    """拼一条**真的能执行**的 PyTeXLogs 命令。
-
-    PyTeXLogs（>=0.6.3）接受裸路径（等价于隐式 ``check``），但 ``--format`` /
-    ``--max-entries`` 只挂在 ``export`` / ``summary`` 子命令上；为了让用户复制后
-    直接可跑，这里始终显式写出子命令。日志路径含空格时加引号，保证可粘贴。
-    """
-    path = str(log_path)
-    if any(ch in path for ch in " \t"):
-        path = f'"{path}"'
-    return " ".join(["pytexlogs", subcmd, path, *options])
 
 
 def _entry_issue(
@@ -289,7 +193,7 @@ def _entry_issue(
     return issue
 
 
-def report_failure(
+def analyze_failure(
     jobname: str,
     auxdir: str,
     root_file: str | None,
@@ -298,11 +202,9 @@ def report_failure(
     write_report: bool = False,
     report_path: str | None = None,
 ) -> LogSummary:
-    """分析编译失败日志，返回计数与可直接交给展示层的纯文本块。
-
-    本函数不写控制台：失败摘要的终端落位由 ``cli.diagnostics_view`` 负责。
-    """
+    """分析编译失败日志，只返回计数、issues 与条目，不生成终端文本。"""
     available = log_readable(jobname, auxdir)
+    log_path = Path(auxdir) / f"{jobname}.log"
     try:
         report = _run_pipeline(
             jobname=jobname,
@@ -314,9 +216,13 @@ def report_failure(
         )
     except Exception:
         logger.debug("失败诊断生成失败", exc_info=True)
-        summary = LogSummary(available=False, source="unavailable")
-        summary.failure_block = _("无法生成失败诊断，请直接查看日志: ") + f"{auxdir}/{jobname}.log"
-        return summary
+        return LogSummary(
+            available=False,
+            source="unavailable",
+            jobname=jobname,
+            root_file=root_file,
+            log_path=str(log_path),
+        )
 
     entries = [row for row in _iter_entries(report) if _level_name(row[1]) == "error"]
     summary = LogSummary(
@@ -330,44 +236,15 @@ def report_failure(
             )
             for _rank, entry, tool in entries[:MAX_JSON_ISSUES]
         ],
+        jobname=jobname,
+        root_file=root_file,
+        log_path=str(log_path),
     )
     summary.available = available
     summary.source = "log" if available else "unavailable"
+    summary.failure_entries = entries
+    summary.truncated = _log_looks_truncated(log_path)
     _apply_report_status(summary, report)
-    log_path = Path(auxdir) / f"{jobname}.log"
-    block: list[str] = []
-    if entries:
-        block.append(_("编译失败，发现 %(n)s 个错误") % {"n": len(entries)})
-        rendered = _print_failure_groups(
-            entries[:MAX_FAILURE_ERRORS], jobname=jobname, root_file=root_file
-        )
-        if rendered:
-            block.append(rendered)
-        if len(entries) > MAX_FAILURE_ERRORS:
-            block.append(
-                "  "
-                + _("… 还有 %(n)s 个错误（用 %(cmd)s 查看全部）")
-                % {
-                    "n": len(entries) - MAX_FAILURE_ERRORS,
-                    "cmd": _pytexlogs_command("export", log_path, "--format", "json"),
-                }
-            )
-    else:
-        block.append(_("编译失败，但日志里没有解析出 error 条目"))
-        if _log_looks_truncated(log_path):
-            # 日志停在半页、既没 error 也没 "Output written"，多半是引擎在写出
-            # PDF 之前被结束了（临时目录不可写、PDF 被阅读器占用、进程被终止）。
-            block.append(
-                _("日志在写出 PDF 前就结束了，编译进程可能被中断（临时目录不可写、PDF 被占用或进程被结束）")
-            )
-
-    block.append(_("完整日志: ") + str(log_path))
-    block.append(
-        _("排查入口: ") + _pytexlogs_command("check", log_path, "--open")
-    )
-    if entries:
-        block.append(_print_footer(has_errors=True))
-    summary.failure_block = "\n".join(line for line in block if line)
     return summary
 
 
@@ -406,12 +283,16 @@ class LogSummary:
     available: bool = True
     #: 诊断来源：``log`` = 现场解析；``unavailable`` = 日志不可用；``none`` = 未请求。
     source: str = "log"
-    #: 捕获的警告分组展开文本（curated 面板在后处理段渲染）；standalone 不填充。
-    warning_block: str = ""
-    #: standalone 成功摘要的完整纯文本块（CLI 展示层直接落位）。
-    display_block: str = ""
-    #: 失败摘要的完整纯文本块（CLI 展示层直接落位）。
-    failure_block: str = ""
+    #: 本次分析的日志上下文，供 CLI 展示层渲染使用。
+    jobname: str = ""
+    root_file: str | None = None
+    log_path: str = ""
+    #: 按严重度排序后的原始条目；展示层据此渲染分组，不在这里拼文本。
+    failure_entries: list[Any] = field(default_factory=list)
+    warning_entries: list[Any] = field(default_factory=list)
+    typesetting_entries: list[Any] = field(default_factory=list)
+    #: 失败日志是否停在写出 PDF 之前的中间状态。
+    truncated: bool = False
 
     @property
     def warn_total(self) -> int:
@@ -492,7 +373,7 @@ def _apply_report_status(summary: LogSummary, report) -> LogSummary:
     return summary
 
 
-def report_summary(
+def analyze_summary(
     jobname: str,
     auxdir: str,
     root_file: str | None,
@@ -500,16 +381,10 @@ def report_summary(
     *,
     write_report: bool = False,
     report_path: str | None = None,
-    capture: bool = False,
-    include_summary_command: bool = True,
 ) -> LogSummary:
-    """编译成功后用 PyTeXLogs 的分组版式报警告；返回按级别统计的条目数量。
-
-    版式与失败摘要一致（``==== 警告汇总 ====`` + ``+-- [分类]`` + ``↳ 建议``），
-    只是每个分组最多 ``MAX_SUCCESS_WARNINGS`` 条，避免几十条 overfull 淹没结论。
-    排版提示仍只给一行计数，不展开成组（它们不是需要用户动手的问题）。
-    """
+    """分析编译成功日志，只返回计数、issues 与条目，不生成终端文本。"""
     available = log_readable(jobname, auxdir)
+    log_path = Path(auxdir) / f"{jobname}.log"
     try:
         report = _run_pipeline(
             jobname=jobname,
@@ -521,13 +396,26 @@ def report_summary(
         )
     except Exception:
         logger.debug("成功摘要生成失败", exc_info=True)
-        return LogSummary(available=False, source="unavailable")
+        return LogSummary(
+            available=False,
+            source="unavailable",
+            jobname=jobname,
+            root_file=root_file,
+            log_path=str(log_path),
+        )
 
     rows = _iter_entries(report)
     errors = [row for row in rows if _level_name(row[1]) == "error"]
     warnings = [row for row in rows if _level_name(row[1]) == "warning"]
     typesetting = [row for row in rows if _level_name(row[1]) == "typesetting"]
-    counts = LogSummary(errors=len(errors), warnings=len(warnings), typesetting=len(typesetting))
+    counts = LogSummary(
+        errors=len(errors),
+        warnings=len(warnings),
+        typesetting=len(typesetting),
+        jobname=jobname,
+        root_file=root_file,
+        log_path=str(log_path),
+    )
     # 没有日志时计数必然全零：此时必须让调用方看到 available=False，
     # 否则 --fail-on / --report 会把“读不到诊断”当成“没有警告”。
     counts.available = available
@@ -541,61 +429,7 @@ def report_summary(
         )
         for _rank, entry, tool in (errors + warnings)[:MAX_JSON_ISSUES]
     ]
+    counts.warning_entries = warnings
+    counts.typesetting_entries = typesetting
     _apply_report_status(counts, report)
-    if not counts.warn_total:
-        return counts
-    log_path = Path(auxdir) / f"{jobname}.log"
-    if capture:
-        block: list[str] = []
-        if warnings:
-            buf = io.StringIO()
-            rendered = _render_groups(
-                warnings,
-                jobname=jobname,
-                root_file=root_file,
-                max_entries=MAX_SUCCESS_WARNINGS,
-                stream=buf,
-            )
-            block.append(rendered.strip("\n"))
-            if include_summary_command and len(warnings) > MAX_SUCCESS_WARNINGS:
-                # 折叠行由库按分组给出“还有 N 条”，这里只补一条可直接复制执行的命令：
-                # 库的提示是 ``--max-entries 0``，不带上 ``pytexlogs summary <log>``
-                # 用户并不知道该对哪份日志执行。capture 走纯文本（面板侧原样落位）。
-                block.append(
-                    _("完整摘要: %(cmd)s")
-                    % {"cmd": _pytexlogs_command("summary", log_path, "--max-entries", "0")}
-                )
-        if typesetting:
-            block.append(
-                _("另有 %(n)s 条排版提示（多为 Overfull/Underfull box）")
-                % {"n": len(typesetting)}
-            )
-        counts.warning_block = "\n".join(b for b in block if b)
-        return counts
-
-    display: list[str] = []
-    if warnings:
-        rendered = _render_groups(
-            warnings,
-            jobname=jobname,
-            root_file=root_file,
-            max_entries=MAX_SUCCESS_WARNINGS,
-            stream=io.StringIO(),
-        )
-        display.append(rendered.strip("\n"))
-        if include_summary_command and len(warnings) > MAX_SUCCESS_WARNINGS:
-            display.append(
-                "  "
-                + _("完整摘要: %(cmd)s")
-                % {"cmd": _pytexlogs_command("summary", log_path, "--max-entries", "0")}
-            )
-    if typesetting:
-        display.append(
-            "  "
-            + _("另有 %(n)s 条排版提示（多为 Overfull/Underfull box）")
-            % {"n": len(typesetting)}
-        )
-    # 页脚必须排在所有分组/折叠命令之后，作为整段摘要的最后一句。
-    display.append(_print_footer(has_errors=False))
-    counts.display_block = "\n".join(line for line in display if line)
     return counts

@@ -7,6 +7,7 @@ import pytest
 
 from pytexmk.cli import build as cli_build
 from pytexmk.cli import pack as cli_pack
+from pytexmk.core.diagnostics import LogSummary
 from pytexmk.core.submission import MissingFlsError
 
 
@@ -316,7 +317,7 @@ def _validation(**overrides):
         "summary_errors": 0,
         "summary_warnings": 0,
         "summary_typesetting": 0,
-        "warning_block": "",
+        "warning_summary": None,
     }
     fields.update(overrides)
     return SimpleNamespace(**fields)
@@ -358,7 +359,7 @@ def test_panel_lists_validation_rounds_and_diagnostic_counts(tmp_path, monkeypat
         summary_warnings=3,
         summary_typesetting=0,
         summary_errors=0,
-        warning_block="另有 3 条排版提示（多为 Overfull/Underfull box）",
+        warning_summary=LogSummary(typesetting_entries=[object()] * 3),
     )
     result = _result(pack, em_validation=validation, em_ok=True)
     _run(tmp_path, monkeypatch, result)

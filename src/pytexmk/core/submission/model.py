@@ -7,6 +7,8 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..diagnostics import LogSummary
+
 
 @dataclass
 class CompatReport:
@@ -66,8 +68,8 @@ class EmValidation:
     summary_errors: int = 0
     summary_warnings: int = 0
     summary_typesetting: int = 0
-    #: 捕获的警告分组展开文本（面板在后处理段日志路径下方渲染）
-    warning_block: str = ""
+    #: 结构化诊断结果（面板在后处理段按需渲染）
+    warning_summary: LogSummary | None = None
 
 
 @dataclass

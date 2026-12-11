@@ -14,7 +14,11 @@ from ..core import delivery
 from ..core import engine as build_engine
 from ..core.integrity import repair_auxiliary_files
 from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
-from .diagnostics_view import report_failure, report_summary
+from .diagnostics_view import (
+    render_warning_block,
+    report_failure,
+    report_summary,
+)
 from .pack import is_pack_only, print_submission_header, run_submission_pack
 from .panel import CuratedPanel, is_curated
 from .pdf_view import repair as repair_pdfs
@@ -242,7 +246,9 @@ def _finish_compile(
         capture=curated,
     )
     state.stats.last_summary = summary
-    state.stats.warning_block = summary.warning_block
+    state.stats.warning_block = (
+        render_warning_block(summary) if curated else ""
+    )
     if status != "skipped":
         delivery.record_output_digests(plan)
     if not summary.available:

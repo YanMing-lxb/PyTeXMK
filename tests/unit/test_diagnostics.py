@@ -112,7 +112,7 @@ def test_report_failure_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     # 0.6.3 起版式宽度可配：横幅必须与 PyTeXMK 自己的 78 列分隔线同宽，
     # 不能落回库默认的 74 列（按显示列数比较，中文按 2 列）。
     banner = next(line for line in out.splitlines() if "错误汇总" in line)
-    assert get_text_len(banner) == diagnostics.total_len
+    assert get_text_len(banner) == diagnostics_view.total_len
 
 
 def test_print_failure_groups_passes_total_len_width(monkeypatch):
@@ -129,9 +129,9 @@ def test_print_failure_groups_passes_total_len_width(monkeypatch):
     entry.error_pos_text = "\\badcmd"
     tool = SimpleNamespace(tool_name="xelatex", category="compile", importance="high", source_path=None)
 
-    diagnostics._print_failure_groups([(0, entry, tool)], jobname="main", root_file="main.tex")
+    diagnostics_view._print_failure_groups([(0, entry, tool)], jobname="main", root_file="main.tex")
 
-    assert captured["width"] == diagnostics.total_len
+    assert captured["width"] == diagnostics_view.total_len
     assert captured["show_hints"] is True
     assert len(captured["logs"]) == 1
 
@@ -143,7 +143,7 @@ def test_report_summary_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     """
     warnings = [
         _entry("warning", f"LaTeX Warning: Reference `r{i}' undefined on input line {i}.", line=i)
-        for i in range(1, diagnostics.MAX_SUCCESS_WARNINGS + 3)
+        for i in range(1, diagnostics_view.MAX_SUCCESS_WARNINGS + 3)
     ]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
@@ -158,7 +158,7 @@ def test_report_summary_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     assert "提示：" not in out  # 旧版自写的“提示：N 个警告”不再出现
     # 横幅宽度必须和 PyTeXMK 的 78 列分隔线一致，不能落回库默认的 74 列。
     banner = next(line for line in out.splitlines() if "警告汇总" in line)
-    assert get_text_len(banner) == diagnostics.total_len
+    assert get_text_len(banner) == diagnostics_view.total_len
 
 
 def test_report_summary_passes_max_entries_per_group(monkeypatch):
@@ -176,10 +176,10 @@ def test_report_summary_passes_max_entries_per_group(monkeypatch):
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
 
-    diagnostics.report_summary("main", "Auxiliary", "main.tex")
+    diagnostics_view.report_summary("main", "Auxiliary", "main.tex")
 
-    assert captured["max_entries"] == diagnostics.MAX_SUCCESS_WARNINGS
-    assert captured["width"] == diagnostics.total_len
+    assert captured["max_entries"] == diagnostics_view.MAX_SUCCESS_WARNINGS
+    assert captured["width"] == diagnostics_view.total_len
     assert captured["show_hints"] is True
     # 条目全量交给库（组标题里的计数才是真实总数），折叠由 max_entries 负责。
     assert sum(len(plog.entries) for plog in captured["logs"]) == len(warnings)
@@ -225,7 +225,7 @@ def test_report_summary_counts_typesetting_by_name(monkeypatch):
         _entry("font", "f-1"),
     )
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
-    summary = diagnostics.report_summary("main", "Build", "main.tex")
+    summary = diagnostics.analyze_summary("main", "Build", "main.tex")
 
     assert summary.typesetting == 1
     assert summary.warnings == 0
@@ -281,7 +281,7 @@ def test_log_summary_reports_actual_report_path(monkeypatch):
     )
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
 
-    summary = diagnostics.report_summary("main", "Build", "main.tex")
+    summary = diagnostics.analyze_summary("main", "Build", "main.tex")
 
     assert summary.report_path == "Build/main.pytexmk-report.json"
     assert summary.report_error is None
@@ -295,14 +295,14 @@ def test_log_summary_surfaces_report_write_error(monkeypatch):
     )
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
 
-    summary = diagnostics.report_summary("main", "Build", "main.tex")
+    summary = diagnostics.analyze_summary("main", "Build", "main.tex")
 
     assert summary.report_path is None
     assert summary.report_error == "OSError: disk full"
 
 
 def test_report_summary_capture_collects_block_without_printing(monkeypatch, capsys, tmp_path):
-    """``capture=True``：分组文本收进 ``warning_block``，不直打控制台（curated 面板归位用）。"""
+    """``capture=True``：不直打控制台，面板归位由 ``render_warning_block`` 提供。"""
     warnings = [_entry("warning", "LaTeX Warning: undefined reference", line=1)]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
@@ -314,10 +314,10 @@ def test_report_summary_capture_collects_block_without_printing(monkeypatch, cap
 
     monkeypatch.setattr("pytexlogs.print_summary", fake_print_summary)
 
-    summary = diagnostics.report_summary(
+    summary = diagnostics_view.report_summary(
         "main", str(tmp_path), "main.tex", capture=True
     )
 
-    assert "GROUP_LINE" in summary.warning_block
+    assert "GROUP_LINE" in diagnostics_view.render_warning_block(summary)
     # capture 模式不向共享控制台写分组（面板稍后在后处理段统一落位）。
     assert capsys.readouterr().out == ""
