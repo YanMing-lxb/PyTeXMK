@@ -18,6 +18,7 @@ import time
 import pytest
 
 from pytexmk.base import console as ui_theme
+from pytexmk.cli.output import RichOutput
 from pytexmk.core.runner import CompileLaTeX, effective_interaction
 from pytexmk.io import process as subprocess_runner
 
@@ -75,7 +76,7 @@ def test_quiet_mode_never_creates_a_live(monkeypatch, tmp_path):
 
     monkeypatch.setattr(type(ui_theme.console), "status", _explode)
     runner = subprocess_runner.MySubProcess(
-        str(tmp_path), str(tmp_path), "demo", stream_output=False
+        str(tmp_path), str(tmp_path), "demo", stream_output=False, output=RichOutput()
     )
     assert runner.run_command(
         [sys.executable, "-c", "print('hello')"], [], [], "echo", cwd=tmp_path
@@ -86,7 +87,7 @@ def test_quiet_mode_never_creates_a_live(monkeypatch, tmp_path):
 def test_quiet_mode_prints_one_static_line(monkeypatch, capsys, tmp_path):
     """安静模式要留一行静态提示，否则长时间无输出会像"卡死"。"""
     runner = subprocess_runner.MySubProcess(
-        str(tmp_path), str(tmp_path), "demo", stream_output=False
+        str(tmp_path), str(tmp_path), "demo", stream_output=False, output=RichOutput()
     )
     assert runner.run_command(
         [sys.executable, "-c", "print('hello')"], [], [], "echo", cwd=tmp_path
@@ -106,7 +107,7 @@ def test_stall_heartbeat_keeps_user_informed(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(subprocess_runner, "_STALL_NOTICE_SECONDS", 0.3)
     monkeypatch.setattr(subprocess_runner, "_READER_POLL_SECONDS", 0.05)
     runner = subprocess_runner.MySubProcess(
-        str(tmp_path), str(tmp_path), "demo", stream_output=False
+        str(tmp_path), str(tmp_path), "demo", stream_output=False, output=RichOutput()
     )
     assert runner.run_command(
         [sys.executable, "-c", "import time; time.sleep(1.2)"],
@@ -129,7 +130,7 @@ def test_pipe_kept_open_by_grandchild_does_not_hang(monkeypatch, capsys, tmp_pat
         "print('parent-done', flush=True)"
     )
     runner = subprocess_runner.MySubProcess(
-        str(tmp_path), str(tmp_path), "demo", stream_output=True
+        str(tmp_path), str(tmp_path), "demo", stream_output=True, output=RichOutput()
     )
     started = time.monotonic()
     assert runner.run_command(

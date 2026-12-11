@@ -22,14 +22,11 @@ import shutil
 import subprocess
 import sys
 import webbrowser
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from rich.text import Text
-
-from pytexmk.base.console import console
 from pytexmk.base.i18n import set_language
-from pytexmk.base.messages import panel_kv, print_message
 
 from .texfiles import iter_fls_inputs
 
@@ -129,6 +126,18 @@ def _inspect_pdf_uncached(pdf: Path, size: int) -> PdfStatus:
     if pages <= 0:
         return PdfStatus(False, "no-pages", pages=0, size=size, digest=digest)
     return PdfStatus(True, "ok", pages=pages, size=size, digest=digest)
+
+
+@dataclass
+class PdfRepairResult:
+    """``pdf_repair`` 的结构化结果；用户可见文案由 ``cli.pdf_view`` 渲染。"""
+
+    status: str
+    candidates: list[Path] = field(default_factory=list)
+    listing: list[Path] = field(default_factory=list)
+    repaired: int = 0
+    requested: int = 0
+    ok: bool = False
 
 
 class PdfFileOperation:
@@ -246,8 +255,10 @@ class PdfFileOperation:
         excluded_folder: str,
         auxdir: str | None = None,
         targets: list[str] | None = None,
-    ) -> bool:
-        """修复项目**真实引用**的 PDF，至少一项且全部成功时返回 True。
+        *,
+        on_candidates: Callable[[list[Path]], None] | None = None,
+    ) -> PdfRepairResult:
+        """修复项目**真实引用**的 PDF，返回结构化结果（不打印）。
 
         旧实现从根目录找 ``.fls``，原生构建的 recorder 在 ``Auxiliary/``，查找
         失败后回退成“全树所有 PDF”——连 ``Build/nested/old.pdf`` 这种输出目录里
@@ -256,15 +267,11 @@ class PdfFileOperation:
           * 所有候选按 ``resolve()`` 后的路径判断归属，整个输出目录树一律排除；
           * 没有可信 recorder 时**只列出候选**，不写入任何文件；
           * ``targets`` 允许显式指定文件（``pytexmk -rp a.pdf``）。
+
+        ``on_candidates`` 在真正修复前接收候选列表，供 CLI 先打印“找到 N 个”
+        再执行修复；操作本身不接触终端。
         """
         root = Path(root_dir).resolve()
-
-        def _rel(path: Path) -> str:
-            try:
-                return path.resolve().relative_to(root).as_posix()
-            except (OSError, ValueError):
-                return str(path)
-
         out_tree = self._under_root(root, excluded_folder)
         main_pdf_name = f"{project_name}.pdf"
 
@@ -287,24 +294,7 @@ class PdfFileOperation:
             referenced = self._referenced_pdfs(root, fls_path)
             if referenced is None:
                 listing = self._fallback_candidates(root, out_tree, main_pdf_name)
-                console.print(
-                    Text(_("未找到可信的 .fls recorder，未执行任何修复。"), style="yellow")
-                )
-                if listing:
-                    console.print(
-                        _("以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:")
-                    )
-                    for path in listing[:20]:
-                        console.print(Text("  " + _rel(path)), style="dim")
-                    if len(listing) > 20:
-                        console.print(
-                            Text(
-                                _("其余 %(n)s 个候选未列出")
-                                % {"n": len(listing) - 20}
-                            ),
-                            style="dim",
-                        )
-                return False
+                return PdfRepairResult("no-recorder", listing=listing)
             candidates = [
                 p for p in referenced
                 if p.exists()
@@ -313,18 +303,21 @@ class PdfFileOperation:
             ]
 
         if not candidates:
-            console.print(Text(_("当前路径下没有被引用的 PDF 文件"), style="yellow"))
-            return False
+            return PdfRepairResult(
+                "none", requested=len(targets) if targets else 0
+            )
 
-        found_line = Text(_("找到 PDF 文件数目: "))
-        found_line.append(str(len(candidates)), style="bold cyan")
-        console.print(found_line)
+        if on_candidates is not None:
+            on_candidates(list(candidates))
         results = [self._repair_one(pdf_file) for pdf_file in sorted(set(candidates))]
-        if all(results) and (not targets or len(candidates) == len(targets)):
-            print_message(_("PDF 修复完成"), "success")
-            panel_kv(_("修复文件"), f"{len(candidates)} 个")
-            return True
-        return False
+        ok = all(results) and (not targets or len(candidates) == len(targets))
+        return PdfRepairResult(
+            "ok" if ok else "partial",
+            candidates=list(candidates),
+            repaired=sum(1 for result in results if result),
+            requested=len(targets) if targets else len(candidates),
+            ok=ok,
+        )
 
     @staticmethod
     def _inside(path: Path, directory: Path) -> bool:

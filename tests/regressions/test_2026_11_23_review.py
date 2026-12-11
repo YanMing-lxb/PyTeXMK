@@ -628,7 +628,7 @@ def test_pdf_repair_without_recorder_is_read_only(tmp_path, monkeypatch):
 
     pfo = PdfFileOperation()
     monkeypatch.chdir(root)
-    assert pfo.pdf_repair("main", str(root), "Build", "Auxiliary") is False
+    assert pfo.pdf_repair("main", str(root), "Build", "Auxiliary").ok is False
     assert nested.stat().st_mtime == mtime
 
 

@@ -261,7 +261,11 @@ class CompileLaTeX:
 
         self.MRO = FileMoveRemoveManager()
         self.MSP = MySubProcess(
-            outdir, auxdir, self.jobname, stream_output=self.non_quiet
+            outdir,
+            auxdir,
+            self.jobname,
+            stream_output=self.non_quiet,
+            output=self.output,
         )
 
         from .detector import CompilationDetector

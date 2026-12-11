@@ -17,6 +17,7 @@ from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
 from .diagnostics_view import report_failure, report_summary
 from .pack import is_pack_only, print_submission_header, run_submission_pack
 from .panel import CuratedPanel, is_curated
+from .pdf_view import repair as repair_pdfs
 from .state import WorkflowState
 from .timing_view import time_print
 
@@ -26,15 +27,17 @@ def run(args, state: WorkflowState, *, output=None) -> None:
     """常规编译路径：修复 PDF / 只打包 / 完整编译（清理在 workflow 中单独分派）。"""
     if args.pdf_repair not in (None, False):
         repair = time_count(
-            state.tools.pfo.pdf_repair,
+            repair_pdfs,
+            state.tools.pfo,
             state.project.output_name,
             ".",
             state.project.outdir,
             state.project.auxdir,
             list(args.pdf_repair) or None,
+            output=output,
         )
         state.stats.runtime_dict["repair_pdf"] = repair.seconds
-        if not repair.value:
+        if not repair.value.ok:
             exit_pytexmk(EXIT_ERROR)
         return
     if getattr(args, "submission_pack", False):

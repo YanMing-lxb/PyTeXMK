@@ -21,6 +21,9 @@ class RecordingOutput:
     def segments(self, parts) -> None:
         self.segment_lines.append(list(parts))
 
+    def panel_kv(self, label: str, value: str, **_kwargs) -> None:
+        self.segment_lines.append([(label, "plain"), (value, "plain")])
+
     def separator(self) -> None:
         self.separators += 1
 
@@ -45,6 +48,7 @@ def test_null_output_accepts_every_port_call():
     NULL_OUTPUT.message("ignored", "running")
     NULL_OUTPUT.line("ignored", "dim")
     NULL_OUTPUT.segments([("ignored", "plain")])
+    NULL_OUTPUT.panel_kv("label", "value")
     NULL_OUTPUT.separator()
     NULL_OUTPUT.compile_report(
         round_index=1,

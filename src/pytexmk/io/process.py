@@ -9,8 +9,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Self
 
-from pytexmk.base.console import console
 from pytexmk.base.i18n import set_language
+from pytexmk.base.output import NULL_OUTPUT, OutputPort
 
 from .command import print_command
 from .env import child_env, ensure_writable_temp, external_process_scope
@@ -34,7 +34,9 @@ _EOF_GRACE_SECONDS = 2.0
 _DISPLAY_BATCH_MAX = 200
 
 
-def _announce_running(program_name: str) -> None:
+def _announce_running(
+    program_name: str, output: OutputPort | None = None
+) -> None:
     """"正在跑"提示：一行静态文字，**不建** rich 的 Live/status。
 
     旧实现用 ``console.status()`` 打转圈：Live 有一条每 100ms 写一次终端的刷新
@@ -43,7 +45,9 @@ def _announce_running(program_name: str) -> None:
     就会永远等锁 —— 现象正是"卡在正在编译、一个字节也不再输出"，且只有安静
     模式会踩到（非安静模式压根不建 Live）。这里改成普通的一行 print。
     """
-    console.print(_("正在%(prog)s…") % {"prog": program_name}, style="status", markup=False)
+    (output or NULL_OUTPUT).line(
+        _("正在%(prog)s…") % {"prog": program_name}, "status"
+    )
 
 
 def _pump_stream(stream, lines: queue.Queue[str | None]) -> None:
@@ -88,8 +92,10 @@ class MySubProcess:
         auxdir,
         project_name: str | None = None,
         stream_output: bool = True,
+        output: OutputPort | None = None,
     ):
         self.logger = logging.getLogger(__name__)
+        self.output = output or NULL_OUTPUT
         self.project_name = project_name
         # ``-nq`` 的唯一职责：把子进程（TeX/biber/makeindex…）的输出实时打到终端。
         # 安静模式只留一行“运行命令”与成功/失败结论，输出仍会被读完并留存，
@@ -174,7 +180,7 @@ class MySubProcess:
                 % {"dir": _temp_override}
             )
         try:
-            print_command(command, run_cwd)
+            print_command(command, run_cwd, output=self.output)
             if stdout_path is not None:
                 process, stdout_text, stderr_text = self._execute_redirected(
                     command, run_cwd, env, stdout_path, program_name
@@ -186,13 +192,13 @@ class MySubProcess:
 
             exit_code = process.returncode
             if exit_code == 0:
-                console.print(
-                    _("[√] 运行 %(prog)s 成功 [time](耗时: %(dur)s)[/]")
+                self.output.line(
+                    _("[√] 运行 %(prog)s 成功 (耗时: %(dur)s)")
                     % {
                         "prog": program_name,
                         "dur": self._format_duration(time.time() - start_time),
                     },
-                    style="success",
+                    "success",
                 )
                 return True
 
@@ -260,7 +266,7 @@ class MySubProcess:
                         env=env,
                     )
                 try:
-                    _announce_running(program_name)
+                    _announce_running(program_name, self.output)
                     # stdout 已重定向到文件，stderr 用与流式路径同一套有界收尾：
                     # 子进程退出后，孙进程即使继续握着 stderr 也不能无限等。
                     stderr_text, _truncated = self._drain_stream(
@@ -335,7 +341,7 @@ class MySubProcess:
                 env=env,
             )
         if not self.stream_output:
-            _announce_running(program_name)
+            _announce_running(program_name, self.output)
         stdout_text, _truncated = self._drain_stream(
             process,
             process.stdout,
@@ -423,10 +429,9 @@ class MySubProcess:
                     collected.extend(batch)
                     last_output = now
                     if display:
-                        console.print(
+                        self.output.line(
                             "\n".join(line.rstrip("\r\n") for line in batch),
-                            style="dim",
-                            markup=False,
+                            "dim",
                         )
                     if eof_after_batch:
                         eof = True
@@ -438,11 +443,10 @@ class MySubProcess:
                     continue
                 idle = now - last_output
                 if heartbeat and idle >= next_notice:
-                    console.print(
+                    self.output.line(
                         _("已 %(sec)d 秒没有输出，%(prog)s 仍在运行（加 -nq 可看实时日志）")
                         % {"sec": int(idle), "prog": program_name},
-                        style="warning",
-                        markup=False,
+                        "warning",
                     )
                     next_notice = idle + _STALL_NOTICE_SECONDS
         except KeyboardInterrupt:
@@ -453,14 +457,13 @@ class MySubProcess:
         if not eof:
             self.last_output_truncated = True
             self.logger.debug("%s: 子进程已退出但输出管道未关闭，停止等待", program_name)
-            console.print(
+            self.output.line(
                 _(
                     "%(prog)s 已结束，但输出管道仍未关闭（可能派生了后台进程），"
                     "已停止等待；后续输出可能未收集"
                 )
                 % {"prog": program_name},
-                style="warning",
-                markup=False,
+                "warning",
             )
         # EOF 之后子进程通常已经退出；这里补一次有界 wait，确保 returncode 有值，
         # 但绝不无条件阻塞（管道被第三方持有时不代表进程还在跑）。
@@ -486,10 +489,10 @@ class MySubProcess:
 
     def _interrupt_process(self, process: subprocess.Popen, program_name: str) -> None:
         """Ctrl+C 的统一处理：换行、提示并终止进程树。"""
-        console.print()  # 换行，避免与上一行提示挤在一起
-        console.print(
-            _("[yellow]收到中断信号，正在终止 %(prog)s...[/yellow]")
-            % {"prog": program_name}
+        self.output.line("")
+        self.output.line(
+            _("收到中断信号，正在终止 %(prog)s...") % {"prog": program_name},
+            "yellow",
         )
         self._terminate_process(process)
 

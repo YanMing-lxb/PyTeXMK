@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from pytexmk.base.console import get_text_len, total_len
 from pytexmk.cli import build as cli_build
 from pytexmk.cli.cli_args import build_parser
+from pytexmk.cli.output import RichOutput
 from pytexmk.core import delivery
 from pytexmk.core.runner import CompileLaTeX
 from pytexmk.io.command import (
@@ -101,7 +102,7 @@ def test_print_command_lines_fit_banner_width(tmp_path, monkeypatch, capsys):
     command = ["lualatex", "-recorder", "-file-line-error", "-halt-on-error",
                "-synctex=1", "-interaction=batchmode", "-output-directory=Auxiliary",
                "-jobname=main", "main.tex"]
-    print_command(command)
+    print_command(command, output=RichOutput())
 
     out = capsys.readouterr().out
     lines = [line.rstrip() for line in out.splitlines() if line.strip()]
@@ -127,7 +128,7 @@ def test_print_command_keeps_long_argument_rows_within_width(tmp_path, monkeypat
 
     monkeypatch.chdir(tmp_path)
     bulky = "-output-directory=" + "D:\\" + "\\".join(["深层目录"] * 8)
-    print_command(["xelatex", bulky, "main.tex"])
+    print_command(["xelatex", bulky, "main.tex"], output=RichOutput())
 
     out = capsys.readouterr().out
     lines = [line.rstrip() for line in out.splitlines() if line.strip()]

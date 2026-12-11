@@ -121,15 +121,16 @@ def test_core_has_no_cli_argparse_rich_or_sys_exit():
     assert not violations, "core 层越过边界：\n" + "\n".join(violations)
 
 
-def test_core_does_not_import_terminal_ui():
-    """core 只依赖无 UI 的基座；终端实现由 CLI 适配。"""
+def test_core_and_io_do_not_import_terminal_ui():
+    """core/io 只依赖无 UI 的基座；终端实现由 CLI 适配。"""
     violations: list[str] = []
-    for path in sorted(PACKAGE_ROOT.glob("core/**/*.py")):
-        relative = path.relative_to(PACKAGE_ROOT)
-        for target, _names in _imports(path):
-            if target in {"base.console", "base.messages"} or target == "rich":
-                violations.append(f"{relative} 导入 {target}")
-    assert not violations, "core 仍直接依赖终端：\n" + "\n".join(violations)
+    for layer in ("core", "io"):
+        for path in sorted((PACKAGE_ROOT / layer).glob("**/*.py")):
+            relative = path.relative_to(PACKAGE_ROOT)
+            for target, _names in _imports(path):
+                if target in {"base.console", "base.messages"} or target == "rich":
+                    violations.append(f"{relative} 导入 {target}")
+    assert not violations, "core/io 仍直接依赖终端：\n" + "\n".join(violations)
 
 
 def test_no_private_imports_across_layer_packages():

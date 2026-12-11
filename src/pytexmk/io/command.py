@@ -5,9 +5,8 @@
 
 from pathlib import Path
 
-from rich.text import Text
-
-from pytexmk.base.console import console, get_text_len, total_len
+from pytexmk.base.layout import get_text_len, total_len
+from pytexmk.base.output import NULL_OUTPUT, OutputPort
 
 #: “运行命令: ” 前缀。宽度按显示宽度算（中文按 2 格），见 pytexmk.timing.get_text_len。
 _COMMAND_PREFIX = "运行命令: "
@@ -167,19 +166,20 @@ def wrap_command(text: str, width: int, indent: str) -> list[str]:
     return [rows[0]] + [indent + row for row in rows[1:]]
 
 
-def print_command(command, cwd: Path | None = None) -> None:
+def print_command(
+    command, cwd: Path | None = None, *, output: OutputPort | None = None
+) -> None:
     """打印本次运行命令：按 ``total_len`` 对齐折行，每行都不超过横幅宽度。
 
     折行块仅供阅读定位用（例如复制到日志里讨论），不保证可原样粘贴执行。
     ``cwd`` 为本条命令的实际工作目录：仅当它就是当前目录时，才把参数里的绝对路径
     缩成相对路径（否则打印出来的相对路径在别处不可用，宁可保持绝对路径）。
     """
+    out = output or NULL_OUTPUT
     display = shorten_command(command, cwd or Path.cwd())
     text = format_command(display)
     rows = wrap_command(text, total_len, " " * get_text_len(_COMMAND_PREFIX))
 
-    first = Text(_COMMAND_PREFIX, style="bold")
-    first.append(rows[0], style="cyan")
-    console.print(first)
+    out.segments([(_COMMAND_PREFIX, "bold"), (rows[0], "cyan")])
     for row in rows[1:]:
-        console.print(Text(row, style="cyan"))
+        out.line(row, "cyan")

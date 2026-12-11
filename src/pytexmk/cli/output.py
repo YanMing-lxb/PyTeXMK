@@ -6,6 +6,7 @@ from rich.text import Text
 
 from ..base.console import console
 from ..base.messages import (
+    panel_kv,
     print_compile_report,
     print_compile_separator,
     print_message,
@@ -27,6 +28,22 @@ class RichOutput:
         for text, style in parts:
             line.append(text, style=None if style == "plain" else style)
         console.print(line)
+
+    def panel_kv(
+        self,
+        label: str,
+        value: str,
+        *,
+        value_style: str = "",
+        label_style: str = "bold cyan",
+    ) -> None:
+        panel_kv(
+            label,
+            value,
+            value_style=value_style,
+            label_style=label_style,
+            output=console,
+        )
 
     def separator(self) -> None:
         print_compile_separator()

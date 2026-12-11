@@ -10,10 +10,15 @@ from typing import Literal, Protocol
 MessageCategory = Literal["additional", "running", "success", "warning", "error"]
 LineStyle = Literal[
     "plain",
+    "bold",
     "dim",
+    "cyan",
     "yellow",
     "red",
     "green",
+    "status",
+    "success",
+    "warning",
     "bold red",
     "bold cyan",
 ]
@@ -30,6 +35,16 @@ class OutputPort(Protocol):
 
     def segments(self, parts: Sequence[tuple[str, LineStyle]]) -> None:
         """输出由多段样式文本组成的一行。"""
+
+    def panel_kv(
+        self,
+        label: str,
+        value: str,
+        *,
+        value_style: str = "",
+        label_style: str = "bold cyan",
+    ) -> None:
+        """输出一行「标签 ······ 值」面板行。"""
 
     def separator(self) -> None:
         """输出编译检测报告前的分隔线。"""
@@ -59,6 +74,16 @@ class NullOutput:
         pass
 
     def segments(self, parts: Sequence[tuple[str, LineStyle]]) -> None:
+        pass
+
+    def panel_kv(
+        self,
+        label: str,
+        value: str,
+        *,
+        value_style: str = "",
+        label_style: str = "bold cyan",
+    ) -> None:
         pass
 
     def separator(self) -> None:

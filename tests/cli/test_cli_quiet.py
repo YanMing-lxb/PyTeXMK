@@ -21,6 +21,7 @@ from rich.console import Console
 from pytexmk.base import console as ui_theme
 from pytexmk.base.console import setup_logger
 from pytexmk.cli import bootstrap, cli_args
+from pytexmk.cli import output as cli_output
 from pytexmk.io import process as subprocess_runner
 
 
@@ -99,11 +100,11 @@ class TestSubprocessStreaming:
             no_color=True,
             theme=ui_theme.custom_theme,
         )
-        monkeypatch.setattr(subprocess_runner, "console", fake_console)
+        monkeypatch.setattr(cli_output, "console", fake_console)
         # 标记不能出现在命令行本身（否则"运行命令: …"那一行会误命中）
         command = [sys.executable, "-c", "print(''.join(['child', 'hello']))"]
         process = subprocess_runner.MySubProcess(
-            ".", ".", "demo", stream_output=stream_output
+            ".", ".", "demo", stream_output=stream_output, output=cli_output.RichOutput()
         )
         assert process.run_command(command, [], [], "echo") is True
         return buffer.getvalue()

@@ -13,12 +13,13 @@ import time
 
 import pytest
 
+from pytexmk.cli.output import RichOutput
 from pytexmk.io import process as subprocess_runner
 
 
 def _runner(tmp_path, *, stream=True):
     return subprocess_runner.MySubProcess(
-        str(tmp_path), str(tmp_path), "demo", stream_output=stream
+        str(tmp_path), str(tmp_path), "demo", stream_output=stream, output=RichOutput()
     )
 
 

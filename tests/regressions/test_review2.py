@@ -29,25 +29,8 @@ DATA_DIR = Path(pytexmk.__file__).parent / "data"
 # ---------------------------------------------------------------------- R1
 
 
-def test_redirect_stdout_file_excludes_stderr(tmp_path, monkeypatch):
+def test_redirect_stdout_file_excludes_stderr(tmp_path):
     """重定向到文件的只有 stdout；stderr 进管道，不污染产物。"""
-    import io
-
-    from rich.console import Console
-
-    from pytexmk.base import console as ui_theme
-
-    monkeypatch.setattr(
-        subprocess_runner,
-        "console",
-        Console(
-            file=io.StringIO(),
-            width=200,
-            force_terminal=False,
-            no_color=True,
-            theme=ui_theme.custom_theme,
-        ),
-    )
     output = tmp_path / "tool-out.tex"
     command = [
         sys.executable,
