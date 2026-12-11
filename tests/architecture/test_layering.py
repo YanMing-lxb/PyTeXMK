@@ -220,21 +220,6 @@ def test_no_private_imports_within_same_layer():
     assert not violations, "同层私有导入：\n" + "\n".join(violations)
 
 
-def test_function_local_imports_stay_within_budget():
-    """函数内 import 是循环依赖的例外，不是常规写法；总量只减不增。"""
-    budget = 40
-    total = 0
-    for path in sorted(PACKAGE_ROOT.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                total += sum(
-                    isinstance(child, (ast.Import, ast.ImportFrom))
-                    for child in ast.walk(node)
-                )
-    assert total <= budget, f"函数内 import 预算超限：{total} > {budget}"
-
-
 def _module_name(path: Path) -> str:
     parts = list(_relative_parts(path))
     if parts[-1] == "__init__":

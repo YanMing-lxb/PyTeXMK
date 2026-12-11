@@ -210,8 +210,18 @@
 
 同层/同一子包内的复用同样不得 import 下划线私有名；需要跨模块复用的规则，
 在来源模块改为公开名（例如 `core.signals.read_file_content`、
-`core.submission.verify.validation_warning_items`）。函数内 import 只用于
-真正的循环依赖或可选重依赖，总量由架构闸限制为只减不增。
+`core.submission.verify.validation_warning_items`）。
+
+函数内 import 只允许四类，且必须在 `tests/architecture/test_import_budget.py`
+的 `ALLOWLIST` 登记文件、函数、模块、分类与原因：
+
+- `optional`：`pytexlogs`、`pypdf` 等可选第三方依赖；
+- `cli-dispatch`：CLI 入口/子命令延迟分派；
+- `platform`：`importlib`、`subprocess`、`contextlib`、`json` 等平台能力；
+- `cycle-break`：core 内部为打断循环依赖或保留替换点而延迟导入。
+
+新增函数内 import 默认失败；白名单条目失效（对应 import 已删除）同样失败，
+避免名单腐化。
 
 ### 5.4 校验方式
 
@@ -220,10 +230,11 @@ uv run pytest -q tests/architecture
 uv run ruff check --config pyproject.toml src tests
 ```
 
-`tests/architecture/test_layering.py` 会静态解析全部 import，检查向上依赖、
-core/io 的终端 UI 依赖、跨层/同层私有导入与函数内 import 预算；
-`test_module_size.py` 检查 750 行上限；`test_definition_size.py` 检查类 ≤400 行 /
-方法数 ≤25、函数 ≤120 行，历史超限定义只允许继续下降。
+`tests/architecture/test_layering.py` 检查向上依赖、core/io 的终端 UI 依赖、
+跨层/同层私有导入与运行期 import 环；`test_import_budget.py` 检查函数内
+import 是否全部落在分类白名单内；`test_module_size.py` 检查 750 行上限；
+`test_definition_size.py` 检查类 ≤400 行 / 方法数 ≤25、函数 ≤120 行，尺寸
+allowlist 已清空，历史超限定义不再保留豁免。
 
 ---
 

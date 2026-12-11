@@ -260,7 +260,7 @@ def restore_registration_order(parser: argparse.ArgumentParser) -> None:
     ``_actions`` 顺序输出；这里只重排动作列表，不增删或改写任何动作。
     """
     rank = {name: index for index, name in enumerate(_ACTION_ORDER)}
-    parser._actions.sort(  # noqa: SLF001 - argparse 无公开排序接口
+    parser._actions.sort(
         key=lambda action: rank.get(
             action.option_strings[0] if action.option_strings else action.dest,
             len(rank),
