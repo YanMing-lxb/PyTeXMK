@@ -20,8 +20,8 @@ authors = [
 description = "LaTeX 辅助编译命令行工具 LaTeX Auxiliary Compilation Command Line Tool"
 keywords = ["LaTeX", "build", "latexmk", "cli"]
 dependencies = [
-    "pypdf>=7.2.0",
-    "pytexlogs>=0.6.4",
+    "pypdf>=7.3.1",
+    "pytexlogs>=0.6.5",
     "rich>=15.0.0",
     "rich_argparse>=1.8.0",
 ]

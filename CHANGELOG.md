@@ -44,6 +44,20 @@
 - **第八批边界收口（行为零变更）**：`core/reports.py` 不再直接写 stderr，`-r` 导出失败文案归 `cli/cli_report.py`；架构闸新增 core/io 禁止裸 `print` 与 `sys.stderr`。`cli/pack.py` 拆为编排层与 `pack_state` / `pack_view` / `pack_issues` 展示层；`compilation_loop` 的收敛策略抽到 `core/convergence.py`；`CompilationDetector` / `MySubProcess` 的构造从 mixin 移到 facade。`make quality` 四段仍全零。
 - **内部导入路径**：`pytexmk.cli.cli_workflow`、`pytexmk.cli.cli_context` 等旧深路径不再提供；包级属性访问（`from pytexmk import cli_workflow`）保留。CLI 参数、配置格式、编译产物与默认行为不受影响。
 
+### 🔌 依赖与兼容
+
+- **PyTeXLogs 0.6.5 全量迁移**：报告写盘状态改用公开的 `report.report_write.path/error`，不再读取 `custom_fields` 私有键；日志可用性、截断结局与解析完整性改用 `report.pipeline.log_available/outcome/outcome_detail/diagnostics_complete/parse_failures`，不再靠日志尾部文本猜测。摘要条目通过 `ToolResultReport.to_parsed_log(entries=...)` 转换，`ReportEntry.rule_id` 原样保留；Markdown 报告回读改用 `load_report()`。`pytexlogs` 最低版本保持 `>=0.6.5`，`uv.lock` 已同步。
+- **`-r` 报告行为**：日志不可用时不再留下库刚写出的空 JSON；报告写盘失败仍按 `ReportWriteError` 返回退出码 `9`。
+- **新增覆盖**：`report_write` 成功/失败字段、`pipeline` 截断与不完整诊断、报告 JSON 顶层 `report_write` 键。
+- **PyTeXLogs 项目配置贯通**：构建诊断前读取 `pytexlogs.toml` / `[tool.pytexlogs]`，把 ignore/lang/width 注入 `run_pipeline`，同一项目的构建摘要与 `pytexlogs check` 过滤结果一致；配置不可用（旧版 pytexlogs 未导出 `load_config`、文件损坏等）降级为库默认并给出 warning，不阻断构建。完整生效需要 pytexlogs ≥0.6.6（已发布），0.6.5 下自动降级。
+- **构建期不再消费引用基线**：`analyze_failure` / `analyze_summary` 传 `include_references=False`，省去每次构建的 aux/bcf 扫描与状态回写；引用跟踪只保留在 `-r` 报告路径，构建后 `-r` 的 `references.added/removed` 不再恒为空。
+- **页脚文案单一来源**：改用 `format_footer(language=hint_language())`，删除本地硬编码英文副本（pytexlogs <0.6.6 无 `language` 参数时回退上下文语言，仍复用库文案）。
+- **排查命令可执行性**：`pytexlogs` 不在 PATH 时，失败/成功摘要给出的排查命令回退 `"<当前解释器>" -m pytexlogs`；路径含空格或 `&|<>^()` 等元字符时加引号。冻结分发无独立解释器，保持原提示。
+- **新增覆盖**：`tests/unit/test_diagnostics_integration.py`（配置注入/降级、引用开关、页脚语言、命令回退）；架构闸白名单登记 `_project_config_kwargs` 的 pytexlogs 延迟导入。全量 866 passed / 1 skipped。
+- **日志行宽放宽（MiKTeX）**：MiKTeX 构建命令追加 `-max-print-line=10000`。TeX 默认在 79 列硬折行，深绝对路径会断在字符中间，解析侧只能拿到半截路径（编辑器跳转、SARIF 定位与 diff 文件聚合随之失效）。抽出 `is_miktex()` 供 `shell_escape_off_flag()` 与本处共用同一发行版判定；TeX Live 无该参数（传了会直接报错退出），仍由 PyTeXLogs 的续行粘合兜底。实机日志最长行由 127 字符增至 192 字符，完整路径不再折断。
+- **配置降级不再静默**：`_project_config_kwargs` 在 `ImportError`（pytexlogs <0.6.6）时不再直接返回空：若项目确有 `pytexlogs.toml` 或 `[tool.pytexlogs]`，按与 PyTeXLogs 一致的发现顺序检查并提示一次（模块级标志防刷屏），说明 ignore/lang/width 当前未生效及升级目标版本。
+- **契约 golden 更新**：`compile_success.txt` / `exit_5_compile_failed.txt` 的运行命令行补 `-max-print-line=10000`，编译失败行号随折行消失由 76 变为 70；`report_keys.json` 补首轮已引入的 `report_write` 键。全量 877 passed / 1 skipped。
+
 ### 🚀 新增
 
 - **批量并发编译**：新增 `--jobs N`（默认 `1`，保持串行）。`-ap --jobs N` 为每个子项目启动独立子进程并发编译；子进程沿用引擎、草稿/安静/详细、清理、额外参数与 `-sp` 预设，不继承 `-ap/-w/--jobs`。`--jobs>1` 现在复用内部 `--batch-worker` 进程池；worker 异常时自动回退一次性子进程。
@@ -61,10 +75,12 @@
 ### 🩹 修复
 
 - 冻结包排除 `urllib/socket` 时，`cli_panel.py` 的日志 `Path.as_uri()` 不再抛 `ImportError`；回退为普通文本路径，仍显示日志位置但不做可点击链接。
+- **纯命名索引不触发**：`imakeidx` 只写 `\makeindex[name=author]`、没有默认 `\makeindex` 时，makeidx trigger 原先只查 `<jobname>.idx`，导致命名索引被静默跳过；现改为检测 CWD/auxdir 任意 `*.idx`，由 `_discover_index_stems` 为每个主干生成 spec。真实工程验证 2 次 XeLaTeX + 1 次 `makeidx (author)`，正常产出 `author.idx/author.ind` 与 PDF。
+- **EM 验证失败分支的集成覆盖**：`em_broken` 夹具改为引用工程目录外的 `../outside.tex`，原工程可编译出 `.fls`，但投稿包按规则不收录外部依赖，解包复编稳定失败；真实 CLI 用例现在覆盖“非零退出、诊断日志可读、不发布 ZIP”，不再因缺 `.fls` 跳过。
 
 ### ✅ 验证
 
-- `pytest -q tests`：**821 passed, 2 skipped**；`ruff check`、`compileall`、`bash -n tools/install.sh` 通过。
+- `pytest -q tests`：**855 passed, 1 skipped**；`tests/architecture` 19 passed；`ruff check`、`compileall`、`bash -n tools/install.sh` 通过。
 - Windows：`pytexmk.exe` 4.31 MiB，产物合计 16.33 MiB，zip 9,514,048 B；`smoke_zip.py windows x64` 通过。
 - Linux：strip/no-strip 成对构建与 `smoke_zip.py linux x64` 通过；`check_glibc.py 2.28` 仍需 manylinux CI 复验（WSL 宿主 glibc 2.43 不能作为 2.28 门禁证据）。
 - `install.sh` mock Release 覆盖正常安装、SHA-256 不匹配、新版本启动失败回滚三类路径。

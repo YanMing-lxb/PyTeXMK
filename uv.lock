@@ -166,23 +166,23 @@ wheels = [
 
 [[package]]
 name = "pyinstaller-hooks-contrib"
-version = "2026.10"
+version = "2026.11"
 source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple/" }
 dependencies = [
     { name = "packaging" },
 ]
-sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/45/87/9a32062fb1296b43e866ec78313f887e12b09e6bc344c694647856bcd907/pyinstaller_hooks_contrib-2026.10.tar.gz", hash = "sha256:7e906c659522e592a1680f30f709ffb6333277141a695926aa7190592205c5e3", size = 181831, upload-time = "2026-11-10T00:20:01.695Z" }
+sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/3f/e8/6b548b5b5a43e830406ba8bbcaffaa15e1488d4ea5f5abd774db96976d0b/pyinstaller_hooks_contrib-2026.11.tar.gz", hash = "sha256:f7e95f6fccc8a7120464fb3cd2bcaad8e89009665290cedb1e72231fc0314de8", size = 184537, upload-time = "2026-12-07T23:34:25.794Z" }
 wheels = [
-    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/08/10/4a6d13adaa93d0bbcfea082a78965e970cae7a8bfa82ac1557a1dc8f1cba/pyinstaller_hooks_contrib-2026.10-py3-none-any.whl", hash = "sha256:dfc3cde20a7ce6c92e803016e66eed4b7050467e2c5f886a3745d89b258c6d6d", size = 463652, upload-time = "2026-11-10T00:20:00.335Z" },
+    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/7d/4b/999373355238e75063445b3ac917c03047a4e9ced0e9d470180553a0c250/pyinstaller_hooks_contrib-2026.11-py3-none-any.whl", hash = "sha256:20709535dc4e30d19b1767097ce622f40e12c3112b88d084a1289d01f1183f1b", size = 469359, upload-time = "2026-12-07T23:34:24.213Z" },
 ]
 
 [[package]]
 name = "pypdf"
-version = "7.2.0"
+version = "7.3.1"
 source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple/" }
-sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/89/7b/5dff016bef001c3556c5fdd7645ec80251b78bb496b049d2ab9ec497b087/pypdf-7.2.0.tar.gz", hash = "sha256:b2c637b6f0be3def1f762fd8be20118736bafdffc75badab80db003d7a9ed110", size = 7253070, upload-time = "2026-11-26T15:38:53.825Z" }
+sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/e5/d0/f3a47dbd3f5b0cb678f4b58f0ee38e44eb168b0a9f0e1b462fa946be5a43/pypdf-7.3.1.tar.gz", hash = "sha256:b4ff1c72c540a8491e7bab197e34eb4f21db5d92e4c962a66b1cf4abf336e234", size = 7289174, upload-time = "2026-12-08T10:34:01.965Z" }
 wheels = [
-    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl", hash = "sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1", size = 428449, upload-time = "2026-11-26T15:38:52.262Z" },
+    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/0c/27/855f823c6d03844599493065fe6128070150f623bd009eb1cb6c5aa9f7b3/pypdf-7.3.1-py3-none-any.whl", hash = "sha256:2068a8b29c28e498eb1c1fe531c53ef8f9be323252cb42fb9b3d1d3190ea91c3", size = 437077, upload-time = "2026-12-08T10:34:00.251Z" },
 ]
 
 [[package]]
@@ -203,11 +203,11 @@ wheels = [
 
 [[package]]
 name = "pytexlogs"
-version = "0.6.4"
+version = "0.6.5"
 source = { registry = "https://pypi.org/simple/" }
-sdist = { url = "https://files.pythonhosted.org/packages/28/94/8f92afd05cc2f2431a771d7941ed0ce71683dab400752b38163bcbe8aeec/pytexlogs-0.6.4.tar.gz", hash = "sha256:f22ecd8be71d8874f9e7e66d31422d082305d601b36a309d2a1215b48bb370f5", size = 222405, upload-time = "2026-11-24T11:08:07.608Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/12/7d/2de7b6ce40d05de3186f548fe9c7e6ac79714a0f9d7680d6ea30e77e50a7/pytexlogs-0.6.5.tar.gz", hash = "sha256:cd4846f5039c30ce26aebfff4d009380ae64bea110b60fce21f1ce858d6fd6e5", size = 314459, upload-time = "2026-12-11T10:28:06.899Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ed/7b/22c9ac4f957269a7c1c796747c13e7d0ce0c7f04dadb26191c16147a8f0e/pytexlogs-0.6.4-py3-none-any.whl", hash = "sha256:e270513db15adfe80c9ef3d1a831edb9fa6deb4c493652adf0efbeebb9b48079", size = 166336, upload-time = "2026-11-24T11:08:06.291Z" },
+    { url = "https://files.pythonhosted.org/packages/13/1c/ccab9be5d008c5d6592872c97138edbc532fa4c9c2897ae32ca79b8160e0/pytexlogs-0.6.5-py3-none-any.whl", hash = "sha256:770171fcba515214e0ceb482150b5875fe8953d86539bac10887c4a254b5affd", size = 224915, upload-time = "2026-12-11T10:28:04.866Z" },
 ]
 
 [[package]]
@@ -244,9 +244,9 @@ requires-dist = [
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=26.4" },
     { name = "pillow", marker = "extra == 'dev'", specifier = ">=13.0.0" },
     { name = "pyinstaller", marker = "extra == 'dev'", specifier = ">=6.22.3" },
-    { name = "pypdf", specifier = ">=7.2.0" },
+    { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.2.0" },
-    { name = "pytexlogs", specifier = ">=0.6.4", index = "https://pypi.org/simple/" },
+    { name = "pytexlogs", specifier = ">=0.6.5", index = "https://pypi.org/simple/" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "rich-argparse", specifier = ">=1.8.0" },
 ]
