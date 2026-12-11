@@ -4,19 +4,13 @@
 ``cwd``、控制台和 TeX 子进程环境。串行路径保持原来的进程内实现；并发路径使用
 独立 Python/PyInstaller 进程，避免线程间争用全局工作目录。
 
-命令构造与日志尾部读取分别由 :mod:`pytexmk.cli.batch_command` /
-:mod:`pytexmk.cli.batch_io` 提供；本模块只保留 worker 池与调度。
+命令构造、worker 池与日志尾部读取分别由 :mod:`pytexmk.cli.batch_command` /
+:mod:`pytexmk.cli.batch_worker` / :mod:`pytexmk.cli.batch_io` 提供；本模块保留调度与汇总。
 """
 
 from __future__ import annotations
 
 import contextlib
-import json
-import os
-import queue
-import subprocess
-import tempfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -32,229 +26,14 @@ from ..base.messages import (
     suppressed_output,
 )
 from ..core.subprojects import has_magic
-from .batch_command import (
-    BatchResult,
-    build_child_argv,
-    build_child_command,
-    interpreter_command,
-    make_child_args,
-)
-from .batch_io import (
-    capture_tail,
-    last_error_line,
-    tail_file,
-    tail_output,
-)
+from .batch_command import BatchResult, build_child_argv, make_child_args
+from .batch_io import tail_output
+from .batch_worker import BatchWorkerPool, run_child
 from .timing_view import pair_stats_table, print_elapsed
 
 _ = set_language("cli_workflow")
 
 
-class _WorkerUnavailable(RuntimeError):
-    """worker 进程在任务完成前退出或协议不可用。"""
-
-
-class _BatchWorker:
-    """一个长生命周期的批处理子进程；每次只处理一个任务。"""
-
-    def __init__(self) -> None:
-        command = [*interpreter_command(), "--batch-worker"]
-        self.process = subprocess.Popen(
-            command,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            env=os.environ.copy(),
-        )
-
-    def run(self, task: dict) -> dict:
-        if self.process.poll() is not None:
-            raise _WorkerUnavailable("batch worker exited before task")
-        stdin = self.process.stdin
-        stdout = self.process.stdout
-        if stdin is None or stdout is None:
-            raise _WorkerUnavailable("batch worker has no pipe")
-
-        try:
-            payload = {
-                key: task[key]
-                for key in ("task_id", "cwd", "argv", "log")
-                if key in task
-            }
-            stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
-            stdin.flush()
-        except (BrokenPipeError, OSError) as exc:
-            raise _WorkerUnavailable("batch worker pipe closed") from exc
-
-        while True:
-            line = stdout.readline()
-            if not line:
-                raise _WorkerUnavailable("batch worker exited without result")
-            try:
-                result = json.loads(line)
-            except json.JSONDecodeError:
-                # 启动期诊断或第三方输出；协议只认带 task_id 的 JSON 行。
-                continue
-            if result.get("task_id") == task.get("task_id"):
-                return result
-
-    def close(self) -> None:
-        process = self.process
-        if process.poll() is None:
-            try:
-                if process.stdin is not None:
-                    process.stdin.write('{"shutdown": true}\n')
-                    process.stdin.flush()
-                    process.stdin.close()
-            except (BrokenPipeError, OSError, ValueError):
-                pass
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                process.terminate()
-                try:
-                    process.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-
-
-class BatchWorkerPool:
-    """固定数量的批处理 worker，任务失败时回退到一次性子进程。"""
-
-    def __init__(self, jobs: int, logger=None) -> None:
-        self._logger = logger
-        self._tempdir = tempfile.TemporaryDirectory(prefix="pytexmk-batch-worker-")
-        self._workers: list[_BatchWorker] = []
-        self._closed = False
-        try:
-            for _ in range(jobs):
-                self._workers.append(_BatchWorker())
-        except Exception:
-            for worker in self._workers:
-                worker.close()
-            self._tempdir.cleanup()
-            raise
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, _exc_type, _exc, _tb) -> None:
-        self.close()
-
-    def close(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        for worker in self._workers:
-            worker.close()
-        self._tempdir.cleanup()
-
-    def iter_results(self, tasks: list[dict]):
-        """按完成顺序产出 ``(index, BatchResult)``；结果不保证原顺序。"""
-        task_queue: queue.Queue[dict] = queue.Queue()
-        result_queue: queue.Queue[tuple[int, BatchResult]] = queue.Queue()
-        for task in tasks:
-            task_queue.put(task)
-
-        def _run_worker(worker: _BatchWorker) -> None:
-            while True:
-                try:
-                    task = task_queue.get_nowait()
-                except queue.Empty:
-                    return
-                try:
-                    data = worker.run(task)
-                except Exception as exc:  # worker 崩溃/协议损坏：本任务回退
-                    if self._logger is not None:
-                        self._logger.warning("批处理 worker 失败，回退子进程: %s", exc)
-                    data = None
-                try:
-                    if data is None:
-                        result = run_child(task["name"], task["child"], Path(task["cwd"]))
-                    else:
-                        output = tail_file(Path(task["log"]))
-                        raw_code = data.get("code", EXIT_ERROR)
-                        code = int(raw_code) if raw_code is not None else EXIT_ERROR
-                        ok = bool(data.get("ok")) and code == 0
-                        error = str(data.get("error") or "")
-                        if not ok and not error:
-                            error = last_error_line(output) or f"exit code {code}"
-                        result = BatchResult(
-                            name=task["name"],
-                            ok=ok,
-                            elapsed=float(data.get("elapsed", 0.0) or 0.0),
-                            code=code,
-                            output=output,
-                            error=error,
-                        )
-                except Exception as exc:
-                    result = BatchResult(
-                        name=task["name"],
-                        ok=False,
-                        elapsed=0.0,
-                        code=EXIT_ERROR,
-                        error=str(exc),
-                    )
-                result_queue.put((int(task["index"]), result))
-                task_queue.task_done()
-
-        threads = [
-            threading.Thread(
-                target=_run_worker,
-                args=(worker,),
-                name=f"pytexmk-batch-worker-{index}",
-                daemon=True,
-            )
-            for index, worker in enumerate(self._workers)
-        ]
-        for thread in threads:
-            thread.start()
-        try:
-            for _ in range(len(tasks)):
-                yield result_queue.get()
-        finally:
-            for thread in threads:
-                thread.join()
-            self.close()
-
-    def task_log_path(self, index: int) -> Path:
-        return Path(self._tempdir.name) / f"task-{index}.log"
-
-
-def run_child(name: str, child_args, cwd: Path) -> BatchResult:
-    """在独立进程中执行一个子项目，返回可汇总的结果。"""
-    command = build_child_command(child_args)
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
-    started = time.perf_counter()
-    try:
-        code, output = capture_tail(command, str(cwd), env)
-    except OSError as exc:
-        return BatchResult(
-            name=name,
-            ok=False,
-            elapsed=time.perf_counter() - started,
-            code=EXIT_ERROR,
-            error=str(exc),
-        )
-
-    if code < 0:
-        code = EXIT_COMPILE_FAILED
-    ok = code == 0
-    return BatchResult(
-        name=name,
-        ok=ok,
-        elapsed=time.perf_counter() - started,
-        code=code,
-        output=output,
-        error="" if ok else (last_error_line(output) or f"exit code {code}"),
-    )
 
 
 def _batch_targets(args, cp, original_cwd: Path):
@@ -270,20 +49,9 @@ def _batch_targets(args, cp, original_cwd: Path):
     return targets, document
 
 
-def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logger):
-    """用独立子进程并发编译多个子项目；结果保持原始顺序。"""
-
-    jobs = min(max(1, int(getattr(args, "jobs", 1) or 1)), len(targets))
-    verbose = bool(getattr(args, "verbose", False))
-    print_message(
-        _("开始批量编译 · %(n)s 项 · 并发 %(j)s") % {"n": len(targets), "j": jobs},
-        "additional",
-    )
-
-    results: list[BatchResult | None] = [None] * len(targets)
-    first_failure_code: int | None = None
+def _build_parallel_tasks(args, targets, document, original_cwd: Path) -> list[dict]:
+    """构造并发任务，并为每个目标打印进度条幅。"""
     tasks: list[dict] = []
-
     for index, (name, alias) in enumerate(targets):
         print_message(
             _("子项目 · %(name)s") % {"name": name} if alias else name,
@@ -300,6 +68,97 @@ def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logge
                 "argv": build_child_argv(child),
             }
         )
+    return tasks
+
+
+def _drain_worker_pool(pool, tasks: list[dict], record, logger) -> None:
+    """把 worker 结果逐条交给汇总回调；异常只记录，缺失项稍后回退。"""
+    try:
+        for task in tasks:
+            task["log"] = str(pool.task_log_path(task["index"]))
+        for index, result in pool.iter_results(tasks):
+            record(index, result)
+    except Exception as exc:
+        logger.warning("批处理 worker 执行异常，未完成任务回退: %s", exc)
+    finally:
+        pool.close()
+
+
+def _fallback_missing(
+    tasks: list[dict],
+    results: list[BatchResult | None],
+    targets,
+    jobs: int,
+    original_cwd: Path,
+    record,
+    logger,
+) -> None:
+    """只对 worker 池丢失结果的任务回退，避免重复编译。"""
+    missing = [task for task in tasks if results[task["index"]] is None]
+    if not missing:
+        return
+    if len(missing) == 1:
+        task = missing[0]
+        record(task["index"], run_child(task["name"], task["child"], original_cwd))
+        return
+
+    with ThreadPoolExecutor(max_workers=min(jobs, len(missing))) as fallback_pool:
+        futures = {
+            fallback_pool.submit(
+                run_child,
+                task["name"],
+                task["child"],
+                original_cwd,
+            ): task["index"]
+            for task in missing
+        }
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                result = future.result()
+            except Exception as exc:
+                name = targets[index][0]
+                logger.exception("子项目 %s 回退执行异常", name)
+                result = BatchResult(
+                    name=name,
+                    ok=False,
+                    elapsed=0.0,
+                    code=EXIT_ERROR,
+                    error=str(exc),
+                )
+            record(index, result)
+
+
+def _parallel_records(targets, results: list[BatchResult | None]) -> list[tuple]:
+    records = []
+    for index, (name, _alias) in enumerate(targets):
+        result = results[index]
+        # 理论上不会缺；保留兜底，避免汇总面板因单个结果丢失而崩。
+        if result is None:
+            result = BatchResult(
+                name=name,
+                ok=False,
+                elapsed=0.0,
+                code=EXIT_ERROR,
+                error=_("未收到子进程结果"),
+            )
+        records.append((name, result.ok, result.elapsed, result.error, None))
+    return records
+
+
+def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logger):
+    """用独立子进程并发编译多个子项目；结果保持原始顺序。"""
+
+    jobs = min(max(1, int(getattr(args, "jobs", 1) or 1)), len(targets))
+    verbose = bool(getattr(args, "verbose", False))
+    print_message(
+        _("开始批量编译 · %(n)s 项 · 并发 %(j)s") % {"n": len(targets), "j": jobs},
+        "additional",
+    )
+
+    results: list[BatchResult | None] = [None] * len(targets)
+    first_failure_code: int | None = None
+    tasks = _build_parallel_tasks(args, targets, document, original_cwd)
 
     def _record(index: int, result: BatchResult) -> None:
         nonlocal first_failure_code
@@ -316,63 +175,118 @@ def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logge
         logger.warning("批处理 worker 不可用，回退一次性子进程: %s", exc)
 
     if pool is not None:
-        try:
-            for task in tasks:
-                task["log"] = str(pool.task_log_path(task["index"]))
-            for index, result in pool.iter_results(tasks):
-                _record(index, result)
-        except Exception as exc:
-            logger.warning("批处理 worker 执行异常，未完成任务回退: %s", exc)
-        finally:
-            pool.close()
+        _drain_worker_pool(pool, tasks, _record, logger)
 
     # worker 池未启动、或极端情况下丢失结果：只对缺失项回退，避免重复编译。
-    missing = [task for task in tasks if results[task["index"]] is None]
-    if missing:
-        if len(missing) == 1:
-            task = missing[0]
-            _record(task["index"], run_child(task["name"], task["child"], original_cwd))
-        else:
-            with ThreadPoolExecutor(max_workers=min(jobs, len(missing))) as fallback_pool:
-                futures = {
-                    fallback_pool.submit(
-                        run_child,
-                        task["name"],
-                        task["child"],
-                        original_cwd,
-                    ): task["index"]
-                    for task in missing
-                }
-                for future in as_completed(futures):
-                    index = futures[future]
-                    try:
-                        result = future.result()
-                    except Exception as exc:
-                        name = targets[index][0]
-                        logger.exception("子项目 %s 回退执行异常", name)
-                        result = BatchResult(
-                            name=name,
-                            ok=False,
-                            elapsed=0.0,
-                            code=EXIT_ERROR,
-                            error=str(exc),
-                        )
-                    _record(index, result)
+    _fallback_missing(tasks, results, targets, jobs, original_cwd, _record, logger)
+    return _parallel_records(targets, results), first_failure_code
 
+
+def _serial_subproject(
+    args,
+    name: str,
+    alias,
+    document,
+    original_cwd: Path,
+    runner,
+    logger,
+) -> tuple[tuple, int | None]:
+    """进程内编译一个子项目，返回汇总记录与该项目的失败码。"""
+    # 子项目参数与并发路径共用同一份构造逻辑，保证两条路径旗标一致。
+    sub_args = make_child_args(args, alias=alias, document=document)
+
+    # 子项目条幅版式不变，配色沿用“1 次 X 编译”（running 黄粗线）；
+    # 批次标题走 additional 蓝粗线，两者仅按颜色区分层级。
+    print_message(
+        _("子项目 · %(name)s") % {"name": name} if alias else name, "running"
+    )
+
+    failure_code: int | None = None
+    with contextlib.chdir(original_cwd):
+        started = time.perf_counter()
+        ok = True
+        error = ""
+        # 批次子项目的逐条命令/警告摘要收拢进末尾三阶段面板，子流程自身的
+        # 终端回显默认静默；-vb 详细模式恢复完整命令/逐轮回显便于排查。
+        quiet = not bool(getattr(args, "verbose", False))
+        with suppressed_output(quiet):
+            try:
+                runner(sub_args)
+            except SystemExit as exc:
+                code = int(exc.code or 0)
+                ok = code == 0
+                if not ok:
+                    failure_code = code
+            except Exception as exc:  # 子流程异常也继续编其余项目
+                logger.exception("子项目 %s 编译异常", name)
+                ok = False
+                error = str(exc)
+                failure_code = EXIT_COMPILE_FAILED
+        elapsed = time.perf_counter() - started
+
+        state = getattr(sub_args, "_batch_state", None)
+        log_rel = None
+        if not ok and state is not None and state.context.work_root and state.project.output_name:
+            log = Path(state.project.auxdir) / f"{state.project.output_name}.log"
+            path = state.context.work_root / log
+            if path.is_file():
+                log_rel = (
+                    path.relative_to(original_cwd).as_posix()
+                    if path.is_relative_to(original_cwd)
+                    else path.as_posix()
+                )
+    return (name, ok, elapsed, error, log_rel), failure_code
+
+
+def _run_serial_subprojects(args, targets, document, original_cwd: Path, runner, logger):
     records = []
-    for index, (name, _alias) in enumerate(targets):
-        result = results[index]
-        # 理论上不会缺；保留兜底，避免汇总面板因单个结果丢失而崩。
-        if result is None:
-            result = BatchResult(
-                name=name,
-                ok=False,
-                elapsed=0.0,
-                code=EXIT_ERROR,
-                error=_("未收到子进程结果"),
-            )
-        records.append((name, result.ok, result.elapsed, result.error, None))
+    first_failure_code: int | None = None
+    for name, alias in targets:
+        record, code = _serial_subproject(
+            args, name, alias, document, original_cwd, runner, logger
+        )
+        records.append(record)
+        if first_failure_code is None and code is not None:
+            first_failure_code = code
     return records, first_failure_code
+
+
+def _print_batch_summary(records, started_batch: float) -> list[tuple]:
+    failed = [record for record in records if not record[1]]
+    left_entries = [(name, f"{elapsed:.2f} s") for name, _, elapsed, _, _ in records]
+    right_entries = [
+        (_("成功"), _("%(n)s 个") % {"n": len(records) - len(failed)}),
+        (_("失败"), _("%(n)s 个") % {"n": len(failed)}),
+    ]
+
+    if not failed:
+        # 全部成功：先出 ▓ 完成横幅，再上双列汇总表。
+        print_message(_("批量编译完成"), "success")
+
+    pair_stats_table(
+        _("PyTeXMK 批量编译汇总"),
+        left_entries,
+        item_label=_("项目"),
+        value_label=_("运行时长"),
+        right_entries=right_entries,
+        right_item_label=_("统计项"),
+        right_value_label=_("数值"),
+    )
+
+    print_elapsed(time.perf_counter() - started_batch)
+    return failed
+
+
+def _print_batch_failures(failed: list[tuple]) -> None:
+    category_header(_("失败"), f"{len(failed)}")
+    for name, _ok, _elapsed, error, log_rel in failed:
+        panel_kv(name, _("编译失败"), value_style="red")
+        if log_rel:
+            panel_kv(_("诊断日志"), log_rel, value_style="dim")
+        if error:
+            panel_kv(_("错误"), error, value_style="red")
+    console.print()
+    panel_rule("=", style="white")
 
 
 def run_all_subprojects(args, cp, logger, *, runner, watch_runner=None) -> None:
@@ -405,86 +319,12 @@ def run_all_subprojects(args, cp, logger, *, runner, watch_runner=None) -> None:
         )
     else:
         print_message(_("开始批量编译 · %(n)s 项") % {"n": len(targets)}, "additional")
-        records = []
-        first_failure_code = None
+        records, first_failure_code = _run_serial_subprojects(
+            args, targets, document, original_cwd, runner, logger
+        )
 
-        for name, alias in targets:
-            # 子项目参数与并发路径共用同一份构造逻辑，保证两条路径旗标一致。
-            sub_args = make_child_args(args, alias=alias, document=document)
-
-            # 子项目条幅版式不变，配色沿用“1 次 X 编译”（running 黄粗线）；
-            # 批次标题走 additional 蓝粗线，两者仅按颜色区分层级。
-            print_message(
-                _("子项目 · %(name)s") % {"name": name} if alias else name, "running"
-            )
-
-            with contextlib.chdir(original_cwd):
-                started = time.perf_counter()
-                ok = True
-                error = ""
-                # 批次子项目的逐条命令/警告摘要收拢进末尾三阶段面板，子流程自身的
-                # 终端回显默认静默；-vb 详细模式恢复完整命令/逐轮回显便于排查。
-                quiet = not bool(getattr(args, "verbose", False))
-                with suppressed_output(quiet):
-                    try:
-                        runner(sub_args)
-                    except SystemExit as exc:
-                        code = int(exc.code or 0)
-                        ok = code == 0
-                        if not ok and first_failure_code is None:
-                            first_failure_code = code
-                    except Exception as exc:  # 子流程异常也继续编其余项目
-                        logger.exception("子项目 %s 编译异常", name)
-                        ok = False
-                        error = str(exc)
-                        if first_failure_code is None:
-                            first_failure_code = EXIT_COMPILE_FAILED
-                elapsed = time.perf_counter() - started
-
-                state = getattr(sub_args, "_batch_state", None)
-                log_rel = None
-                if not ok and state is not None and state.context.work_root and state.project.output_name:
-                    log = Path(state.project.auxdir) / f"{state.project.output_name}.log"
-                    path = state.context.work_root / log
-                    if path.is_file():
-                        log_rel = (
-                            path.relative_to(original_cwd).as_posix()
-                            if path.is_relative_to(original_cwd)
-                            else path.as_posix()
-                        )
-                records.append((name, ok, elapsed, error, log_rel))
-
-    failed = [record for record in records if not record[1]]
-    left_entries = [(name, f"{elapsed:.2f} s") for name, _, elapsed, _, _ in records]
-    right_entries = [
-        (_("成功"), _("%(n)s 个") % {"n": len(records) - len(failed)}),
-        (_("失败"), _("%(n)s 个") % {"n": len(failed)}),
-    ]
-
-    if not failed:
-        # 全部成功：先出 ▓ 完成横幅，再上双列汇总表。
-        print_message(_("批量编译完成"), "success")
-
-    pair_stats_table(
-        _("PyTeXMK 批量编译汇总"),
-        left_entries,
-        item_label=_("项目"),
-        value_label=_("运行时长"),
-        right_entries=right_entries,
-        right_item_label=_("统计项"),
-        right_value_label=_("数值"),
-    )
-
-    print_elapsed(time.perf_counter() - started_batch)
-
+    failed = _print_batch_summary(records, started_batch)
     if failed:
-        category_header(_("失败"), f"{len(failed)}")
-        for name, _ok, _elapsed, error, log_rel in failed:
-            panel_kv(name, _("编译失败"), value_style="red")
-            if log_rel:
-                panel_kv(_("诊断日志"), log_rel, value_style="dim")
-            if error:
-                panel_kv(_("错误"), error, value_style="red")
-        console.print()
-        panel_rule("=", style="white")
+        _print_batch_failures(failed)
     exit_pytexmk(first_failure_code or 0)
+

@@ -39,34 +39,42 @@ def interpreter_command() -> list[str]:
     return [sys.executable, "-m", "pytexmk"]
 
 
+_ENGINE_FLAGS = (("pdflatex", "-p"), ("xelatex", "-x"), ("lualatex", "-l"))
+_CLEAN_FLAGS = (
+    ("clean", "-c"),
+    ("clean_out", "-C"),
+    ("clean_recursive", "-ca"),
+    ("clean_recursive_out", "-Ca"),
+)
+_SIMPLE_FLAGS = (
+    ("draft", "-d"),
+    ("non_quiet", "-nq"),
+    ("verbose", "-vb"),
+    ("force_rebuild", "-f"),
+)
+
+
+def _first_flag(args, options: tuple[tuple[str, str], ...]) -> str | None:
+    """按声明顺序返回第一个开启的开关，保持原有互斥优先级。"""
+    for attr, flag in options:
+        if getattr(args, attr, False):
+            return flag
+    return None
+
+
 def build_child_argv(args) -> list[str]:
     """把父 Namespace 转成子进程参数；返回不含解释器的 argv。"""
     command: list[str] = []
 
-    if getattr(args, "pdflatex", False):
-        command.append("-p")
-    elif getattr(args, "xelatex", False):
-        command.append("-x")
-    elif getattr(args, "lualatex", False):
-        command.append("-l")
-
-    if getattr(args, "draft", False):
-        command.append("-d")
-    if getattr(args, "non_quiet", False):
-        command.append("-nq")
-    if getattr(args, "verbose", False):
-        command.append("-vb")
-    if getattr(args, "force_rebuild", False):
-        command.append("-f")
-
-    if getattr(args, "clean", False):
-        command.append("-c")
-    elif getattr(args, "clean_out", False):
-        command.append("-C")
-    elif getattr(args, "clean_recursive", False):
-        command.append("-ca")
-    elif getattr(args, "clean_recursive_out", False):
-        command.append("-Ca")
+    flag = _first_flag(args, _ENGINE_FLAGS)
+    if flag:
+        command.append(flag)
+    for attr, flag in _SIMPLE_FLAGS:
+        if getattr(args, attr, False):
+            command.append(flag)
+    flag = _first_flag(args, _CLEAN_FLAGS)
+    if flag:
+        command.append(flag)
 
     for extra in getattr(args, "extra_args", None) or []:
         command.append(f"-pa={extra}")

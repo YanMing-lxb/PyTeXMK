@@ -331,14 +331,59 @@ def _render_validation_failure(ctx: _SubmissionContext, result) -> None:
     exit_pytexmk(EXIT_ERROR)
 
 
+def _print_pdf_product(ctx: _SubmissionContext, result, *, em_preset: bool) -> None:
+    """打印 PDF 产物状态：EM 源码包、缺 PDF、源码更新或一致。"""
+    state = ctx.state
+    if em_preset:
+        _panel_kv(_("PDF 产物"), _("源码包不附编译 PDF"), value_style="dim")
+    elif result.pdf_bytes is None:
+        pdf_rel = display_relative(
+            Path(state.project.outdir)
+            / f"{state.project.output_name or state.project.project_name}.pdf",
+            ctx.root,
+        )
+        _panel_kv(
+            _("PDF 产物"),
+            _("未找到 %(p)s，包内不带 PDF；建议先编译再打包") % {"p": pdf_rel},
+            value_style="yellow",
+        )
+    elif result.stale_sources:
+        _panel_kv(
+            _("PDF 一致性"),
+            _("PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。")
+            % {"n": len(result.stale_sources), "f": result.stale_sources[0]},
+            value_style="yellow",
+        )
+    else:
+        _panel_kv(
+            _("产物检查"),
+            _("通过：.fls 齐全，PDF 不旧于入包源码"),
+            value_style="green",
+        )
+
+
+def _print_preamble(ctx: _SubmissionContext, result) -> None:
+    """打印导言区自动处理摘要；无内容时不出行。"""
+    preamble = []
+    if result.sanitized:
+        preamble.append(_("%(n)s 项（已自动处理）") % {"n": len(result.sanitized)})
+    if ctx.sanitize and result.compat.incompatible_packages:
+        names = list(result.compat.incompatible_packages)
+        shown = _("、").join(names if ctx.verbose else names[:3])
+        if not ctx.verbose and len(names) > 3:
+            shown += _("等")
+        preamble.append(_("%(shown)s（已在提交副本中注释，无需手改）") % {"shown": shown})
+    if preamble:
+        _panel_kv(_("导言区"), " · ".join(preamble), value_style="yellow")
+
+
 def _render_success_panel(ctx: _SubmissionContext, result) -> None:
     from ..core.submission import count_submission_files, validation_warning_items
 
-    state = ctx.state
     validation = result.em_validation
     size_mb = result.zip_path.stat().st_size / 1024 / 1024
 
-    preset = state.submission.submission_preset
+    preset = ctx.state.submission.submission_preset
     em_preset = preset == "em"
 
     if validation is not None:
@@ -381,43 +426,8 @@ def _render_success_panel(ctx: _SubmissionContext, result) -> None:
     if result.log_path is not None:
         _panel_kv(_("诊断日志"), _link_label(result.log_path, ctx.root))
 
-    if em_preset:
-        _panel_kv(_("PDF 产物"), _("源码包不附编译 PDF"), value_style="dim")
-    elif result.pdf_bytes is None:
-        pdf_rel = display_relative(
-            Path(state.project.outdir) / f"{state.project.output_name or state.project.project_name}.pdf",
-            ctx.root,
-        )
-        _panel_kv(
-            _("PDF 产物"),
-            _("未找到 %(p)s，包内不带 PDF；建议先编译再打包") % {"p": pdf_rel},
-            value_style="yellow",
-        )
-    elif result.stale_sources:
-        _panel_kv(
-            _("PDF 一致性"),
-            _("PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。")
-            % {"n": len(result.stale_sources), "f": result.stale_sources[0]},
-            value_style="yellow",
-        )
-    else:
-        _panel_kv(
-            _("产物检查"),
-            _("通过：.fls 齐全，PDF 不旧于入包源码"),
-            value_style="green",
-        )
-
-    preamble = []
-    if result.sanitized:
-        preamble.append(_("%(n)s 项（已自动处理）") % {"n": len(result.sanitized)})
-    if ctx.sanitize and result.compat.incompatible_packages:
-        names = list(result.compat.incompatible_packages)
-        shown = _("、").join(names if ctx.verbose else names[:3])
-        if not ctx.verbose and len(names) > 3:
-            shown += _("等")
-        preamble.append(_("%(shown)s（已在提交副本中注释，无需手改）") % {"shown": shown})
-    if preamble:
-        _panel_kv(_("导言区"), " · ".join(preamble), value_style="yellow")
+    _print_pdf_product(ctx, result, em_preset=em_preset)
+    _print_preamble(ctx, result)
 
     _panel_kv(_("打包耗时"), f"{ctx.elapsed:.2f} s", value_style="dim")
     _print_pack_issues(result.compat, sanitize=ctx.sanitize, verbose=ctx.verbose)

@@ -123,6 +123,78 @@ def _file_stamp(path: Path):
     return (info.st_mtime_ns, info.st_size)
 
 
+def _compile_watch_target(
+    args,
+    name: str,
+    alias,
+    document,
+    root: Path,
+    quiet: bool,
+    runner,
+    child_factory,
+) -> tuple[bool, object | None]:
+    """编译一个监视目标；失败不抛出，交给下一轮重试。"""
+    child = child_factory(args, alias=alias, document=document)
+    print_message(
+        _("子项目 · %(name)s") % {"name": name} if alias else name, "running"
+    )
+    with contextlib.chdir(root), suppressed_output(quiet):
+        try:
+            runner(child)
+        except SystemExit as exc:
+            return int(exc.code or 0) == 0, getattr(child, "_batch_state", None)
+        except Exception:
+            return False, getattr(child, "_batch_state", None)
+    return True, getattr(child, "_batch_state", None)
+
+
+def _watch_entry(name: str, alias, state, ok: bool, root: Path) -> dict:
+    base = (
+        Path(state.context.work_root).resolve()
+        if state is not None and getattr(state.context, "work_root", None)
+        else (root / alias).resolve() if alias else root
+    )
+    return {
+        "name": name,
+        "root": base,
+        "state": state,
+        "excluded": _generated_outputs(state) if state is not None else frozenset(),
+        "baseline": {},
+        "ok": ok,
+    }
+
+
+def _watch_skip_dirs(infos: dict, key) -> frozenset[Path]:
+    own = infos[key]["root"]
+    return frozenset(
+        info["root"]
+        for other, info in infos.items()
+        if other != key and info["root"] != own
+    )
+
+
+def _watch_snapshot_all(infos: dict) -> dict:
+    return {
+        key: _snapshot(info["root"], info["excluded"], _watch_skip_dirs(infos, key))
+        for key, info in infos.items()
+    }
+
+
+def _apply_watch_change(key, info: dict, before: dict, compile_target, infos: dict) -> None:
+    """重编一个变化目标并更新其基线；编译期间又保存时保留旧基线。"""
+    ok, state = compile_target(info["name"], key)
+    if state is not None:
+        info["state"] = state
+        if getattr(state.context, "work_root", None):
+            info["root"] = Path(state.context.work_root).resolve()
+        info["excluded"] = _generated_outputs(state)
+    after = _snapshot(info["root"], info["excluded"], _watch_skip_dirs(infos, key))
+    # 编译期间又保存了文件：保留旧基线，让下一轮立即再编；
+    # 编译失败同样保留旧基线，避免同一错误每秒重试。
+    info["baseline"] = after if ok and after == before else before
+    info["ok"] = ok
+
+
 def watch_all_subprojects(
     args,
     targets,
@@ -145,53 +217,18 @@ def watch_all_subprojects(
         )
 
     def _compile(name, alias):
-        child = child_factory(args, alias=alias, document=document)
-        print_message(
-            _("子项目 · %(name)s") % {"name": name} if alias else name, "running"
+        return _compile_watch_target(
+            args, name, alias, document, root, quiet, runner, child_factory
         )
-        with contextlib.chdir(root), suppressed_output(quiet):
-            try:
-                runner(child)
-            except SystemExit as exc:
-                return int(exc.code or 0) == 0, getattr(child, "_batch_state", None)
-            except Exception:
-                return False, getattr(child, "_batch_state", None)
-        return True, getattr(child, "_batch_state", None)
 
     print_message(_("开始批量编译 · %(n)s 项") % {"n": len(targets)}, "additional")
     infos = {}
     for name, alias in targets:
         ok, state = _compile(name, alias)
-        base = (
-            Path(state.context.work_root).resolve()
-            if state is not None and getattr(state.context, "work_root", None)
-            else (root / alias).resolve() if alias else root
-        )
-        infos[alias] = {
-            "name": name,
-            "root": base,
-            "state": state,
-            "excluded": _generated_outputs(state) if state is not None else frozenset(),
-            "baseline": {},
-            "ok": ok,
-        }
-
-    def _skip_dirs(key) -> frozenset[Path]:
-        own = infos[key]["root"]
-        return frozenset(
-            info["root"]
-            for other, info in infos.items()
-            if other != key and info["root"] != own
-        )
+        infos[alias] = _watch_entry(name, alias, state, ok, root)
 
     for key, info in infos.items():
-        info["baseline"] = _snapshot(info["root"], info["excluded"], _skip_dirs(key))
-
-    def _current() -> dict:
-        return {
-            key: _snapshot(info["root"], info["excluded"], _skip_dirs(key))
-            for key, info in infos.items()
-        }
+        info["baseline"] = _snapshot(info["root"], info["excluded"], _watch_skip_dirs(infos, key))
 
     config_path = root / ".pytexmkrc"
     config_stamp = _file_stamp(config_path)
@@ -200,7 +237,7 @@ def watch_all_subprojects(
     try:
         while True:
             time.sleep(1)
-            current = _current()
+            current = _watch_snapshot_all(infos)
             observed_config_stamp = _file_stamp(config_path)
             config_changed = observed_config_stamp != config_stamp
             changed = [
@@ -210,7 +247,7 @@ def watch_all_subprojects(
                 continue
 
             time.sleep(0.4)  # 去抖：等编辑器把文件写完
-            settled = _current()
+            settled = _watch_snapshot_all(infos)
             if not config_changed:
                 changed = [
                     key for key in changed if settled[key] != infos[key]["baseline"]
@@ -221,19 +258,7 @@ def watch_all_subprojects(
                 changed = list(infos)
 
             for key in changed:
-                info = infos[key]
-                before = settled[key]
-                ok, state = _compile(info["name"], key)
-                if state is not None:
-                    info["state"] = state
-                    if getattr(state.context, "work_root", None):
-                        info["root"] = Path(state.context.work_root).resolve()
-                    info["excluded"] = _generated_outputs(state)
-                after = _snapshot(info["root"], info["excluded"], _skip_dirs(key))
-                # 编译期间又保存了文件：保留旧基线，让下一轮立即再编；
-                # 编译失败同样保留旧基线，避免同一错误每秒重试。
-                info["baseline"] = after if ok and after == before else before
-                info["ok"] = ok
+                _apply_watch_change(key, infos[key], settled[key], _compile, infos)
 
             if config_changed:
                 # 用检测到变化时的快照，而不是循环末尾的最新值：如果配置在

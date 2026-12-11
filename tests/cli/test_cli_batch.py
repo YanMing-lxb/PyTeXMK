@@ -9,7 +9,7 @@ import os
 import sys
 from types import SimpleNamespace
 
-from pytexmk.cli import batch_io, cli_batch
+from pytexmk.cli import batch_command, batch_io, batch_worker
 
 
 def _args(**overrides):
@@ -39,8 +39,8 @@ def _args(**overrides):
 
 
 def test_child_command_uses_subproject_and_drops_batch_flags():
-    child = cli_batch.make_child_args(_args(), alias="chap1", document="root")
-    command = cli_batch.build_child_command(child)
+    child = batch_command.make_child_args(_args(), alias="chap1", document="root")
+    command = batch_command.build_child_command(child)
 
     assert command[:3] == [sys.executable, "-m", "pytexmk"]
     assert "-x" in command
@@ -54,8 +54,8 @@ def test_child_command_uses_subproject_and_drops_batch_flags():
 
 
 def test_child_command_root_target_keeps_document():
-    child = cli_batch.make_child_args(_args(), alias=None, document="main")
-    command = cli_batch.build_child_command(child)
+    child = batch_command.make_child_args(_args(), alias=None, document="main")
+    command = batch_command.build_child_command(child)
 
     assert "-s" not in command
     assert command[-1] == "main"
@@ -63,7 +63,7 @@ def test_child_command_root_target_keeps_document():
 
 
 def test_child_command_preserves_build_flags():
-    child = cli_batch.make_child_args(
+    child = batch_command.make_child_args(
         _args(
             draft=True,
             non_quiet=True,
@@ -77,7 +77,7 @@ def test_child_command_preserves_build_flags():
         alias="one",
         document=None,
     )
-    command = cli_batch.build_child_command(child)
+    command = batch_command.build_child_command(child)
 
     for flag in ("-d", "-nq", "-vb", "-f", "-C", "-pa=-8bit", "-sp", "em"):
         assert flag in command
@@ -86,7 +86,7 @@ def test_child_command_preserves_build_flags():
 
 def test_frozen_executable_does_not_use_module_flag(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    command = cli_batch.build_child_command(cli_batch.make_child_args(_args(), alias=None, document=None))
+    command = batch_command.build_child_command(batch_command.make_child_args(_args(), alias=None, document=None))
     assert command[:2] == [sys.executable, "-x"]
     assert "-m" not in command
     assert command[-1] == "--batch-child"
@@ -98,7 +98,7 @@ def _emitter(script: str) -> list[str]:
 
 def testcapture_tail_keeps_only_suffix(tmp_path):
     script = "print('START-MARKER'); print('A' * 5000); print('ERROR: last line')"
-    code, output = cli_batch.capture_tail(
+    code, output = batch_worker.capture_tail(
         _emitter(script),
         str(tmp_path),
         os.environ.copy(),
@@ -112,21 +112,21 @@ def testcapture_tail_keeps_only_suffix(tmp_path):
 
 
 def testcapture_tail_preserves_nonzero_exit(tmp_path):
-    code, output = cli_batch.capture_tail(
+    code, output = batch_worker.capture_tail(
         _emitter("print('ERROR: boom'); raise SystemExit(3)"),
         str(tmp_path),
         os.environ.copy(),
     )
 
     assert code == 3
-    assert cli_batch.last_error_line(output) == "ERROR: boom"
+    assert batch_worker.last_error_line(output) == "ERROR: boom"
 
 
 def test_run_child_returns_tail_not_full_output(tmp_path, monkeypatch):
     script = "print('HEAD' * 5000); print('ERROR: tail only'); raise SystemExit(2)"
-    monkeypatch.setattr(cli_batch, "build_child_command", lambda _args: _emitter(script))
+    monkeypatch.setattr(batch_worker, "build_child_command", lambda _args: _emitter(script))
 
-    result = cli_batch.run_child("one", SimpleNamespace(), tmp_path)
+    result = batch_worker.run_child("one", SimpleNamespace(), tmp_path)
 
     assert result.ok is False
     assert len(result.output) <= batch_io._TAIL_LIMIT
@@ -141,7 +141,7 @@ def test_worker_pool_reuses_one_worker_for_multiple_clean_tasks(tmp_path):
     sub.mkdir()
     (sub / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
 
-    pool = cli_batch.BatchWorkerPool(1, None)
+    pool = batch_worker.BatchWorkerPool(1, None)
     try:
         tasks = [
             {
@@ -174,7 +174,7 @@ def test_worker_pool_reuses_one_worker_for_multiple_clean_tasks(tmp_path):
 
 def test_worker_pool_preserves_subproject_not_found_code(tmp_path):
     (tmp_path / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
-    pool = cli_batch.BatchWorkerPool(1, None)
+    pool = batch_worker.BatchWorkerPool(1, None)
     try:
         task = {
             "index": 0,
@@ -199,20 +199,20 @@ def test_worker_pool_falls_back_when_worker_raises(tmp_path, monkeypatch):
 
     def fake_run_child(name, _child, _cwd):
         calls.append(name)
-        return cli_batch.BatchResult(name=name, ok=True, elapsed=0.01, code=0)
+        return batch_command.BatchResult(name=name, ok=True, elapsed=0.01, code=0)
 
     class Logger:
         def warning(self, *_args):
             pass
 
     monkeypatch.setattr(
-        cli_batch._BatchWorker,
+        batch_worker._BatchWorker,
         "run",
         lambda *_args: (_ for _ in ()).throw(RuntimeError("worker died")),
     )
-    monkeypatch.setattr(cli_batch, "run_child", fake_run_child)
+    monkeypatch.setattr(batch_worker, "run_child", fake_run_child)
 
-    pool = cli_batch.BatchWorkerPool(1, Logger())
+    pool = batch_worker.BatchWorkerPool(1, Logger())
     try:
         task = {
             "index": 0,
