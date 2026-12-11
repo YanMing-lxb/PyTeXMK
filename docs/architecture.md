@@ -1,6 +1,6 @@
 # PyTeXMK 架构设计文档
 
-> 当前基线：**2026-12-11**，`src/pytexmk` 共 **63** 个 Python 文件（含 `__init__.py` 与
+> 当前基线：**2026-12-11**，`src/pytexmk` 共 **64** 个 Python 文件（含 `__init__.py` 与
 > 数据/语言包占位）。本文描述 **1.2.18 重构后** 的五层结构与 import 纪律，不再是
 > v1.2.5 的历史快照。模块行数以当前源码为准；行为契约以 `tests/contract/` 为准。
 
@@ -61,6 +61,8 @@
 | `io → base` | 7 |
 
 不存在任何反向边；`core` 不 import `cli`，也不直接 import `argparse` / `rich` / `sys.exit`。
+`core` 的终端输出统一经 `base.console` / `base.messages`，因此仍间接依赖 rich；这是
+“行为零变更”保留的展示边界，不代表 core 已可在无终端环境独立复用。
 
 ---
 
@@ -69,7 +71,7 @@
 | 契约 | 位置 | 作用 |
 |---|---|---|
 | `BuildPlan` | `core/plan.py` | 一次编译的完整输入（项目名、引擎、落点、开关、索引配置、`force_rebuild`）。CLI 只负责组装，core 只读计划。 |
-| `BuildOutcome` | `core/engine.py` | 一次收敛编译的结果（`build_key`、`fingerprint`、`dims`、`round`、`stop_reason`、`converged`、`sources`、`diagnostics`）。 |
+| `BuildOutcome` | `core/engine.py` | 一次收敛编译的**事实结果**：`runtime`（计时键值）、`stop_reason`、`rounds`。不参与判定；`build_key` / `fingerprint` / `dims` / `converged` / `sources` / `diagnostics` 等完整轮次信息由 `BuildState` 持久化。 |
 | `PyTeXMKError` | `base/exit.py` | core 表达“以某退出码结束”的唯一异常；CLI 边界统一捕获并调用 `exit_pytexmk(code)`。 |
 
 `IndexOptions` 随 `BuildPlan` 传递，不再有模块级 `_INDEX_OPTIONS` / `configure_index()`。

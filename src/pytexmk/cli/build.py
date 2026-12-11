@@ -1,6 +1,5 @@
 """PyTeXMK CLI 编译编排：构建计划、预检、执行、收尾与构建覆盖。"""
 
-import contextlib
 from pathlib import Path
 
 from ..base.console import console, presenter
@@ -16,8 +15,7 @@ from ..core import engine as build_engine
 from ..core.diagnostics import report_summary
 from ..core.integrity import repair_auxiliary_files
 from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
-from ..core.state import BuildState
-from .pack import _pack_only, _submission_header, _submission_pack
+from .pack import is_pack_only, print_submission_header, run_submission_pack
 from .panel import CuratedPanel, is_curated
 from .state import WorkflowState
 
@@ -39,9 +37,9 @@ def run(args, state: WorkflowState) -> None:
             exit_pytexmk(EXIT_ERROR)
         return
     if getattr(args, "submission_pack", False):
-        _submission_header(args, state)
-    if _pack_only(args):
-        _submission_pack(args, state)
+        print_submission_header(args, state)
+    if is_pack_only(args):
+        run_submission_pack(args, state)
         return
     # 投稿包流程（含 -f -sp）的编译流水账默认收拢进打包面板；-vb 恢复完整回显。
     quiet = getattr(args, "submission_pack", False) and not bool(
@@ -50,7 +48,7 @@ def run(args, state: WorkflowState) -> None:
     with suppressed_output(quiet):
         compiled = _compile(args, state)
     if compiled and getattr(args, "submission_pack", False):
-        _submission_pack(args, state)
+        run_submission_pack(args, state)
 
 
 def finalize(state: WorkflowState) -> None:
@@ -342,15 +340,6 @@ def _report_skipped_compile(state: WorkflowState) -> None:
             + _("当前 PDF：%(p)s") % {"p": str(pdf_path)}
             + "[/green]"
         )
-
-
-def _discard_build_state(state: WorkflowState) -> None:
-    """清理构建基线（只删 ``pytexmk.build``，保留 ``pytexlogs.refs``）。
-
-    引用缓存归 pytexlogs 所有，清理辅助文件时不该连带丢掉它。
-    """
-    with contextlib.suppress(Exception):  # 状态文件问题绝不阻断清理流程
-        BuildState(state.auxdir, state.output_name).discard()
 
 
 def _warn_if_last_compile_interrupted(state: WorkflowState) -> None:

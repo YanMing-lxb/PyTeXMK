@@ -198,7 +198,7 @@ def test_submission_pack_uses_config_flags(tmp_path, monkeypatch):
         submission_keep_preamble=True,
     )
     args = SimpleNamespace()
-    cli_pack._submission_pack(args, state)
+    cli_pack.run_submission_pack(args, state)
 
     assert "convert_unicode" not in captured
     assert captured["reproducible"] is False

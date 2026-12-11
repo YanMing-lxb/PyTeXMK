@@ -33,7 +33,7 @@ from .deps import iter_source_files as _iter_source_files
 from .deps import iter_tex_sources
 from .engine import DEFAULT_MAX_EXTRA_COMPILATIONS, build_key
 from .plan import BuildPlan
-from .state import BuildState, _digest_file
+from .state import BuildState, digest_file, discard_build_state
 
 # 沿用既有翻译域，保证英文环境下的归档/复用文案与改造前完全一致
 _ = set_language("cli_workflow")
@@ -159,7 +159,7 @@ def _output_signature(path: Path) -> tuple[int, int, int, int, int, str | None] 
         return None
     return (
         stamp.st_dev, stamp.st_ino, stamp.st_size, stamp.st_mtime_ns,
-        stamp.st_ctime_ns, _digest_file(path),
+        stamp.st_ctime_ns, digest_file(path),
     )
 
 
@@ -289,7 +289,7 @@ def _fail(plan: BuildPlan, message: str) -> None:
 
     先作废构建基线、再打印红字；退出码说明由 CLI 边界打印，顺序与旧实现一致。
     """
-    _discard_build_state(plan)
+    discard_build_state(plan.auxdir, _jobname(plan))
     console.print("[bold red]" + message + "[/bold red]")
     raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
@@ -440,7 +440,7 @@ def outputs_match_record(plan: BuildPlan, tracker: BuildState) -> bool:
     jobname = _jobname(plan)
     outdir = Path(plan.outdir)
     pdf = outdir / f"{jobname}.pdf"
-    if not tracker.output_stat_matches("pdf", pdf) and record.get("pdf") != _digest_file(pdf):
+    if not tracker.output_stat_matches("pdf", pdf) and record.get("pdf") != digest_file(pdf):
         return False
     if not plan.synctex:
         return record.get("synctex") is None and _find_synctex_sidecar(outdir, jobname) is None
@@ -452,7 +452,7 @@ def outputs_match_record(plan: BuildPlan, tracker: BuildState) -> bool:
         return False
     if tracker.output_stat_matches("synctex", synced[0]):
         return True
-    return record.get("synctex") == _digest_file(synced[0])
+    return record.get("synctex") == digest_file(synced[0])
 
 
 def diagnostics_reusable(tracker: BuildState) -> bool:
@@ -463,7 +463,7 @@ def diagnostics_reusable(tracker: BuildState) -> bool:
     log_path = tracker.log_path()
     if not log_path.is_file():
         return False
-    return record.get("digest") == _digest_file(log_path)
+    return record.get("digest") == digest_file(log_path)
 
 
 def outputs_present(plan: BuildPlan, tracker: BuildState | None = None) -> bool:
@@ -533,12 +533,3 @@ def iter_source_files(plan: BuildPlan):
     yield from _iter_source_files(
         plan.project_name, plan.auxdir, fls_name=_jobname(plan)
     )
-
-
-def _discard_build_state(plan: BuildPlan) -> None:
-    """清理构建基线（只删 ``pytexmk.build``，保留 ``pytexlogs.refs``）。
-
-    引用缓存归 pytexlogs 所有，清理辅助文件时不该连带丢掉它。
-    """
-    with contextlib.suppress(Exception):  # 状态文件问题绝不阻断清理流程
-        BuildState(plan.auxdir, _jobname(plan)).discard()

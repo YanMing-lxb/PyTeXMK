@@ -31,7 +31,7 @@ from .state import WorkflowState
 
 _ = set_language("cli_workflow")
 
-def _pack_only(args) -> bool:
+def is_pack_only(args) -> bool:
     """``-sp`` 单独使用时只打包，不进预处理/预检/编译/警告汇总。
 
     与 ``-f`` 或任一清理开关同时给出时仍先走完整编译：前者明确要求重编，
@@ -117,11 +117,11 @@ def _pack_issue_lines(compat, *, sanitize: bool, verbose: bool = False) -> list[
     return issues
 
 
-def _submission_header(args, state: WorkflowState) -> None:
+def print_submission_header(args, state: WorkflowState) -> None:
     print_message(_("开始投稿包处理"), "additional")
     em = getattr(state, "submission_preset", "default") == "em"
     _panel_kv(_("处理类型"), _("EM 投稿包") if em else _("普通投稿包"))
-    if _pack_only(args):
+    if is_pack_only(args):
         if getattr(state, "project_name", ""):
             _panel_kv(_("主文件名"), f"{state.project_name}.tex")
         if getattr(state, "compiled_program", ""):
@@ -203,7 +203,7 @@ def _print_validation_summary(validation, *, verbose: bool) -> None:
             console.print(Text(line))
 
 
-def _submission_pack(args, state: WorkflowState) -> None:
+def run_submission_pack(args, state: WorkflowState) -> None:
     """生成投稿 zip，打印摘要；正文不做自动转换，问题在面板下方逐条报出。"""
     from ..core.submission import (
         MissingFlsError,

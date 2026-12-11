@@ -336,7 +336,7 @@ def pack_spy(monkeypatch):
         cli_build, "_compile", lambda a, s: calls.append("compile") or True
     )
     monkeypatch.setattr(
-        cli_build, "_submission_pack", lambda a, s: calls.append("pack")
+        cli_build, "run_submission_pack", lambda a, s: calls.append("pack")
     )
     return calls
 
@@ -370,7 +370,7 @@ def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
         return True
 
     monkeypatch.setattr(cli_build, "_compile", fake_compile)
-    monkeypatch.setattr(cli_build, "_submission_pack", lambda a, s: calls.append("pack"))
+    monkeypatch.setattr(cli_build, "run_submission_pack", lambda a, s: calls.append("pack"))
 
     base = dict(pdf_repair=None, submission_pack=True, force_rebuild=True)
 

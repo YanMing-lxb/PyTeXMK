@@ -26,8 +26,8 @@ from ..base.messages import (
 )
 from ..base.timing import time_count
 from ..core import delivery
+from ..core.state import discard_build_state
 from ..io.file_ops import iter_matched_files
-from .build import _collect_named_index_aux, _discard_build_state
 from .state import WorkflowState
 
 _ = set_language("cli_workflow")
@@ -247,7 +247,9 @@ def _clean(args, state: WorkflowState) -> tuple[list[Path], list[tuple[Path, str
     任何文件，计数因此为 0。
     """
     # 命名索引（author.idx/ind）与多套 glossary 产物不在静态列表里，先补齐
-    _collect_named_index_aux(state)
+    state.aux_files = list(
+        delivery.named_index_aux(state.auxdir, state.output_name, state.aux_files)
+    )
 
     # -c 只看辅助目录；-C 再连同项目根目录里的同名副本一起清理。
     folders = [state.auxdir]
@@ -274,7 +276,7 @@ def _clean(args, state: WorkflowState) -> tuple[list[Path], list[tuple[Path, str
         state.runtime_dict[key] = timed.seconds
 
     # 构建基线必须同步作废：否则下次编译会把"已删除的产物"误判为"未变动"
-    _discard_build_state(state)
+    discard_build_state(state.auxdir, state.output_name)
 
     build_paths: list[Path] = []
     if args.clean_out:

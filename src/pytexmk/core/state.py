@@ -14,6 +14,7 @@
 不新增任何辅助文件：复用 pytexlogs 已经在写的那个文件。
 """
 
+import contextlib
 import hashlib
 import logging
 from collections.abc import Iterable
@@ -46,7 +47,7 @@ class ArtifactBaseline(NamedTuple):
         return not self.hashes
 
 
-def _digest_file(path: Path) -> str | None:
+def digest_file(path: Path) -> str | None:
     """计算文件 sha256；文件不存在返回 None。
 
     用 ``hashlib.file_digest`` 流式读取，避免大 PDF/日志整份进内存。
@@ -103,7 +104,7 @@ class BuildState:
 
     def current_artifact_hashes(self) -> dict[str, str | None]:
         """计算**当前**各辅助产物的内容摘要。"""
-        return {suffix: _digest_file(self._artifact_path(suffix)) for suffix in TRACKED_ARTIFACTS}
+        return {suffix: digest_file(self._artifact_path(suffix)) for suffix in TRACKED_ARTIFACTS}
 
     def load_baseline(self) -> ArtifactBaseline:
         """读取**上一轮**落盘的产物基线。"""
@@ -242,8 +243,8 @@ class BuildState:
         不必再读一遍 1 MB 的 PDF 算摘要、更不必让 pypdf 解析页数。
         """
         payload = {
-            "pdf": _digest_file(pdf) if pdf is not None else None,
-            "synctex": _digest_file(synctex) if synctex is not None else None,
+            "pdf": digest_file(pdf) if pdf is not None else None,
+            "synctex": digest_file(synctex) if synctex is not None else None,
             "pdf_stat": _stat_record(pdf),
             "synctex_stat": _stat_record(synctex),
         }
@@ -294,7 +295,7 @@ class BuildState:
             return {"available": False, "digest": None, "size": 0}
         return {
             "available": size > 0,
-            "digest": _digest_file(log_path),
+            "digest": digest_file(log_path),
             "size": size,
         }
 
@@ -307,3 +308,12 @@ class BuildState:
         误判为"产物未变动"。
         """
         return self._store.remove_namespace("pytexmk")
+
+
+def discard_build_state(auxdir: str | Path, project_name: str) -> None:
+    """删除指定项目的 ``pytexmk.build`` 基线，保留 ``pytexlogs.refs``。
+
+    状态文件异常不能让清理流程失败；调用方只关心“尽力删掉”。
+    """
+    with contextlib.suppress(Exception):
+        BuildState(auxdir, project_name).discard()

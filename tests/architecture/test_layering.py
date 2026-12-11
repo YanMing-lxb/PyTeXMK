@@ -100,6 +100,24 @@ def test_core_has_no_cli_argparse_rich_or_sys_exit():
                 and node.func.attr == "exit"
             ):
                 violations.append(f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 调用 sys.exit")
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "os"
+                and node.func.attr == "_exit"
+            ):
+                violations.append(f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 调用 os._exit")
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                if node.func.id == "exit_pytexmk":
+                    violations.append(
+                        f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 调用 exit_pytexmk"
+                    )
+            if isinstance(node, ast.ImportFrom):
+                if any(a.name == "exit_pytexmk" for a in node.names):
+                    violations.append(
+                        f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 导入 exit_pytexmk"
+                    )
     assert not violations, "core 层越过边界：\n" + "\n".join(violations)
 
 
@@ -120,3 +138,92 @@ def test_no_private_imports_across_layer_packages():
                         f"{path.relative_to(PACKAGE_ROOT)}: {src} → {dst} 引私有 {name}"
                     )
     assert not violations, "跨层私有导入：\n" + "\n".join(violations)
+
+
+def _module_name(path: Path) -> str:
+    parts = list(_relative_parts(path))
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    return ".".join(parts)
+
+
+def _module_paths() -> dict[str, Path]:
+    return {_module_name(p): p for p in PACKAGE_ROOT.rglob("*.py")}
+
+
+def _runtime_nodes(node: ast.AST):
+    """遍历运行期 AST，跳过 ``if TYPE_CHECKING:`` 的类型专用分支。"""
+    for child in ast.iter_child_nodes(node):
+        if (
+            isinstance(child, ast.If)
+            and isinstance(child.test, ast.Name)
+            and child.test.id == "TYPE_CHECKING"
+        ):
+            continue
+        yield child
+        yield from _runtime_nodes(child)
+
+
+def _runtime_targets(path: Path, node: ast.AST) -> list[str]:
+    if isinstance(node, ast.ImportFrom):
+        target = _resolve_import(path, node)
+        return [target] if target else []
+    if isinstance(node, ast.Import):
+        return [
+            alias.name[len("pytexmk.") :]
+            for alias in node.names
+            if alias.name.startswith("pytexmk.")
+        ]
+    return []
+
+
+def test_no_runtime_import_cycles():
+    """同层/跨层都不允许运行期 import 环；TYPE_CHECKING 边单独处理。"""
+    modules = _module_paths()
+    graph: dict[str, set[str]] = {name: set() for name in modules}
+    for name, path in modules.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in _runtime_nodes(tree):
+            for target in _runtime_targets(path, node):
+                if target in modules and target != name:
+                    graph[name].add(target)
+
+    state: dict[str, int] = {}
+    stack: list[str] = []
+
+    def visit(node: str) -> None:
+        state[node] = 1
+        stack.append(node)
+        for child in sorted(graph[node]):
+            if state.get(child) == 1:
+                cycle = stack[stack.index(child) :] + [child]
+                raise AssertionError("运行期 import 环：" + " → ".join(cycle))
+            if not state.get(child):
+                visit(child)
+        stack.pop()
+        state[node] = 2
+
+    for name in sorted(graph):
+        if not state.get(name):
+            visit(name)
+
+
+def test_root_package_stays_a_thin_shell():
+    """根包只做入口转发；模块级不得直接 import 五层包。"""
+    violations: list[str] = []
+    for path in (PACKAGE_ROOT / "__init__.py", PACKAGE_ROOT / "__main__.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom):
+                target = _resolve_import(path, node)
+            elif isinstance(node, ast.Import):
+                target = node.names[0].name if node.names else ""
+                if target.startswith("pytexmk."):
+                    target = target[len("pytexmk.") :]
+            else:
+                continue
+            if target and target.split(".", 1)[0] in LAYER_RANK:
+                violations.append(
+                    f"{path.relative_to(PACKAGE_ROOT)}:{node.lineno} 模块级 import {target}"
+                )
+    assert not violations, "根包不应直接依赖分层模块：\n" + "\n".join(violations)

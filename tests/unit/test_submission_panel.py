@@ -440,7 +440,7 @@ def test_missing_fls_panel_single_failure_block(tmp_path, monkeypatch, capsys):
     )
 
     with pytest.raises(SystemExit):
-        cli_pack._submission_pack(SimpleNamespace(verbose=False), state)
+        cli_pack.run_submission_pack(SimpleNamespace(verbose=False), state)
 
     out = capsys.readouterr().out
     assert "+-- [失败]" in out
