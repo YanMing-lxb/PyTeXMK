@@ -32,7 +32,7 @@ def make_child_args(args, *, alias: str | None, document: str | None):
     return child
 
 
-def _interpreter_command() -> list[str]:
+def interpreter_command() -> list[str]:
     # 源码运行走 -m；PyInstaller 冻结后 sys.executable 本身就是启动器。
     if getattr(sys, "frozen", False):
         return [sys.executable]
@@ -88,4 +88,4 @@ def build_child_argv(args) -> list[str]:
 
 def build_child_command(args) -> list[str]:
     """构造完整的子进程命令（解释器 + 参数）。"""
-    return [*_interpreter_command(), *build_child_argv(args)]
+    return [*interpreter_command(), *build_child_argv(args)]

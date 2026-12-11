@@ -481,7 +481,7 @@ def test_infer_engine_from_log_recognizes_banner(tmp_path):
     assert _mod_collect._infer_engine_from_log(log) is None
 
 
-def test_engine_mismatch_warning_only_on_conflict(tmp_path):
+def testengine_mismatch_warning_only_on_conflict(tmp_path):
     root = tmp_path / "proj"
     root.mkdir()
     aux = root / "Auxiliary"
@@ -490,14 +490,14 @@ def test_engine_mismatch_warning_only_on_conflict(tmp_path):
         "This is pdfTeX, Version 3.141592653\n", encoding="utf-8"
     )
 
-    mismatch = _mod_collect._engine_mismatch_warning(aux, root, "main", "XeLaTeX")
+    mismatch = _mod_collect.engine_mismatch_warning(aux, root, "main", "XeLaTeX")
     assert mismatch is not None
     assert "PdfLaTeX" in mismatch and "XeLaTeX" in mismatch
 
     # 一致（含小写别名归一）→ 不告警
-    assert _mod_collect._engine_mismatch_warning(aux, root, "main", "pdflatex") is None
+    assert _mod_collect.engine_mismatch_warning(aux, root, "main", "pdflatex") is None
     # 未指定引擎 → 不比
-    assert _mod_collect._engine_mismatch_warning(aux, root, "main", None) is None
+    assert _mod_collect.engine_mismatch_warning(aux, root, "main", None) is None
 
 
 def test_panel_file_count_matches_zip_entries_minus_notes(tmp_path):
@@ -522,25 +522,25 @@ def test_panel_file_count_matches_zip_entries_minus_notes(tmp_path):
     assert sub.count_submission_files(result.files) == len(result.files) - int(notes_in_zip)
 
 
-def test_pdf_summary_cache_is_identity_scoped(tmp_path):
+def testpdf_summary_cache_is_identity_scoped(tmp_path):
     """摘要缓存按 (路径, mtime, 大小) 命中；文件变更后身份失效重算，缺失不入缓存。"""
-    _mod_collect._pdf_summary_cache.clear()
+    _mod_collect.pdf_summary_cache.clear()
     try:
         pdf = tmp_path / "main.pdf"
         pdf.write_bytes(b"%PDF-1.4 fake")
-        first = _mod_collect._pdf_summary(pdf)
-        assert _mod_collect._pdf_summary(pdf) == first  # 同身份命中缓存
+        first = _mod_collect.pdf_summary(pdf)
+        assert _mod_collect.pdf_summary(pdf) == first  # 同身份命中缓存
 
         pdf.write_bytes(b"%PDF-1.4 changed content longer")
-        second = _mod_collect._pdf_summary(pdf)
+        second = _mod_collect.pdf_summary(pdf)
         assert second[0] == first[0]  # 页数解析一致；大小随内容变化
-        assert len(_mod_collect._pdf_summary_cache) == 2  # 变更后新身份另存一条
+        assert len(_mod_collect.pdf_summary_cache) == 2  # 变更后新身份另存一条
 
-        before_missing = len(_mod_collect._pdf_summary_cache)
-        assert _mod_collect._pdf_summary(tmp_path / "missing.pdf") == (None, None)
-        assert len(_mod_collect._pdf_summary_cache) == before_missing  # 缺失文件不写缓存
+        before_missing = len(_mod_collect.pdf_summary_cache)
+        assert _mod_collect.pdf_summary(tmp_path / "missing.pdf") == (None, None)
+        assert len(_mod_collect.pdf_summary_cache) == before_missing  # 缺失文件不写缓存
     finally:
-        _mod_collect._pdf_summary_cache.clear()
+        _mod_collect.pdf_summary_cache.clear()
 
 
 # ── 多语言 ──────────────────────────────────────────────────────────────

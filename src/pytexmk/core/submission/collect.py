@@ -15,7 +15,7 @@ from ...io.texfiles import iter_fls_inputs
 _ = set_language("submission")
 
 
-def _is_excluded_submission_path(relative: Path) -> bool:
+def is_excluded_submission_path(relative: Path) -> bool:
     """投稿包收集时的目录排除规则（两种来源共用同一套语义）。"""
     return any(
         part.startswith(".") or part in SUBMISSION_EXCLUDED_DIRS
@@ -23,7 +23,7 @@ def _is_excluded_submission_path(relative: Path) -> bool:
     )
 
 
-def _fls_files(root: Path, fls: Path) -> list[Path]:
+def fls_files(root: Path, fls: Path) -> list[Path]:
     """从 .fls 的 INPUT 行收集依赖（只保留项目内、且非辅助产物）。"""
     files: list[Path] = []
     seen: set[str] = set()
@@ -39,7 +39,7 @@ def _fls_files(root: Path, fls: Path) -> list[Path]:
             relative = resolved.relative_to(root_resolved)
         except OSError, ValueError:
             continue
-        if _is_excluded_submission_path(relative):
+        if is_excluded_submission_path(relative):
             continue
         key = relative.as_posix()
         if key in seen or resolved.suffix.lower() in FLS_IGNORED_SUFFIXES:
@@ -62,7 +62,7 @@ class MissingFlsError(Exception):
         self.fls_path = fls_path
 
 
-def _require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) -> Path:
+def require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) -> Path:
     """硬前置：当前主文件对应的 ``.fls`` 必须可读、非空且覆盖主文件。
 
     缺失 / 空白 / 项目内 INPUT 一条都匹配不上 / 清单未覆盖主文件时，
@@ -79,7 +79,7 @@ def _require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) -
     elif fls.stat().st_size == 0:
         reason = _(".fls 依赖清单为空")
     else:
-        candidates = _fls_files(root, fls)
+        candidates = fls_files(root, fls)
         if not candidates:
             reason = _(".fls 中没有可识别的项目内 INPUT 记录")
         else:
@@ -91,10 +91,10 @@ def _require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) -
     return fls
 
 
-_pdf_summary_cache: dict[tuple[str, int, int], tuple[int | None, int | None]] = {}
+pdf_summary_cache: dict[tuple[str, int, int], tuple[int | None, int | None]] = {}
 
 
-def _pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
+def pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
     if pdf is None or not pdf.exists():
         return None, None
     try:
@@ -102,7 +102,7 @@ def _pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
         identity = (str(pdf.resolve()), stat.st_mtime_ns, stat.st_size)
     except OSError:
         return None, None
-    cached = _pdf_summary_cache.get(identity)
+    cached = pdf_summary_cache.get(identity)
     if cached is not None:
         return cached
     size = stat.st_size
@@ -114,11 +114,11 @@ def _pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
     except Exception:
         pages = None
     summary = (pages, size)
-    _pdf_summary_cache[identity] = summary
+    pdf_summary_cache[identity] = summary
     return summary
 
 
-def _read_rounds(auxdir: Path) -> int | None:
+def read_rounds(auxdir: Path) -> int | None:
     """从共享状态文件读上一次构建的轮数；缺失/损坏时返回 None。"""
     try:
         state = json.loads((auxdir / ".pytexmk_refcache.json").read_text(encoding="utf-8"))
@@ -127,7 +127,7 @@ def _read_rounds(auxdir: Path) -> int | None:
         return None
 
 
-def _stale_sources(pdf: Path, sources: Iterable[Path], root: Path) -> list[str]:
+def stale_sources(pdf: Path, sources: Iterable[Path], root: Path) -> list[str]:
     """返回比 ``pdf`` 新的入包文件（相对项目根的 POSIX 路径）。
 
     范围覆盖入包的 ``.tex`` 源码、``.bib`` 文献与插图；材料比 PDF 新意味着
@@ -174,7 +174,7 @@ def _infer_engine_from_log(log_path: Path | None) -> str | None:
     return _ENGINE_BANNER_CANON.get(match.group(1).lower())
 
 
-def _engine_mismatch_warning(
+def engine_mismatch_warning(
     auxdir: Path, root: Path, project_name: str, engine: str | None
 ) -> str | None:
     """比对原始构建日志引擎与本次打包使用引擎；错配返回告警文案，一致/不可比对返回 ``None``。
@@ -185,7 +185,7 @@ def _engine_mismatch_warning(
     if not engine:
         return None
     inferred = _infer_engine_from_log(
-        _locate_build_file(auxdir, root, f"{project_name}.log")
+        locate_build_file(auxdir, root, f"{project_name}.log")
     )
     if inferred is None:
         return None
@@ -200,7 +200,7 @@ def _engine_mismatch_warning(
     )
 
 
-def _locate_build_file(auxdir: Path, root: Path, name: str) -> Path | None:
+def locate_build_file(auxdir: Path, root: Path, name: str) -> Path | None:
     for base in (auxdir, root):
         candidate = base / name
         if candidate.is_file():
@@ -208,7 +208,7 @@ def _locate_build_file(auxdir: Path, root: Path, name: str) -> Path | None:
     return None
 
 
-def _resolve_data_file(root: Path, auxdir: Path, name: str, suffix: str) -> Path | None:
+def resolve_data_file(root: Path, auxdir: Path, name: str, suffix: str) -> Path | None:
     for candidate in (root / f"{name}{suffix}", root / name, auxdir / f"{name}{suffix}", auxdir / name):
         if candidate.is_file():
             return candidate.resolve()

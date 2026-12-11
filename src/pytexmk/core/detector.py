@@ -26,10 +26,6 @@ from pytexmk.base.i18n import set_language
 from .indextools import INDEX_REGISTRY, IndexOptions
 from .plan import DEFAULT_INDEX_OPTIONS
 from .signals import (
-    _PERMANENT_PATTERN_TOKENS,
-    _RERUN_MULTIPLY_DEFINED_LABELS,
-    _RERUN_UNDEFINED_CITATION,
-    _UNDEFINED_REF_PATTERN,
     BIB2GLS_AUX_PATTERN,
     BIB2GLS_BCF_PATTERN,
     BIBER_BIB_PATTERN,
@@ -37,15 +33,19 @@ from .signals import (
     BIBTEX_BIB_PATTERN,
     BIBTEX_PATTERN,
     BIBTEX_STYLE_PATTERN,
+    PERMANENT_PATTERN_TOKENS,
     RERUN_LOG_PATTERNS,
+    RERUN_MULTIPLY_DEFINED_LABELS,
+    RERUN_UNDEFINED_CITATION,
+    UNDEFINED_REF_PATTERN,
     BibEngine,
     DetectionResult,
     LogFacts,
-    _count_citations_content,
-    _extract_loaded_packages,
-    _read_file_content,
-    _stable_digest,
+    count_citations_content,
+    extract_loaded_packages,
     normalize_aux_like,
+    read_file_content,
+    stable_digest,
 )
 
 _ = set_language("detection")
@@ -114,14 +114,14 @@ class CompilationDetector:
 
     def _cached_text(self, path: str | Path) -> str:
         """同一轮次内同一路径只读一次（.aux/.log/.toc/.out 会被多处取用）。"""
-        return self._cached("text", os.fspath(path), lambda: _read_file_content(path))
+        return self._cached("text", os.fspath(path), lambda: read_file_content(path))
 
     def _citations(self, path: str | Path) -> dict[str, int]:
         """某个 ``.aux`` 的引用计数；复用已缓存的文本，不再二次读盘。"""
         return self._cached(
             "citations",
             os.fspath(path),
-            lambda: _count_citations_content(self._cached_text(path)),
+            lambda: count_citations_content(self._cached_text(path)),
         )
 
     def _locate(self, suffix: str) -> Path:
@@ -524,7 +524,7 @@ class CompilationDetector:
         if not log_content:
             return LogFacts((), (), (), ())
 
-        loaded_pkgs = _extract_loaded_packages(log_content)
+        loaded_pkgs = extract_loaded_packages(log_content)
 
         matched: set[str] = set()
         for idx, (pkg_name, pattern) in enumerate(RERUN_LOG_PATTERNS):
@@ -532,14 +532,14 @@ class CompilationDetector:
                 continue
             if pattern.search(log_content):
                 matched.add(f"pat{idx}")
-        for match in _UNDEFINED_REF_PATTERN.finditer(log_content):
+        for match in UNDEFINED_REF_PATTERN.finditer(log_content):
             matched.add(f"undef:{match.group(1)}")
         signature = tuple(sorted(matched))
 
         permanent: list[str] = []
         transient: list[str] = []
         for token in signature:
-            if token.startswith("undef:") or token in _PERMANENT_PATTERN_TOKENS:
+            if token.startswith("undef:") or token in PERMANENT_PATTERN_TOKENS:
                 permanent.append(token)
             else:
                 transient.append(token)
@@ -555,7 +555,7 @@ class CompilationDetector:
     def _residual_messages(log_content: str) -> list[str]:
         """“再编译也消不掉”的提示文案；只读同一份日志文本。"""
         messages: list[str] = []
-        undefined_refs = sorted({m.group(1) for m in _UNDEFINED_REF_PATTERN.finditer(log_content)})
+        undefined_refs = sorted({m.group(1) for m in UNDEFINED_REF_PATTERN.finditer(log_content)})
         if undefined_refs:
             preview = ", ".join(undefined_refs[:5])
             if len(undefined_refs) > 5:
@@ -563,9 +563,9 @@ class CompilationDetector:
             messages.append(
                 _("未定义的交叉引用 %(count)s 个: %(keys)s") % {"count": str(len(undefined_refs)), "keys": preview}
             )
-        if _RERUN_UNDEFINED_CITATION.search(log_content):
+        if RERUN_UNDEFINED_CITATION.search(log_content):
             messages.append(_("存在未定义的文献引用（.bib 中缺少对应条目）"))
-        if _RERUN_MULTIPLY_DEFINED_LABELS.search(log_content):
+        if RERUN_MULTIPLY_DEFINED_LABELS.search(log_content):
             messages.append(_("存在重复定义的标签"))
         return messages
 
@@ -623,7 +623,7 @@ class CompilationDetector:
             for candidate in self._candidate_paths(suffix):
                 if candidate.is_file():
                     digest.update(suffix.encode("utf-8"))
-                    digest.update(_stable_digest(self._cached_text(candidate)))
+                    digest.update(stable_digest(self._cached_text(candidate)))
                     break
         return digest.hexdigest()
 
@@ -631,7 +631,7 @@ class CompilationDetector:
         """把各索引系统的输入文件内容喂进 digest（两处指纹共用同一口径）。"""
         for name, content in sorted(self._index_aux_content_get().items()):
             digest.update(name.encode("utf-8"))
-            digest.update(_stable_digest(content))
+            digest.update(stable_digest(content))
 
     def index_signature(self) -> str:
         """当前索引输入文件的内容摘要，用于避免重复执行 makeindex/xindy。"""
@@ -653,7 +653,7 @@ class CompilationDetector:
         digest = hashlib.sha256()
         for suffix in (".aux", ".out", ".toc"):
             digest.update(suffix.encode("utf-8"))
-            digest.update(_stable_digest(self._normalized(suffix)))
+            digest.update(stable_digest(self._normalized(suffix)))
         self._update_index_digest(digest)
         for item in self.log_rerun_signature():
             digest.update(item.encode("utf-8"))

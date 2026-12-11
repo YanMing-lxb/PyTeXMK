@@ -201,15 +201,17 @@
 - 不 import `base.console` / `base.messages`（用户可见输出走 `base.output.OutputPort`）；
 - 不调用 `sys.exit`（用 `raise PyTeXMKError(code)`，由 CLI 边界收口）。
 
-`OutputPort` 只定义语义（`message` / `line` / `segments` / `panel_kv` / `separator` /
+`OutputPort` 只定义语义（`message` / `line` / `command` / `separator` /
 `compile_report`）；Rich 渲染由 `cli/output.py::RichOutput` 实现，测试与纯计算可用
-`base/output.py::NullOutput`。
+`base/output.py::NullOutput`。样式名（`bold cyan`、`yellow` 等）只允许出现在
+`cli/output.py`，core/io 只传语义级别。
 
-### 5.3 跨层只走公开符号
+### 5.3 同层协作也只走公开符号
 
-跨层 import 不得引用对方以下划线开头的私有名；同一层/同一子包内部允许私有协作。
-跨层需要复用的规则，必须在来源模块改为公开名（例如
-`core.submission.verify.validation_warning_items`）。
+同层/同一子包内的复用同样不得 import 下划线私有名；需要跨模块复用的规则，
+在来源模块改为公开名（例如 `core.signals.read_file_content`、
+`core.submission.verify.validation_warning_items`）。函数内 import 只用于
+真正的循环依赖或可选重依赖，总量由架构闸限制为只减不增。
 
 ### 5.4 校验方式
 
@@ -219,7 +221,8 @@ uv run ruff check --config pyproject.toml src tests
 ```
 
 `tests/architecture/test_layering.py` 会静态解析全部 import，检查向上依赖、
-core/io 的终端 UI 依赖与跨层私有导入；`test_module_size.py` 检查 750 行上限。
+core/io 的终端 UI 依赖、跨层/同层私有导入与函数内 import 预算；
+`test_module_size.py` 检查 750 行上限。
 
 ---
 

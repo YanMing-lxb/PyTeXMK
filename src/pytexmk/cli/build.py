@@ -14,6 +14,7 @@ from ..core import delivery
 from ..core import engine as build_engine
 from ..core.integrity import repair_auxiliary_files
 from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
+from ..core.preflight import check_project, format_report
 from .diagnostics_view import (
     render_warning_block,
     report_failure,
@@ -264,8 +265,6 @@ def _finish_compile(
 
 def _run_preflight(state: WorkflowState):
     """返回阻断性的 preflight 报告；通过时返回 None。"""
-    from ..core.preflight import check_project, format_report
-
     report = check_project(state.project.project_name, Path(), depth=state.build.preflight_depth)
     if report.warnings:
         console.print("[yellow]" + _("编译前检查提示") + "[/yellow]")

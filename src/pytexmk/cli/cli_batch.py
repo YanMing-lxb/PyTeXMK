@@ -34,13 +34,13 @@ from ..base.messages import (
 from ..core.subprojects import has_magic
 from .batch_command import (
     BatchResult,
-    _interpreter_command,
     build_child_argv,
     build_child_command,
+    interpreter_command,
     make_child_args,
 )
 from .batch_io import (
-    _capture_tail,
+    capture_tail,
     last_error_line,
     tail_file,
     tail_output,
@@ -58,7 +58,7 @@ class _BatchWorker:
     """一个长生命周期的批处理子进程；每次只处理一个任务。"""
 
     def __init__(self) -> None:
-        command = [*_interpreter_command(), "--batch-worker"]
+        command = [*interpreter_command(), "--batch-worker"]
         self.process = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
@@ -234,7 +234,7 @@ def run_child(name: str, child_args, cwd: Path) -> BatchResult:
     env["PYTHONUTF8"] = "1"
     started = time.perf_counter()
     try:
-        code, output = _capture_tail(command, str(cwd), env)
+        code, output = capture_tail(command, str(cwd), env)
     except OSError as exc:
         return BatchResult(
             name=name,

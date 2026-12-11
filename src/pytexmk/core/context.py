@@ -6,6 +6,8 @@ from pathlib import Path
 from pytexmk.base.errors import EXIT_ERROR, EXIT_PROJECT_NOT_FOUND, PyTeXMKError
 from pytexmk.base.i18n import set_language
 
+from .subprojects import discover_subprojects, has_magic
+
 _ = set_language("context")
 
 
@@ -138,8 +140,6 @@ class ContextResolver:
         这是 `-s` 的兜底路径：用户直接敲 `pytexmk -s Review -l` 而不先跑
         `-ls` 时，仍然应该能找到子项目，而不是报"未找到子项目"。
         """
-        from .subprojects import discover_subprojects
-
         root_resolved = root.resolve()
         discovered: dict[str, Path] = {}
         try:
@@ -219,8 +219,6 @@ class ContextResolver:
     @staticmethod
     def _dir_has_main(dir_path: Path) -> bool:
         """目录内是否存在通过主文件规则判定的 .tex（不递归）。"""
-        from .subprojects import has_magic
-
         try:
             return any(
                 item.is_file() and item.name.lower().endswith(".tex") and has_magic(item)

@@ -48,13 +48,13 @@ def test_log_read_once_per_round(tmp_path, monkeypatch):
     detector = _detector(tmp_path)
 
     reads: list[str] = []
-    original = detection._read_file_content
+    original = detection.read_file_content
 
     def _counting(path):
         reads.append(str(path))
         return original(path)
 
-    monkeypatch.setattr(detection, "_read_file_content", _counting)
+    monkeypatch.setattr(detection, "read_file_content", _counting)
 
     signature = detector.log_rerun_signature()
     signals = detector.classify_signals()
@@ -96,13 +96,13 @@ def test_explicit_log_path_does_not_pollute_round_cache(tmp_path, monkeypatch):
     detector = _detector(tmp_path)
 
     reads: list[str] = []
-    original = detection._read_file_content
+    original = detection.read_file_content
 
     def _counting(path):
         reads.append(str(path))
         return original(path)
 
-    monkeypatch.setattr(detection, "_read_file_content", _counting)
+    monkeypatch.setattr(detection, "read_file_content", _counting)
 
     explicit = detector.log_facts(log_path=other)
     assert explicit.signature == ()

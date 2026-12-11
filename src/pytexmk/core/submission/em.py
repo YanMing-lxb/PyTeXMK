@@ -7,7 +7,7 @@ from pathlib import Path
 from ...base.i18n import set_language
 from ...io.texfiles import graphics_path_items, mask_tex_noncode, matching_brace
 from .. import indextools as det_indextools
-from .collect import _fls_files, _locate_build_file, _resolve_data_file
+from .collect import fls_files, locate_build_file, resolve_data_file
 from .model import EmEntry, EmValidation
 
 _ = set_language("submission")
@@ -87,7 +87,7 @@ class EmPackError(Exception):
         self.missing = missing or []
 
 
-def _invalid_flat_name(name: str) -> str | None:
+def invalid_flat_name(name: str) -> str | None:
     """返回非法平铺文件名的原因；合法返回 ``None``。
 
     两类硬阻断：EM/系统不接受的字符（``\\ / : * ? " < > |`` 与控制符），
@@ -101,14 +101,14 @@ def _invalid_flat_name(name: str) -> str | None:
     return None
 
 
-def _rel_posix(root: Path, path: Path) -> str:
+def rel_posix(root: Path, path: Path) -> str:
     try:
         return path.resolve().relative_to(root.resolve()).as_posix()
     except (OSError, ValueError):
         return path.name
 
 
-def _em_dedupe(paths: list[Path]) -> list[Path]:
+def em_dedupe(paths: list[Path]) -> list[Path]:
     seen: set[Path] = set()
     out: list[Path] = []
     for path in paths:
@@ -119,9 +119,9 @@ def _em_dedupe(paths: list[Path]) -> list[Path]:
     return out
 
 
-def _em_candidates(root: Path, fls: Path, extra_files: list[str] | None) -> list[Path]:
+def em_candidates(root: Path, fls: Path, extra_files: list[str] | None) -> list[Path]:
     """按已校验过的 ``.fls`` 收集 EM 候选；``.fls`` 硬前置在调用方完成。"""
-    return _em_merge_extra(root, _fls_files(root, fls), extra_files)
+    return _em_merge_extra(root, fls_files(root, fls), extra_files)
 
 
 def _em_merge_extra(root: Path, candidates: list[Path], extra_files: list[str] | None) -> list[Path]:
@@ -176,7 +176,7 @@ def _resolve_ref_token(
     return None
 
 
-def _em_scan_static(
+def em_scan_static(
     root: Path, seed_tex: list[Path]
 ) -> tuple[list[Path], dict[Path, str]]:
     """递归扫描 .tex 静态引用（章节/插图/文献/样式），补齐 .fls 漏记的依赖。
@@ -205,14 +205,14 @@ def _em_scan_static(
                 if resolved is None:
                     continue
                 if resolved not in seen:
-                    seen[resolved] = _rel_posix(root, resolved)
+                    seen[resolved] = rel_posix(root, resolved)
                     extra.append(resolved)
                     if resolved.suffix.lower() == ".tex":
                         queue.append(resolved)
     return extra, seen
 
 
-def _em_flatten(
+def em_flatten(
     root: Path, sources: list[Path]
 ) -> tuple[dict[Path, str], list[str]]:
     """把项目内路径映射成 ZIP 根层级的平铺文件名；返回映射与告警。
@@ -260,7 +260,7 @@ def _em_flatten(
     blocked: list[str] = []
     for resolved, name in flat.items():
         rel = next(r for s, r in rels if s == resolved)
-        reason = _invalid_flat_name(name)
+        reason = invalid_flat_name(name)
         if reason is not None:
             blocked.append(f"{rel.as_posix()} → {name}（{reason}）")
             continue
@@ -284,7 +284,7 @@ def _lower_groups(flat: dict[Path, str]) -> dict[str, list[Path]]:
     return groups
 
 
-def _em_rewrite_tex(
+def em_rewrite_tex(
     text: str,
     rel: Path,
     flat_by_rel: dict[str, str],
@@ -325,7 +325,7 @@ def _em_rewrite_tex(
                 continue
             resolved = _resolve_ref_token(root, tex_dir, prefixes, stripped, cmd)
             if resolved is not None:
-                rel_key = ref_index.get(resolved) or _rel_posix(root, resolved)
+                rel_key = ref_index.get(resolved) or rel_posix(root, resolved)
                 if rel_key in flat_by_rel:
                     new_parts.append(flat_by_rel[rel_key])
                     continue
@@ -349,7 +349,7 @@ class _EmBackends:
     embedded: bool = False
 
 
-def _em_detect_backends(aux_content: str, bcf_content: str) -> _EmBackends:
+def em_detect_backends(aux_content: str, bcf_content: str) -> _EmBackends:
     """复用 detection 的模式判定后端；外部后端优先于内嵌 ``\\bibcite``。
 
     收敛后的 BibTeX ``.aux`` 同时含 ``\\bibdata`` 与 ``\\bibcite``：若先按
@@ -377,7 +377,7 @@ def _em_detect_backends(aux_content: str, bcf_content: str) -> _EmBackends:
     return info
 
 
-def _em_collect_artifacts(
+def em_collect_artifacts(
     build_root: Path, auxdir: Path, jobname: str, info: _EmBackends
 ) -> tuple[list[Path], list[str], list[str], list[str]]:
     """收集**本轮构建**生成的文献 / 索引产物。
@@ -393,24 +393,24 @@ def _em_collect_artifacts(
     fatal: list[str] = []
     optional: list[str] = []
 
-    aux_path = _locate_build_file(auxdir, build_root, f"{jobname}.aux")
-    aux_content = det._read_file_content(aux_path) if aux_path and aux_path.exists() else ""
-    bcf_path = _locate_build_file(auxdir, build_root, f"{jobname}.bcf")
-    bcf_content = det._read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
-    log_path = _locate_build_file(auxdir, build_root, f"{jobname}.log")
-    log_content = det._read_file_content(log_path) if log_path and log_path.exists() else ""
+    aux_path = locate_build_file(auxdir, build_root, f"{jobname}.aux")
+    aux_content = det.read_file_content(aux_path) if aux_path and aux_path.exists() else ""
+    bcf_path = locate_build_file(auxdir, build_root, f"{jobname}.bcf")
+    bcf_content = det.read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
+    log_path = locate_build_file(auxdir, build_root, f"{jobname}.log")
+    log_content = det.read_file_content(log_path) if log_path and log_path.exists() else ""
 
     # ── 文献：BibTeX / Biber；内嵌 thebibliography 无需 .bbl ──
     if info.bib_engine:
         backends.append(info.bib_engine)
-        bbl = _locate_build_file(auxdir, build_root, f"{jobname}.bbl")
+        bbl = locate_build_file(auxdir, build_root, f"{jobname}.bbl")
         if bbl is None:
             fatal.append(f"{jobname}.bbl")
         else:
             artifacts.append(bbl)
 
         for name in info.bib_names:
-            bib = _resolve_data_file(build_root, auxdir, name, ".bib")
+            bib = resolve_data_file(build_root, auxdir, name, ".bib")
             if bib is not None:
                 artifacts.append(bib)
             else:
@@ -418,7 +418,7 @@ def _em_collect_artifacts(
 
         if info.bib_engine == "bibtex":
             for style in det.BIBTEX_STYLE_PATTERN.findall(aux_content):
-                bst = _resolve_data_file(build_root, auxdir, style.strip(), ".bst")
+                bst = resolve_data_file(build_root, auxdir, style.strip(), ".bst")
                 if bst is not None:
                     artifacts.append(bst)
     elif info.embedded:
@@ -431,17 +431,17 @@ def _em_collect_artifacts(
             if base.is_dir():
                 artifacts.extend(p.resolve() for p in base.glob("*.glstex"))
         for name in [x.strip() for x in det.BIBER_BIB_PATTERN.findall(bcf_content) if x.strip()]:
-            bib = _resolve_data_file(build_root, auxdir, name, ".bib")
+            bib = resolve_data_file(build_root, auxdir, name, ".bib")
             if bib is not None:
                 artifacts.append(bib)
 
     # ── nomencl：.nlo / .nls / .ilg 三件套，缺一即阻断 ──
-    nlo = _locate_build_file(auxdir, build_root, f"{jobname}.nlo")
+    nlo = locate_build_file(auxdir, build_root, f"{jobname}.nlo")
     if nlo is not None:
         backends.append("nomencl")
         artifacts.append(nlo)
         for ext in (".nls", ".ilg"):
-            produced = _locate_build_file(auxdir, build_root, f"{jobname}{ext}")
+            produced = locate_build_file(auxdir, build_root, f"{jobname}{ext}")
             if produced is not None:
                 artifacts.append(produced)
             else:
@@ -459,7 +459,7 @@ def _em_collect_artifacts(
         backends.append("makeidx" if not named else f"makeidx ({', '.join(named)})")
     for stem in idx_stems:
         for ext, optional_flag in ((".idx", False), (".ind", False), (".ilg", True)):
-            produced = _locate_build_file(auxdir, build_root, f"{stem}{ext}")
+            produced = locate_build_file(auxdir, build_root, f"{stem}{ext}")
             if produced is not None:
                 artifacts.append(produced)
             elif optional_flag:
@@ -480,7 +480,7 @@ def _em_collect_artifacts(
             ):
                 if not ext:
                     continue
-                produced = _locate_build_file(auxdir, build_root, f"{jobname}.{ext}")
+                produced = locate_build_file(auxdir, build_root, f"{jobname}.{ext}")
                 if produced is not None:
                     artifacts.append(produced)
                 elif optional_flag:
@@ -488,10 +488,10 @@ def _em_collect_artifacts(
                 else:
                     fatal.append(f"{jobname}.{ext}")
 
-    return _em_dedupe(artifacts), backends, fatal, optional
+    return em_dedupe(artifacts), backends, fatal, optional
 
 
-def _em_classify(flat: str, is_main: bool) -> tuple[str, str, str, int]:
+def em_classify(flat: str, is_main: bool) -> tuple[str, str, str, int]:
     suffix = Path(flat).suffix.lower()
     if suffix in EM_FIGURE_SUFFIXES:
         em_type = "Figure"
@@ -530,7 +530,7 @@ def _em_classify(flat: str, is_main: bool) -> tuple[str, str, str, int]:
     return kind, em_type, purpose, rank
 
 
-def _em_order_entries(entries: list[EmEntry], project_name: str) -> list[EmEntry]:
+def em_order_entries(entries: list[EmEntry], project_name: str) -> list[EmEntry]:
     def rank(entry: EmEntry) -> tuple[int, str]:
         return (entry.purpose_rank, entry.flat)
 
@@ -540,7 +540,7 @@ def _em_order_entries(entries: list[EmEntry], project_name: str) -> list[EmEntry
     return ordered
 
 
-def _build_em_guide(
+def build_em_guide(
     entries: list[EmEntry],
     *,
     project_name: str,

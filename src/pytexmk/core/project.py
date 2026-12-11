@@ -1,3 +1,4 @@
+import atexit
 import logging
 import re
 from collections import defaultdict
@@ -261,8 +262,6 @@ class MainFileOperation:
                 _("处理文件: %(args)s, 文件大小: %(size).3f MB") % {"args": file_path.name, "size": file_size}
             )
             if not self._draft_atexit_registered:
-                import atexit
-
                 atexit.register(self.restore_draft)
                 self._draft_atexit_registered = True
 

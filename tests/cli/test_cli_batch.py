@@ -96,9 +96,9 @@ def _emitter(script: str) -> list[str]:
     return [sys.executable, "-c", script]
 
 
-def test_capture_tail_keeps_only_suffix(tmp_path):
+def testcapture_tail_keeps_only_suffix(tmp_path):
     script = "print('START-MARKER'); print('A' * 5000); print('ERROR: last line')"
-    code, output = cli_batch._capture_tail(
+    code, output = cli_batch.capture_tail(
         _emitter(script),
         str(tmp_path),
         os.environ.copy(),
@@ -111,8 +111,8 @@ def test_capture_tail_keeps_only_suffix(tmp_path):
     assert "ERROR: last line" in output
 
 
-def test_capture_tail_preserves_nonzero_exit(tmp_path):
-    code, output = cli_batch._capture_tail(
+def testcapture_tail_preserves_nonzero_exit(tmp_path):
+    code, output = cli_batch.capture_tail(
         _emitter("print('ERROR: boom'); raise SystemExit(3)"),
         str(tmp_path),
         os.environ.copy(),

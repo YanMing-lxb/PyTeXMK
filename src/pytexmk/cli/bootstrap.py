@@ -13,7 +13,15 @@ from ..base.exit import (
 )
 from ..base.i18n import set_language
 from ..config import ConfigParser
+from ..config.schema import config_errors
+from ..core.context import (
+    AmbiguousProjectError,
+    ContextResolver,
+    ProjectNotFoundError,
+    SubprojectNoMainError,
+)
 from ..core.project import standardize_name
+from .inspect import print_config_errors
 from .selection_view import report as report_selection
 from .state import (
     MAGIC_COMMENT_KEYS,
@@ -31,13 +39,6 @@ def bootstrap(args, cp: ConfigParser, logger) -> WorkflowState:
     依次完成：子项目解析 → 进入工作根目录 → 扫描主文件与魔法注释 →
     合并配置文件参数 → 合并命令行参数 → （可选）单次 PDF 预览后退出。
     """
-    from ..core.context import (
-        AmbiguousProjectError,
-        ContextResolver,
-        ProjectNotFoundError,
-        SubprojectNoMainError,
-    )
-
     state = WorkflowState(context=RunContext(args=args, logger=logger))
 
     try:
@@ -107,9 +108,6 @@ def _validate_runtime_config(config: dict, cp: ConfigParser) -> None:
     ``config["build"].get(...)``，坏配置会抛 AttributeError 并打印 traceback。
     这里在读取任何段之前统一校验，坏配置以 EXIT_CONFIG_ERROR 结束。
     """
-    from ..config.schema import config_errors
-    from .inspect import print_config_errors
-
     errors = config_errors(config, cp.load_errors, strict=False)
     if errors:
         print_config_errors(errors)

@@ -26,8 +26,11 @@ from ..base.messages import (
 )
 from ..base.timing import time_count
 from ..core import delivery
+from ..core.context import ContextResolver
 from ..core.state import discard_build_state
+from ..core.subprojects import discover_subprojects, has_magic
 from ..io.file_ops import iter_matched_files
+from ..io.layout import OUT_SUFFIXES
 from .state import WorkflowState
 
 _ = set_language("cli_workflow")
@@ -202,10 +205,6 @@ def _recursive_build_targets(args, state: WorkflowState) -> list[Path]:
 
 
 def _subproject_output_targets(state: WorkflowState) -> list[Path]:
-    from ..core.context import ContextResolver
-    from ..core.subprojects import discover_subprojects, has_magic
-    from ..io.layout import OUT_SUFFIXES
-
     root = Path.cwd().resolve()
     resolver = ContextResolver(None)
     config = state.context.config_dict

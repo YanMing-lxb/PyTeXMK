@@ -201,6 +201,40 @@ def test_no_private_imports_across_layer_packages():
     assert not violations, "跨层私有导入：\n" + "\n".join(violations)
 
 
+def test_no_private_imports_within_same_layer():
+    """同层协作也走公开名；私有名只在模块内部使用。"""
+    violations: list[str] = []
+    for path in sorted(PACKAGE_ROOT.rglob("*.py")):
+        src = _module_layer(path)
+        if src is None:
+            continue
+        for target, names in _imports(path):
+            dst = target.split(".", 1)[0]
+            if dst != src:
+                continue
+            for name in names:
+                if name.startswith("_") and not name.startswith("__"):
+                    violations.append(
+                        f"{path.relative_to(PACKAGE_ROOT)}: {src} 引私有 {name}"
+                    )
+    assert not violations, "同层私有导入：\n" + "\n".join(violations)
+
+
+def test_function_local_imports_stay_within_budget():
+    """函数内 import 是循环依赖的例外，不是常规写法；总量只减不增。"""
+    budget = 40
+    total = 0
+    for path in sorted(PACKAGE_ROOT.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                total += sum(
+                    isinstance(child, (ast.Import, ast.ImportFrom))
+                    for child in ast.walk(node)
+                )
+    assert total <= budget, f"函数内 import 预算超限：{total} > {budget}"
+
+
 def _module_name(path: Path) -> str:
     parts = list(_relative_parts(path))
     if parts[-1] == "__init__":

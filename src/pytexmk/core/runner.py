@@ -36,7 +36,7 @@ from pathlib import Path
 from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.base.output import NULL_OUTPUT, OutputPort
-from pytexmk.core.detector import BibEngine
+from pytexmk.core.detector import BibEngine, CompilationDetector
 from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from pytexmk.io.env import is_dir_writable
 from pytexmk.io.file_ops import FileMoveRemoveManager
@@ -267,7 +267,6 @@ class CompileLaTeX:
             output=self.output,
         )
 
-        from .detector import CompilationDetector
         self.detector = CompilationDetector(
             project_name=self.project_name,
             compiled_program=self.compiled_program,

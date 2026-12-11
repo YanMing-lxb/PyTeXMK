@@ -12,41 +12,41 @@ from pathlib import Path
 from ...base.i18n import set_language
 from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from .collect import (
-    _engine_mismatch_warning,
-    _fls_files,
-    _is_excluded_submission_path,
-    _locate_build_file,
-    _pdf_summary,
-    _read_rounds,
-    _require_fls,
-    _stale_sources,
+    engine_mismatch_warning,
+    fls_files,
+    is_excluded_submission_path,
+    locate_build_file,
+    pdf_summary,
+    read_rounds,
+    require_fls,
+    stale_sources,
 )
 from .compat import sanitize_preamble, scan_compat
 from .em import (
     EM_PRESET,
     EmPackError,
-    _build_em_guide,
-    _em_candidates,
-    _em_classify,
-    _em_collect_artifacts,
-    _em_dedupe,
-    _em_detect_backends,
-    _em_flatten,
-    _em_order_entries,
-    _em_rewrite_tex,
-    _em_scan_static,
-    _invalid_flat_name,
-    _rel_posix,
+    build_em_guide,
+    em_candidates,
+    em_classify,
+    em_collect_artifacts,
+    em_dedupe,
+    em_detect_backends,
+    em_flatten,
+    em_order_entries,
+    em_rewrite_tex,
+    em_scan_static,
+    invalid_flat_name,
+    rel_posix,
 )
 from .model import CompatReport, EmEntry, PackResult
 from .verify import (
-    _diagnostic_log_text,
-    _em_diagnostic_text,
-    _manifest_checklist,
-    _run_validation,
-    _sanitize_manifest_lines,
-    _write_diagnostic_log,
+    diagnostic_log_text,
+    em_diagnostic_text,
+    manifest_checklist,
+    run_validation,
+    sanitize_manifest_lines,
     validation_warning_items,
+    write_diagnostic_log,
 )
 
 _ = set_language("submission")
@@ -70,10 +70,10 @@ def _build_manifest(
     """生成包内 ``pytexmk-submission-notes.txt`` 的全文。"""
     lines = _manifest_header(project_name, sanitize)
     if sanitized:
-        lines.extend(_sanitize_manifest_lines(sanitized))
+        lines.extend(sanitize_manifest_lines(sanitized))
     if not compat.ok:
         lines.extend(_compat_manifest_lines(compat, sanitize))
-    lines.extend(_manifest_checklist())
+    lines.extend(manifest_checklist())
     return "\n".join(lines) + "\n"
 
 
@@ -207,7 +207,7 @@ class _SubmissionStager:
                 relative = bib.relative_to(self.root)
             except ValueError:
                 continue
-            if _is_excluded_submission_path(relative):
+            if is_excluded_submission_path(relative):
                 continue
             name = relative.as_posix()
             if name in seen:
@@ -288,8 +288,8 @@ def build_pack(
     if not main_source.exists():
         raise FileNotFoundError(_("主文件不存在，无法生成投稿包: ") + str(main_source))
     # .fls 是硬前置：缺失 / 空白 / 不覆盖主文件即阻断，不再按后缀兜底扫全项目。
-    fls = _require_fls(root, auxdir, build_name, main_source)
-    candidates = _fls_files(root, fls)
+    fls = require_fls(root, auxdir, build_name, main_source)
+    candidates = fls_files(root, fls)
 
     stager = _SubmissionStager(root=root, staging=staging, sanitize=sanitize)
 
@@ -307,7 +307,7 @@ def build_pack(
         packed_tex = sorted(
             root / Path(name) for name in stager.staged if name.lower().endswith(".tex")
         )
-        static_extra, _static_index = _em_scan_static(root, packed_tex)
+        static_extra, _static_index = em_scan_static(root, packed_tex)
         referenced_bibs = {
             path
             for path in list(candidates) + static_extra
@@ -315,7 +315,7 @@ def build_pack(
         }
         bib_warnings: list[str] = []
         stager.stage_bib(referenced_bibs, bib_warnings)
-        engine_warning = _engine_mismatch_warning(auxdir, root, project_name, engine)
+        engine_warning = engine_mismatch_warning(auxdir, root, project_name, engine)
         if engine_warning:
             bib_warnings.append(engine_warning)
 
@@ -333,14 +333,14 @@ def build_pack(
         stager.staged.append(SUBMISSION_NOTES_TXT)
 
         pdf_path = outdir / f"{build_name}.pdf"
-        pages, pdf_bytes = _pdf_summary(pdf_path)
+        pages, pdf_bytes = pdf_summary(pdf_path)
         # 入包源码/文献/图像比 PDF 新 → 用户核对的 PDF 与包内材料不是同一版。
         packed_files = [
             root / Path(name)
             for name in stager.staged
             if name != SUBMISSION_NOTES_TXT
         ]
-        stale = _stale_sources(pdf_path, packed_files, root)
+        stale = stale_sources(pdf_path, packed_files, root)
 
         submit = Path(submit_dir)
         if not submit.is_absolute():
@@ -352,7 +352,7 @@ def build_pack(
         # 先写临时候选包，解包验证通过后才覆盖发布目录；失败保留上次成功包。
         candidate_zip = staging_parent / "candidate.zip"
         _write_zip(staging, stager.staged, candidate_zip, reproducible=reproducible)
-        validation = _run_validation(
+        validation = run_validation(
             validator,
             candidate_zip,
             staging_parent,
@@ -378,13 +378,13 @@ def build_pack(
                 warnings=bib_warnings,
             )
             result.log_path = submit / f"{project_name}-submission.log"
-            result.log_path.write_text(_diagnostic_log_text(result), encoding="utf-8")
+            result.log_path.write_text(diagnostic_log_text(result), encoding="utf-8")
             return result
 
         _write_zip(staging, stager.staged, zip_path, reproducible=reproducible)
         with zip_path.open("rb") as fh:
             digest = hashlib.file_digest(fh, "sha256").hexdigest()
-        rounds = _read_rounds(auxdir)
+        rounds = read_rounds(auxdir)
         try:
             fls_display: Path = fls.resolve().relative_to(root)
         except (OSError, ValueError):
@@ -411,7 +411,7 @@ def build_pack(
             ],
         )
         # 与 zip 同目录的 <包名>.log：终端只提示路径，明细全部落盘。
-        result.log_path = _write_diagnostic_log(result, zip_path.with_suffix(".log"))
+        result.log_path = write_diagnostic_log(result, zip_path.with_suffix(".log"))
         return result
     finally:
         shutil.rmtree(staging_parent, ignore_errors=True)
@@ -443,7 +443,7 @@ def build_pack_em(
     outdir = Path(outdir)
     build_name = pdf_name or project_name
     warnings: list[str] = []
-    engine_warning = _engine_mismatch_warning(auxdir, root, project_name, engine)
+    engine_warning = engine_mismatch_warning(auxdir, root, project_name, engine)
     if engine_warning:
         warnings.append(engine_warning)
 
@@ -451,19 +451,19 @@ def build_pack_em(
     if not main_source.exists():
         raise FileNotFoundError(_("主文件不存在，无法生成 EM 投稿包: ") + str(main_source))
 
-    fls = _require_fls(root, auxdir, build_name, main_source)
-    candidates = _em_candidates(root, fls, extra_files)
+    fls = require_fls(root, auxdir, build_name, main_source)
+    candidates = em_candidates(root, fls, extra_files)
     tex_sources = [p for p in candidates if p.suffix.lower() == ".tex"]
-    extra, ref_index = _em_scan_static(root, tex_sources)
-    candidates = _em_dedupe(candidates + extra)
+    extra, ref_index = em_scan_static(root, tex_sources)
+    candidates = em_dedupe(candidates + extra)
     if main_source.resolve() not in {p.resolve() for p in candidates}:
         candidates.append(main_source)
 
-    flat_map, name_warnings = _em_flatten(root, candidates)
+    flat_map, name_warnings = em_flatten(root, candidates)
     warnings.extend(name_warnings)
     # 主入口固定平铺名，不参与消歧前缀。
     main_flat = f"{project_name}.tex"
-    main_invalid = _invalid_flat_name(main_flat)
+    main_invalid = invalid_flat_name(main_flat)
     if main_invalid is not None:
         raise EmPackError(
             _("文件名非法或为系统保留名，未自动改名"),
@@ -477,16 +477,16 @@ def build_pack_em(
 
     issues: list[str] = []
     staged: list[str] = []
-    flat_by_rel = {_rel_posix(root, source): flat for source, flat in flat_map.items()}
+    flat_by_rel = {rel_posix(root, source): flat for source, flat in flat_map.items()}
 
     try:
         # 1) 平铺暂存源文件；静态路径改写与收集共用同一套解析索引。
         for resolved, flat in sorted(flat_map.items(), key=lambda kv: kv[1]):
-            rel = Path(_rel_posix(root, resolved))
+            rel = Path(rel_posix(root, resolved))
             target = staging / flat
             if resolved.suffix.lower() == ".tex":
                 text = resolved.read_text(encoding="utf-8", errors="replace")
-                rewritten = _em_rewrite_tex(
+                rewritten = em_rewrite_tex(
                     text, rel, flat_by_rel, root, issues, ref_index
                 )
                 target.write_text(rewritten, encoding="utf-8")
@@ -502,12 +502,12 @@ def build_pack_em(
         #    也不回读旧目录里过期的同名 .nls / .ind。
         from .. import detector as det
 
-        aux_path = _locate_build_file(auxdir, root, f"{project_name}.aux")
-        bcf_path = _locate_build_file(auxdir, root, f"{project_name}.bcf")
-        aux_content = det._read_file_content(aux_path) if aux_path and aux_path.exists() else ""
-        bcf_content = det._read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
-        info = _em_detect_backends(aux_content, bcf_content)
-        artifacts, backends, fatal, optional = _em_collect_artifacts(
+        aux_path = locate_build_file(auxdir, root, f"{project_name}.aux")
+        bcf_path = locate_build_file(auxdir, root, f"{project_name}.bcf")
+        aux_content = det.read_file_content(aux_path) if aux_path and aux_path.exists() else ""
+        bcf_content = det.read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
+        info = em_detect_backends(aux_content, bcf_content)
+        artifacts, backends, fatal, optional = em_collect_artifacts(
             root, auxdir, project_name, info
         )
         if fatal:
@@ -525,7 +525,7 @@ def build_pack_em(
             if flat.lower() in existing:
                 prefix = artifact.parent.stem or "art"
                 flat = f"{prefix}-{artifact.name}"
-            invalid_reason = _invalid_flat_name(flat)
+            invalid_reason = invalid_flat_name(flat)
             if invalid_reason is not None:
                 raise EmPackError(
                     _("文件名非法或为系统保留名，未自动改名"),
@@ -546,7 +546,7 @@ def build_pack_em(
             rel = next(
                 (rel_key for rel_key, name in flat_by_rel.items() if name == flat), flat
             )
-            kind, em_type, purpose, rank = _em_classify(
+            kind, em_type, purpose, rank = em_classify(
                 flat, is_main=(flat == f"{project_name}.tex")
             )
             entries.append(
@@ -555,7 +555,7 @@ def build_pack_em(
                     purpose=purpose, purpose_rank=rank,
                 )
             )
-        ordered = _em_order_entries(entries, project_name)
+        ordered = em_order_entries(entries, project_name)
 
         submit = Path(submit_dir)
         if not submit.is_absolute():
@@ -571,7 +571,7 @@ def build_pack_em(
         _write_zip(staging, staged, candidate_zip, reproducible=reproducible)
 
         # 4) 解包验证待发布 ZIP；同时单独核对 ZIP 本身是否已含本轮产物。
-        validation = _run_validation(
+        validation = run_validation(
             validator,
             candidate_zip,
             staging_parent,
@@ -614,13 +614,13 @@ def build_pack_em(
             )
             result.log_path = submit / f"{project_name}-em-submission.log"
             result.log_path.write_text(
-                _em_diagnostic_text(result, backends=backends, validation=validation),
+                em_diagnostic_text(result, backends=backends, validation=validation),
                 encoding="utf-8",
             )
             return result
 
         # 指南回填验证结论后再落盘，保证清单、结论与 ZIP 一致。
-        notes = _build_em_guide(
+        notes = build_em_guide(
             ordered, project_name=project_name, backends=backends, validation=validation
         )
         notes_path.write_text(notes, encoding="utf-8")
@@ -635,7 +635,7 @@ def build_pack_em(
             compat=CompatReport(),
             pdf_pages=validation.pdf_pages,
             sha256=digest,
-            rounds=_read_rounds(auxdir),
+            rounds=read_rounds(auxdir),
             preset=EM_PRESET,
             em_entries=entry_dicts,
             em_validation=validation,
@@ -649,7 +649,7 @@ def build_pack_em(
         )
         result.log_path = result.zip_path.with_suffix(".log")
         result.log_path.write_text(
-            _em_diagnostic_text(result, backends=backends, validation=validation),
+            em_diagnostic_text(result, backends=backends, validation=validation),
             encoding="utf-8",
         )
         return result

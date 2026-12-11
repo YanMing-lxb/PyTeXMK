@@ -62,7 +62,7 @@ class _TailBuffer:
         return "".join(self._chunks)
 
 
-def _capture_tail(
+def capture_tail(
     command: list[str],
     cwd: str,
     env: dict[str, str],

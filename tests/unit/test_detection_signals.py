@@ -14,7 +14,7 @@
 import pytest
 
 from pytexmk.core.detector import (
-    _PERMANENT_PATTERN_TOKENS,
+    PERMANENT_PATTERN_TOKENS,
     RERUN_LOG_PATTERNS,
     CompilationDetector,
 )
@@ -46,11 +46,11 @@ def _write_log(tmp_path, body: str):
 
 def test_permanent_tokens_derive_from_pattern_order():
     """永久信号集合必须由正则文本推导，不能手写下标。"""
-    assert _PERMANENT_PATTERN_TOKENS, "至少要有 3 类永久信号"
-    for token in _PERMANENT_PATTERN_TOKENS:
+    assert PERMANENT_PATTERN_TOKENS, "至少要有 3 类永久信号"
+    for token in PERMANENT_PATTERN_TOKENS:
         assert token.startswith("pat")
     # undefined references / Citation undefined / multiply-defined labels
-    assert len(_PERMANENT_PATTERN_TOKENS) == 3
+    assert len(PERMANENT_PATTERN_TOKENS) == 3
 
 
 def test_label_may_have_changed_is_not_permanent():
@@ -64,7 +64,7 @@ def test_label_may_have_changed_is_not_permanent():
         for i, (_pkg, pattern) in enumerate(RERUN_LOG_PATTERNS)
         if "Label(s) may have changed" in pattern.pattern or "Label\\(s\\) may have changed" in pattern.pattern
     )
-    assert f"pat{idx}" not in _PERMANENT_PATTERN_TOKENS
+    assert f"pat{idx}" not in PERMANENT_PATTERN_TOKENS
 
 
 # ------------------------------------------------------------ 分类行为

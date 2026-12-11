@@ -97,8 +97,8 @@ _CITE_PATTERNS = (
 # 三条“永久信号”预编译后同时用于 rerun 检测与 residual_warnings，
 # 避免同一个正则字面量在业务函数里再写一遍。
 _RERUN_UNDEFINED_REFERENCES = re.compile(r"LaTeX Warning: There were undefined references\.")
-_RERUN_UNDEFINED_CITATION = re.compile(r"LaTeX Warning: Citation .* undefined")
-_RERUN_MULTIPLY_DEFINED_LABELS = re.compile(r"LaTeX Warning: There were multiply-defined labels\.")
+RERUN_UNDEFINED_CITATION = re.compile(r"LaTeX Warning: Citation .* undefined")
+RERUN_MULTIPLY_DEFINED_LABELS = re.compile(r"LaTeX Warning: There were multiply-defined labels\.")
 
 # ── LaTeX log 中触发额外编译的警告模式 ──────────────────────────────
 # 每条为 (包名, 正则)：
@@ -109,8 +109,8 @@ RERUN_LOG_PATTERNS: list[tuple[str | None, re.Pattern[str]]] = [
     # ── 通用模式（LaTeX 核心引擎，始终检查）─────────────────────────
     (None, _RERUN_UNDEFINED_REFERENCES),
     (None, re.compile(r"LaTeX Warning: Label\(s\) may have changed\. Rerun to get cross-references right\.")),
-    (None, _RERUN_UNDEFINED_CITATION),
-    (None, _RERUN_MULTIPLY_DEFINED_LABELS),
+    (None, RERUN_UNDEFINED_CITATION),
+    (None, RERUN_MULTIPLY_DEFINED_LABELS),
     (None, re.compile(r"Package lastpage Warning: Rerun to get the references right")),
     (None, re.compile(r"Package rerunfilecheck Warning: .* Rerun")),
     # ── 参考文献相关包 ─────────────────────────────────────────────
@@ -141,7 +141,7 @@ RERUN_LOG_PATTERNS: list[tuple[str | None, re.Pattern[str]]] = [
 # 具体未定义引用/引用的条目，用于日志签名差分：
 # 签名不仅记录“命中了哪类警告”，还记录“具体是哪个引用键未解析”，
 # 使跨轮差分能识别警告集合的实质变化，而不是仅凭“存在与否”判断。
-_UNDEFINED_REF_PATTERN = re.compile(r"LaTeX Warning: (?:Reference|Citation) `([^']+)'")
+UNDEFINED_REF_PATTERN = re.compile(r"LaTeX Warning: (?:Reference|Citation) `([^']+)'")
 
 # ── 永久性信号分类 ──────────────────────────────────────────────────────
 # 只取决于源文件、再编译也消不掉的信号。它们只能靠改源码解决，绝不能拿来
@@ -150,14 +150,14 @@ _UNDEFINED_REF_PATTERN = re.compile(r"LaTeX Warning: (?:Reference|Citation) `([^
 _PERMANENT_SIGNAL_PATTERNS = frozenset(
     {
         _RERUN_UNDEFINED_REFERENCES.pattern,
-        _RERUN_UNDEFINED_CITATION.pattern,
-        _RERUN_MULTIPLY_DEFINED_LABELS.pattern,
+        RERUN_UNDEFINED_CITATION.pattern,
+        RERUN_MULTIPLY_DEFINED_LABELS.pattern,
     }
 )
 
 #: 由上面的正则文本直接推导出的签名 token 集合（``pat{idx}`` 形式）。
 #: 用推导而不是手写下标，避免 RERUN_LOG_PATTERNS 顺序调整时分类错位。
-_PERMANENT_PATTERN_TOKENS: frozenset[str] = frozenset(
+PERMANENT_PATTERN_TOKENS: frozenset[str] = frozenset(
     f"pat{idx}"
     for idx, (_pkg, _pattern) in enumerate(RERUN_LOG_PATTERNS)
     if _pattern.pattern in _PERMANENT_SIGNAL_PATTERNS
@@ -178,7 +178,7 @@ _AUX_NOISE_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 
 
-def _read_file_content(path: str | Path) -> str:
+def read_file_content(path: str | Path) -> str:
     """容错读取 LaTeX 辅助文件内容，避免因编码不同导致编译检测崩溃。
 
     中文字典类文档（如 CTeX/cct 的 GBK 方案）生成的 .aux/.toc/.out 等
@@ -202,7 +202,7 @@ def _read_file_content(path: str | Path) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def _stable_digest(content: str) -> bytes:
+def stable_digest(content: str) -> bytes:
     """把辅助文件内容压成固定长度摘要，供 state_fingerprint 比较。
 
     直接拼接全文会让指纹长度随项目规模增长，且比较时仍需逐字节扫描；
@@ -211,7 +211,7 @@ def _stable_digest(content: str) -> bytes:
     return hashlib.sha256(content.encode("utf-8", errors="replace")).digest()
 
 
-def _count_citations_content(aux_content: str) -> dict[str, int]:
+def count_citations_content(aux_content: str) -> dict[str, int]:
     """统计一段 ``.aux`` 文本里各引用键的出现次数（纯函数，便于缓存复用）。"""
     counter: dict[str, int] = defaultdict(int)
     for pattern in _CITE_PATTERNS:
@@ -222,13 +222,13 @@ def _count_citations_content(aux_content: str) -> dict[str, int]:
 
 def _count_citations(file_name):
     """读取 ``.aux`` 文件并统计引用（保留旧接口：读文件 + 计数）。"""
-    return _count_citations_content(_read_file_content(file_name))
+    return count_citations_content(read_file_content(file_name))
 
 
 _PACKAGE_MATCHER = re.compile(r"Package ([a-zA-Z][a-zA-Z0-9-]*)", re.IGNORECASE)
 
 
-def _extract_loaded_packages(log_content: str) -> set[str]:
+def extract_loaded_packages(log_content: str) -> set[str]:
     """从 LaTeX .log 中提取实际加载过的包名集合（小写归一化）。
 
     原理：LaTeX 在加载每个包时都会输出形如

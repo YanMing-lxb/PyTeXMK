@@ -14,7 +14,7 @@ from ...io.layout import (
     OUT_SUFFIXES,
 )
 from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
-from .collect import _locate_build_file, _pdf_summary, _read_rounds
+from .collect import locate_build_file, pdf_summary, read_rounds
 from .compat import CompatReport
 from .model import EmValidation, PackResult
 
@@ -122,15 +122,15 @@ def _default_em_validator(
 
     aux_dir = unpacked / "Auxiliary"
     out_dir = unpacked / "Build"
-    validation.rounds = _read_rounds(aux_dir)
-    log_path = _locate_build_file(aux_dir, unpacked, f"{project_name}.log")
+    validation.rounds = read_rounds(aux_dir)
+    log_path = locate_build_file(aux_dir, unpacked, f"{project_name}.log")
     log_content = (
         log_path.read_text(encoding="utf-8", errors="replace") if log_path and log_path.exists() else ""
     )
     from .. import detector as det
 
     validation.undefined_refs = sorted(
-        {m.group(1) for m in det._UNDEFINED_REF_PATTERN.finditer(log_content)}
+        {m.group(1) for m in det.UNDEFINED_REF_PATTERN.finditer(log_content)}
     )
     validation.undefined_citations = sorted(
         {m.group(1) for m in re.finditer(r"LaTeX Warning: Citation `([^']+)'", log_content)}
@@ -163,7 +163,7 @@ def _default_em_validator(
             pdf_path = candidate.resolve()
             break
     if pdf_path:
-        pages, _size = _pdf_summary(pdf_path)
+        pages, _size = pdf_summary(pdf_path)
         validation.pdf_pages = pages
     else:
         validation.ok = False
@@ -176,7 +176,7 @@ def _default_em_validator(
     return validation
 
 
-def _run_validation(
+def run_validation(
     validator,
     candidate_zip: Path,
     unpack_parent: Path,
@@ -218,12 +218,12 @@ def _run_validation(
     )
 
 
-def _sanitize_manifest_lines(sanitized: list[str]) -> list[str]:
+def sanitize_manifest_lines(sanitized: list[str]) -> list[str]:
     """导言区净化记录。"""
     return [_("## 导言区净化"), *(f"- {note}" for note in sanitized), ""]
 
 
-def _manifest_checklist() -> list[str]:
+def manifest_checklist() -> list[str]:
     """提交前检查清单（默认打包；``em`` 平铺包另收本轮 ``.bbl``）。"""
     return [
         _("## 提交前检查清单"),
@@ -275,7 +275,7 @@ def _compat_log_lines(compat: CompatReport, sanitize: bool) -> list[str]:
     return lines
 
 
-def _diagnostic_log_text(result: PackResult) -> str:
+def diagnostic_log_text(result: PackResult) -> str:
     """汇总投稿包的全部诊断信息；终端只提示日志位置。"""
     try:
         zip_bytes = result.zip_path.stat().st_size
@@ -361,20 +361,20 @@ def _diagnostic_log_text(result: PackResult) -> str:
 
     lines.extend(["", _("## 包内文件"), *(f"- {name}" for name in result.files), ""])
     if result.sanitized:
-        lines.extend(_sanitize_manifest_lines(result.sanitized))
+        lines.extend(sanitize_manifest_lines(result.sanitized))
     lines.extend(_compat_log_lines(result.compat, result.sanitize))
-    lines.extend(_manifest_checklist())
+    lines.extend(manifest_checklist())
     return "\n".join(lines) + "\n"
 
 
-def _write_diagnostic_log(result: PackResult, path: Path) -> Path:
+def write_diagnostic_log(result: PackResult, path: Path) -> Path:
     """把诊断日志写到 ``<包名>.log``（与 zip 同目录，不进包）。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_diagnostic_log_text(result), encoding="utf-8")
+    path.write_text(diagnostic_log_text(result), encoding="utf-8")
     return path
 
 
-def _em_diagnostic_text(
+def em_diagnostic_text(
     result: PackResult,
     *,
     backends: list[str],
