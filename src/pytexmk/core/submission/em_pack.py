@@ -210,7 +210,7 @@ class EmPackBuilder:
             )
         return em_order_entries(entries, self.project_name)
 
-    def _publish(self, ordered: list[EmEntry]) -> PackResult:
+    def _publish_paths(self) -> tuple[Path, Path, Path | None, Path, Path | None]:
         submit = Path(self.submit_dir)
         if not submit.is_absolute():
             submit = self.root / submit
@@ -219,10 +219,9 @@ class EmPackBuilder:
         previous_zip = final_zip if final_zip.exists() else None
         notes_path = submit / f"{self.project_name}-em-submission-notes.md"
         previous_notes = notes_path if notes_path.exists() else None
+        return submit, final_zip, previous_zip, notes_path, previous_notes
 
-        candidate_zip = self.staging_parent / "candidate.zip"
-        write_zip(self.staging, self.staged, candidate_zip, reproducible=self.reproducible)
-
+    def _validate_candidate(self, candidate_zip: Path):
         validation = run_validation(
             self.validator,
             candidate_zip,
@@ -238,40 +237,65 @@ class EmPackBuilder:
             on_validation_round=self.on_validation_round,
         )
         validation.backends = self.backends
+        return validation
 
+    @staticmethod
+    def _check_zip_artifacts(candidate_zip: Path, validation, artifact_flats: list[str]):
         with zipfile.ZipFile(candidate_zip) as zf:
             zip_names = {name.lower() for name in zf.namelist()}
-        missing_in_zip = [name for name in self.artifact_flats if name.lower() not in zip_names]
+        missing_in_zip = [name for name in artifact_flats if name.lower() not in zip_names]
         if missing_in_zip:
             validation.ok = False
             validation.missing_files = sorted(set(validation.missing_files + missing_in_zip))
+        return validation
 
-        entry_dicts = [
+    @staticmethod
+    def _entry_dicts(ordered: list[EmEntry]) -> list[dict[str, object]]:
+        return [
             {"order": e.order, "type": e.em_type, "file": e.flat, "purpose": e.purpose}
             for e in ordered
         ]
 
-        if not validation.ok:
-            result = PackResult(
-                zip_path=previous_zip if previous_zip is not None else final_zip,
-                files=self.staged,
-                compat=CompatReport(),
-                preset=EM_PRESET,
-                em_entries=entry_dicts,
-                em_validation=validation,
-                em_ok=False,
-                notes_path=previous_notes,
-                warnings=self.warnings,
-            )
-            result.log_path = submit / f"{self.project_name}-em-submission.log"
-            result.log_path.write_text(
-                em_diagnostic_text(result, backends=self.backends, validation=validation),
-                encoding="utf-8",
-            )
-            return result
+    def _failed_result(
+        self,
+        submit: Path,
+        final_zip: Path,
+        previous_zip: Path | None,
+        previous_notes: Path | None,
+        validation,
+        entry_dicts: list[dict[str, object]],
+    ) -> PackResult:
+        result = PackResult(
+            zip_path=previous_zip if previous_zip is not None else final_zip,
+            files=self.staged,
+            compat=CompatReport(),
+            preset=EM_PRESET,
+            em_entries=entry_dicts,
+            em_validation=validation,
+            em_ok=False,
+            notes_path=previous_notes,
+            warnings=self.warnings,
+        )
+        result.log_path = submit / f"{self.project_name}-em-submission.log"
+        result.log_path.write_text(
+            em_diagnostic_text(result, backends=self.backends, validation=validation),
+            encoding="utf-8",
+        )
+        return result
 
+    def _success_result(
+        self,
+        ordered: list[EmEntry],
+        final_zip: Path,
+        notes_path: Path,
+        validation,
+        entry_dicts: list[dict[str, object]],
+    ) -> PackResult:
         notes = build_em_guide(
-            ordered, project_name=self.project_name, backends=self.backends, validation=validation
+            ordered,
+            project_name=self.project_name,
+            backends=self.backends,
+            validation=validation,
         )
         notes_path.write_text(notes, encoding="utf-8")
         write_zip(self.staging, self.staged, final_zip, reproducible=self.reproducible)
@@ -302,3 +326,20 @@ class EmPackBuilder:
             encoding="utf-8",
         )
         return result
+
+    def _publish(self, ordered: list[EmEntry]) -> PackResult:
+        submit, final_zip, previous_zip, notes_path, previous_notes = self._publish_paths()
+        candidate_zip = self.staging_parent / "candidate.zip"
+        write_zip(self.staging, self.staged, candidate_zip, reproducible=self.reproducible)
+
+        validation = self._validate_candidate(candidate_zip)
+        validation = self._check_zip_artifacts(
+            candidate_zip, validation, self.artifact_flats
+        )
+        entry_dicts = self._entry_dicts(ordered)
+
+        if not validation.ok:
+            return self._failed_result(
+                submit, final_zip, previous_zip, previous_notes, validation, entry_dicts
+            )
+        return self._success_result(ordered, final_zip, notes_path, validation, entry_dicts)
