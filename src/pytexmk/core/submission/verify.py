@@ -14,6 +14,7 @@ from ...io.layout import (
     OUT_SUFFIXES,
 )
 from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from ..signals import UNDEFINED_REF_PATTERN
 from .collect import locate_build_file, pdf_summary, read_rounds
 from .compat import CompatReport
 from .model import EmValidation, PackResult
@@ -127,10 +128,8 @@ def _default_em_validator(
     log_content = (
         log_path.read_text(encoding="utf-8", errors="replace") if log_path and log_path.exists() else ""
     )
-    from .. import detector as det
-
     validation.undefined_refs = sorted(
-        {m.group(1) for m in det.UNDEFINED_REF_PATTERN.finditer(log_content)}
+        {m.group(1) for m in UNDEFINED_REF_PATTERN.finditer(log_content)}
     )
     validation.undefined_citations = sorted(
         {m.group(1) for m in re.finditer(r"LaTeX Warning: Citation `([^']+)'", log_content)}

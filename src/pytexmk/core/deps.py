@@ -20,7 +20,7 @@ from pathlib import Path
 from ..io.layout import DEPENDENCY_SUFFIXES, GENERATED_DIRS
 from ..io.paths import PathContext, file_key, stat_or_none
 from ..io.texfiles import iter_fls_records
-from .detector import BIBTEX_STYLE_PATTERN
+from .signals import BIBTEX_STYLE_PATTERN
 
 #: 源快照要跳过的目录（产物副本所在处，不是源）
 EXCLUDED_SOURCE_DIRS = GENERATED_DIRS

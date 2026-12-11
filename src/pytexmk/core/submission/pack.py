@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ...base.i18n import set_language
 from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from ..signals import read_file_content
 from .collect import (
     engine_mismatch_warning,
     fls_files,
@@ -500,12 +501,10 @@ def build_pack_em(
 
         # 2) 从原项目本轮 auxdir 收录文献/索引产物；不再在平铺暂存稿另跑一次构建，
         #    也不回读旧目录里过期的同名 .nls / .ind。
-        from .. import detector as det
-
         aux_path = locate_build_file(auxdir, root, f"{project_name}.aux")
         bcf_path = locate_build_file(auxdir, root, f"{project_name}.bcf")
-        aux_content = det.read_file_content(aux_path) if aux_path and aux_path.exists() else ""
-        bcf_content = det.read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
+        aux_content = read_file_content(aux_path) if aux_path and aux_path.exists() else ""
+        bcf_content = read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
         info = em_detect_backends(aux_content, bcf_content)
         artifacts, backends, fatal, optional = em_collect_artifacts(
             root, auxdir, project_name, info

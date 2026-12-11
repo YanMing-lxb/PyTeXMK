@@ -7,6 +7,16 @@ from pathlib import Path
 from ...base.i18n import set_language
 from ...io.texfiles import graphics_path_items, mask_tex_noncode, matching_brace
 from .. import indextools as det_indextools
+from ..signals import (
+    BIB2GLS_AUX_PATTERN,
+    BIB2GLS_BCF_PATTERN,
+    BIBER_BIB_PATTERN,
+    BIBER_PATTERN,
+    BIBTEX_BIB_PATTERN,
+    BIBTEX_PATTERN,
+    BIBTEX_STYLE_PATTERN,
+    read_file_content,
+)
 from .collect import fls_files, locate_build_file, resolve_data_file
 from .model import EmEntry, EmValidation
 
@@ -356,21 +366,19 @@ def em_detect_backends(aux_content: str, bcf_content: str) -> _EmBackends:
     ``\\bibcite`` 判成内嵌文献表，就会漏收 ``.bbl``。bib2gls 与文献引擎解耦，
     必须独立识别，纯术语表文档也能命中。
     """
-    from .. import detector as det
-
     info = _EmBackends()
     info.bib2gls = bool(
-        det.BIB2GLS_AUX_PATTERN.search(aux_content)
-        or (bcf_content and det.BIB2GLS_BCF_PATTERN.search(bcf_content))
+        BIB2GLS_AUX_PATTERN.search(aux_content)
+        or (bcf_content and BIB2GLS_BCF_PATTERN.search(bcf_content))
     )
-    if det.BIBER_PATTERN.search(aux_content) and bcf_content:
-        datasources = [x.strip() for x in det.BIBER_BIB_PATTERN.findall(bcf_content) if x.strip()]
+    if BIBER_PATTERN.search(aux_content) and bcf_content:
+        datasources = [x.strip() for x in BIBER_BIB_PATTERN.findall(bcf_content) if x.strip()]
         if datasources:
             info.bib_engine = "biber"
             info.bib_names = datasources
-    elif det.BIBTEX_PATTERN.search(aux_content):
+    elif BIBTEX_PATTERN.search(aux_content):
         info.bib_engine = "bibtex"
-        bib_match = det.BIBTEX_BIB_PATTERN.search(aux_content)
+        bib_match = BIBTEX_BIB_PATTERN.search(aux_content)
         if bib_match:
             info.bib_names = [x.strip() for x in bib_match.group(1).split(",") if x.strip()]
     info.embedded = info.bib_engine is None and bool(re.search(r"\\bibcite", aux_content))
@@ -386,19 +394,17 @@ def em_collect_artifacts(
     过期的 ``.nls`` / ``.ind`` 或无关命名索引带入包内。返回
     ``(产物, 后端名, 必备缺失, 可选缺失)``。
     """
-    from .. import detector as det
-
     artifacts: list[Path] = []
     backends: list[str] = []
     fatal: list[str] = []
     optional: list[str] = []
 
     aux_path = locate_build_file(auxdir, build_root, f"{jobname}.aux")
-    aux_content = det.read_file_content(aux_path) if aux_path and aux_path.exists() else ""
+    aux_content = read_file_content(aux_path) if aux_path and aux_path.exists() else ""
     bcf_path = locate_build_file(auxdir, build_root, f"{jobname}.bcf")
-    bcf_content = det.read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
+    bcf_content = read_file_content(bcf_path) if bcf_path and bcf_path.exists() else ""
     log_path = locate_build_file(auxdir, build_root, f"{jobname}.log")
-    log_content = det.read_file_content(log_path) if log_path and log_path.exists() else ""
+    log_content = read_file_content(log_path) if log_path and log_path.exists() else ""
 
     # ── 文献：BibTeX / Biber；内嵌 thebibliography 无需 .bbl ──
     if info.bib_engine:
@@ -417,7 +423,7 @@ def em_collect_artifacts(
                 fatal.append(f"{name}.bib")
 
         if info.bib_engine == "bibtex":
-            for style in det.BIBTEX_STYLE_PATTERN.findall(aux_content):
+            for style in BIBTEX_STYLE_PATTERN.findall(aux_content):
                 bst = resolve_data_file(build_root, auxdir, style.strip(), ".bst")
                 if bst is not None:
                     artifacts.append(bst)
@@ -430,7 +436,7 @@ def em_collect_artifacts(
         for base in (auxdir, build_root):
             if base.is_dir():
                 artifacts.extend(p.resolve() for p in base.glob("*.glstex"))
-        for name in [x.strip() for x in det.BIBER_BIB_PATTERN.findall(bcf_content) if x.strip()]:
+        for name in [x.strip() for x in BIBER_BIB_PATTERN.findall(bcf_content) if x.strip()]:
             bib = resolve_data_file(build_root, auxdir, name, ".bib")
             if bib is not None:
                 artifacts.append(bib)

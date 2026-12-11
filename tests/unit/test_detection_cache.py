@@ -6,7 +6,7 @@
   3. ``invalidate_cache()`` 之后必须看到磁盘的新内容（否则会漏掉重编译）。
 """
 
-import pytexmk.core.detector as detection
+import pytexmk.core.detection.cache_aux as detection
 from pytexmk.core.detector import CompilationDetector, LogFacts
 
 AUX = r"""\relax
