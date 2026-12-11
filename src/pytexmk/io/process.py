@@ -55,28 +55,6 @@ class SubprocessFailedError(Exception):
 
 
 class SubprocessExecutionMixin:
-    def __init__(
-        self,
-        outdir,
-        auxdir,
-        project_name: str | None = None,
-        stream_output: bool = True,
-        output: OutputPort | None = None,
-    ):
-        self.logger = logging.getLogger(__name__)
-        self.output = output or NULL_OUTPUT
-        self.project_name = project_name
-        # ``-nq`` 的唯一职责：把子进程（TeX/biber/makeindex…）的输出实时打到终端。
-        # 安静模式只留一行“运行命令”与成功/失败结论，输出仍会被读完并留存，
-        # 失败诊断照样能拿到全文（不能因为不显示就停止读取，否则管道会阻塞）。
-        self.stream_output = stream_output
-        self.outdir = outdir
-        self.auxdir = auxdir
-        self.MRO = FileMoveRemoveManager()
-        #: 上一次外部命令是否因为"进程已退出、管道仍被握着"而提前停止读取。
-        #: 成功/失败两条路径都可读；失败时会带进 SubprocessFailedError。
-        self.last_output_truncated = False
-
     def run_command(
         self,
         command: list,
@@ -378,4 +356,26 @@ class MySubProcess(
     SubprocessFailureMixin,
 ):
     """子进程 facade：启动、流泵与失败回收拆到 mixin，公开 API 不变。"""
+
+    def __init__(
+        self,
+        outdir,
+        auxdir,
+        project_name: str | None = None,
+        stream_output: bool = True,
+        output: OutputPort | None = None,
+    ):
+        self.logger = logging.getLogger(__name__)
+        self.output = output or NULL_OUTPUT
+        self.project_name = project_name
+        # ``-nq`` 的唯一职责：把子进程（TeX/biber/makeindex…）的输出实时打到终端。
+        # 安静模式只留一行“运行命令”与成功/失败结论，输出仍会被读完并留存，
+        # 失败诊断照样能拿到全文（不能因为不显示就停止读取，否则管道会阻塞）。
+        self.stream_output = stream_output
+        self.outdir = outdir
+        self.auxdir = auxdir
+        self.MRO = FileMoveRemoveManager()
+        #: 上一次外部命令是否因为"进程已退出、管道仍被握着"而提前停止读取。
+        #: 成功/失败两条路径都可读；失败时会带进 SubprocessFailedError。
+        self.last_output_truncated = False
 

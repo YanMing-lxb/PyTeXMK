@@ -1,6 +1,5 @@
 """检测器：轮次缓存、辅助文件快照与判定。"""
 
-import logging
 import os
 import re
 from collections import defaultdict
@@ -9,9 +8,8 @@ from pathlib import Path
 
 from pytexmk.base.i18n import set_language
 
-from ..indextools import INDEX_REGISTRY, IndexOptions
-from ..plan import DEFAULT_INDEX_OPTIONS
-from ..signals import LogFacts, count_citations_content, normalize_aux_like, read_file_content
+from ..indextools import INDEX_REGISTRY
+from ..signals import count_citations_content, normalize_aux_like, read_file_content
 
 _ = set_language("detection")
 
@@ -22,43 +20,6 @@ class DetectorCacheMixin:
     约定：同一轮次内同一文件只读一次；任何子进程返回或就地文件操作后由
     引擎调用 ``invalidate_cache()``，不靠 mtime 猜测缓存是否失效。
     """
-
-    def __init__(
-        self,
-        project_name,
-        compiled_program,
-        out_files,
-        aux_files,
-        outdir,
-        auxdir,
-        non_quiet,
-        MRO,
-        jobname=None,
-        native=True,
-        index_options: IndexOptions = DEFAULT_INDEX_OPTIONS,
-    ):
-        self.logger = logging.getLogger(__name__)
-
-        self.project_name = project_name
-        # jobname 决定 .aux/.log/.toc 等辅助文件名；--jobname 时与源主文件名不同
-        self.jobname = jobname or project_name
-        self.native = bool(native)
-        self.compiled_program = compiled_program
-        self.out_files = out_files
-        self.aux_files = aux_files
-        self.auxdir = auxdir
-        self.outdir = outdir
-        self.non_quiet = non_quiet
-        self.MRO = MRO
-        #: 索引系统的可配置项（原模块级 _INDEX_OPTIONS；现随构建计划传入）。
-        self.index_options = index_options
-
-        self.bib_file = ""
-        self.bib_files: list[Path] = []
-        self.bib2gls_mode = False  # bib2gls (glossaries-extra) 标记，由 bib_judgment 刷新
-
-        self._cache: dict[tuple[object, ...], object] = {}
-        self._log_facts: LogFacts | None = None
 
     def invalidate_cache(self) -> None:
         """丢弃本轮一切派生结果；每次子进程返回 / 就地文件操作后必须调用。"""
