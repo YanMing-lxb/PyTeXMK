@@ -8,7 +8,7 @@
 
 import pytest
 
-from pytexmk.core.compilation_loop import (
+from pytexmk.core.convergence import (
     convergence_stop_reason,
     extra_round_allowed,
     has_actionable_work,

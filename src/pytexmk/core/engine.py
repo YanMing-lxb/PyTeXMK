@@ -15,12 +15,12 @@ from pytexmk.base.timing import ordinal
 from pytexmk.core.project import MainFileOperation
 
 from .compilation_loop import (
-    ACTIONABLE_DIMS,
     BuildOutcome,
     CompilationLoop,
     build_key,
     build_options,
 )
+from .convergence import ACTIONABLE_DIMS
 from .deps import iter_tex_sources
 from .plan import BuildPlan
 from .runner import (
