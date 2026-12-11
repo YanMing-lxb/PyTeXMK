@@ -119,12 +119,12 @@
 | 模块 | 行数 | 职责 |
 |---|---:|---|
 | `core/plan.py` | 94 | `BuildPlan` / `BuildPaths` / `IndexOptions` |
-| `core/engine.py` | 667 | `run(plan) -> BuildOutcome` 收敛循环 |
+| `core/engine.py` | 671 | `run(plan) -> BuildOutcome` 收敛循环；`_ToolRunner` 承担文献/索引调度 |
 | `core/runner.py` | 560 | `CompileLaTeX` 单次执行、外部工具调用、命令构造 |
-| `core/detector.py` | 745 | `CompilationDetector` 六维检测与指纹 |
+| `core/detector.py` | 750 | `CompilationDetector` facade：缓存/文献/索引/日志拆为 mixin |
 | `core/signals.py` | 272 | 日志正则表、信号分类事实、辅助文件读取/归一化原语 |
 | `core/delivery.py` | 560 | 复用判定、产物捕获/发布/归档、过期 SyncTeX 清理 |
-| `core/diagnostics.py` | 601 | pytexlogs 诊断分析与纯文本摘要（不打印） |
+| `core/diagnostics.py` | 435 | pytexlogs 诊断分析（只返回结构化结果，不生成终端文本） |
 | `core/reports.py` | 232 | `-r` 报告数据组装 |
 | `core/preflight.py` | 384 | 编译前静态检查 |
 | `core/project.py` | 380 | 主文件判定、魔法注释、草稿改写入口 |
@@ -222,7 +222,8 @@ uv run ruff check --config pyproject.toml src tests
 
 `tests/architecture/test_layering.py` 会静态解析全部 import，检查向上依赖、
 core/io 的终端 UI 依赖、跨层/同层私有导入与函数内 import 预算；
-`test_module_size.py` 检查 750 行上限。
+`test_module_size.py` 检查 750 行上限；`test_definition_size.py` 检查类 ≤400 行 /
+方法数 ≤25、函数 ≤120 行，历史超限定义只允许继续下降。
 
 ---
 

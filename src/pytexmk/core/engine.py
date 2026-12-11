@@ -303,6 +303,65 @@ def _run_pythontex_if_present(
     return True
 
 
+class _ToolRunner:
+    """按需触发文献/索引工具，并记录“工具产物尚未被 TeX 消费”的状态。"""
+
+    def __init__(self, detector, compile_model, runtime_dict, *, quiet, out):
+        self.detector = detector
+        self.compile_model = compile_model
+        self.runtime_dict = runtime_dict
+        self.quiet = quiet
+        self.out = out
+        self.bib_signature_done: str | None = None
+        self.bib2gls_done = False
+        self.index_signature_done: str | None = None
+        self.tools_pending = False
+
+    def _record(self, prefix: str, tool: str, seconds: float, round_no: int) -> None:
+        _accumulate_tool_time(self.runtime_dict, prefix, tool, seconds, round_no)
+
+    def run_bib(self, det, round_no: int) -> None:
+        needs_bib = bool(det.bib_engine) and det.latex_compilation_times_bib != 0
+        needs_bib2gls = bool(getattr(self.detector, "bib2gls_mode", False)) and not self.bib2gls_done
+        if not needs_bib and not needs_bib2gls:
+            return
+        signature = self.detector.aux_signature()
+        if signature == self.bib_signature_done and not needs_bib2gls:
+            return
+        if needs_bib:
+            if not self.quiet:
+                self.out.message(_("%(args)s 编译文献") % {"args": det.bib_engine}, "running")
+            runtime_bib = time_count(self.compile_model.compile_bib, det.bib_engine).seconds
+            self._record("bib", det.bib_engine, runtime_bib, round_no)
+            self.tools_pending = True
+        if needs_bib2gls:
+            if not self.quiet:
+                self.out.message(_("bib2gls 编译术语表"), "running")
+            runtime_b2g = time_count(self.compile_model.compile_bib2gls).seconds
+            self.runtime_dict["bib2gls"] = round(
+                self.runtime_dict.get("bib2gls", 0.0) + runtime_b2g, 4
+            )
+            self.bib2gls_done = True
+            self.tools_pending = True
+        self.bib_signature_done = signature
+        self.detector.invalidate_cache()
+
+    def run_index(self, det, round_no: int) -> None:
+        if not det.index_run_cmds:
+            return
+        signature = self.detector.index_signature()
+        if signature == self.index_signature_done:
+            return
+        for cmd in det.index_run_cmds:
+            if not self.quiet:
+                self.out.message(_("%(args)s 编译") % {"args": cmd[0]}, "running")
+            runtime_index = time_count(self.compile_model.compile_index, cmd).seconds
+            self._record("index", cmd[0], runtime_index, round_no)
+            self.tools_pending = True
+        self.index_signature_done = signature
+        self.detector.invalidate_cache()
+
+
 def _run_impl(
     plan: BuildPlan,
     compile_model,
@@ -369,78 +428,19 @@ def _run_impl(
     runtime_dict["detect_state"] = runtime_detect
 
     # 记录已经跑过的文献/索引任务，避免同一状态下重复调用外部工具
-    bib_signature_done: str | None = None
-    bib2gls_done = False
-    index_signature_done: str | None = None
-    #: 当前 LaTeX 轮次（1 = 首轮）；closure 在首轮工具调用前就要读到它。
     current_times = 1
     total_compilations = 1
-    #: 外部工具（bibtex/biber/bib2gls/makeindex）是否在最近一轮 TeX 之后写出了
-    #: 尚未被 TeX 消费的新产物。此时不能把构建标成“稳定”——否则下一轮会跳过
-    #: 编译，PDF 里永远是旧参考文献/旧索引。
-    tools_pending = False
-
-    def _record_tool_time(prefix: str, tool: str, seconds: float) -> None:
-        _accumulate_tool_time(runtime_dict, prefix, tool, seconds, current_times)
-
-    def _run_bib_if_needed(det) -> None:
-        """按需执行 bibtex/biber（以及 glossaries-extra 的 bib2gls）。
-
-        同一 ``.aux`` 状态只跑一次外部工具。bib2gls 分支的开关必须从
-        ``detector.bib2gls_mode`` 读：``det`` 是 ``DetectionResult``，它只带
-        dims/次数/bib_engine 等聚合结果，从来没有 ``bib2gls_mode`` 字段，
-        早期用 ``getattr(det, "bib2gls_mode", False)`` 求值恒为 False，
-        导致 bib2gls 项目既不跑索引工具、也不跑 bib2gls，术语表静默为空。
-
-        另外 bib2gls 与文献引擎解耦：只用 ``\\gls`` 而不 ``\\cite`` 的文档
-        ``bib_engine`` 可能为空，但术语表仍然要由 bib2gls 生成。
-        """
-        nonlocal bib_signature_done, bib2gls_done, tools_pending
-        needs_bib = bool(det.bib_engine) and det.latex_compilation_times_bib != 0
-        needs_bib2gls = bool(getattr(detector, "bib2gls_mode", False)) and not bib2gls_done
-        if not needs_bib and not needs_bib2gls:
-            return
-        signature = detector.aux_signature()
-        if signature == bib_signature_done and not needs_bib2gls:
-            return
-        if needs_bib:
-            if not quiet:
-                out.message(_("%(args)s 编译文献") % {"args": det.bib_engine}, "running")
-            runtime_bib = time_count(compile_model.compile_bib, det.bib_engine).seconds
-            _record_tool_time("bib", det.bib_engine, runtime_bib)
-            tools_pending = True
-        if needs_bib2gls:
-            if not quiet:
-                out.message(_("bib2gls 编译术语表"), "running")
-            runtime_b2g = time_count(compile_model.compile_bib2gls).seconds
-            runtime_dict["bib2gls"] = round(runtime_dict.get("bib2gls", 0.0) + runtime_b2g, 4)
-            bib2gls_done = True
-            tools_pending = True
-        bib_signature_done = signature
-        # biber/bibtex/bib2gls 刚写出 .bbl/.glstex：缓存里任何“日志/产物”结论都过期了
-        detector.invalidate_cache()
-
-    def _run_index_if_needed(det) -> None:
-        """按需执行 makeindex/xindy；同一索引输入状态只跑一次。"""
-        nonlocal index_signature_done, tools_pending
-        if not det.index_run_cmds:
-            return
-        signature = detector.index_signature()
-        if signature == index_signature_done:
-            return
-        for cmd in det.index_run_cmds:
-            if not quiet:
-                out.message(_("%(args)s 编译") % {"args": cmd[0]}, "running")
-            runtime_index = time_count(compile_model.compile_index, cmd).seconds
-            _record_tool_time("index", cmd[0], runtime_index)
-            tools_pending = True
-        index_signature_done = signature
-        # makeindex/xindy/makeglossaries 刚写出 .ind/.gls/.nls
-        detector.invalidate_cache()
+    tools = _ToolRunner(
+        detector,
+        compile_model,
+        runtime_dict,
+        quiet=quiet,
+        out=out,
+    )
 
     # 编译参考文献 / 索引（首轮）
-    _run_bib_if_needed(detection)
-    _run_index_if_needed(detection)
+    tools.run_bib(detection, current_times)
+    tools.run_index(detection, current_times)
 
     seen_fingerprints: list[str] = [detector.state_fingerprint()]
     stop_reason = ""
@@ -449,7 +449,7 @@ def _run_impl(
     # 首轮就可能已收敛：若首轮后所有变更维度归零，说明前一次编译留下的辅助
     # 文件已经把结果带到了不动点，无需再编。但如果外部工具刚写出尚未消费的
     # .bbl/.ind，就不能算稳定——必须再跑一轮 LaTeX 把它读进来。
-    stop_reason = _first_round_stop_reason(dims, tools_pending)
+    stop_reason = _first_round_stop_reason(dims, tools.tools_pending)
 
     if not quiet:
         out.separator()
@@ -467,7 +467,7 @@ def _run_impl(
         )
 
     # 进行额外的 LaTeX 编译（迭代收敛直到状态不再变化，或达到安全上限）
-    while _extra_round_allowed(stop_reason, latex_compilation_times, tools_pending, current_times, max_extra):
+    while _extra_round_allowed(stop_reason, latex_compilation_times, tools.tools_pending, current_times, max_extra):
         current_times += 1
         total_compilations += 1
 
@@ -485,7 +485,7 @@ def _run_impl(
                 _("%(args1)s 次 %(args2)s 编译") % {"args1": str(current_times), "args2": plan.engine},
                 "running",
             )
-        tools_pending = False  # 本轮 TeX 会消费掉上一轮工具写出的产物
+        tools.tools_pending = False  # 本轮 TeX 会消费掉上一轮工具写出的产物
         runtime_Latex = time_count(
             compile_model.compile_tex,
         ).seconds
@@ -509,8 +509,8 @@ def _run_impl(
 
         # 本轮若仍需要文献/索引处理，就地补跑（历史实现只在循环外跑一次，
         # 导致 idx/bib 维度永远非零、循环空转到上限）
-        _run_bib_if_needed(detection)
-        _run_index_if_needed(detection)
+        tools.run_bib(detection, current_times)
+        tools.run_index(detection, current_times)
 
         current_fingerprint = detector.state_fingerprint()
         signals = detector.classify_signals()
@@ -518,7 +518,7 @@ def _run_impl(
         seen_fingerprints.append(current_fingerprint)
 
         reached_limit = (current_times - 1) >= max_extra and latex_compilation_times > 0
-        if stop_reason and tools_pending:
+        if stop_reason and tools.tools_pending:
             # 外部工具刚写出新 .bbl/.ind：即使辅助文件指纹已稳定，也还要一轮
             # LaTeX 才能把它们读进 PDF。预算耗尽时单独记为 tool-pending。
             stop_reason = "tool-pending" if reached_limit else ""
@@ -553,13 +553,13 @@ def _run_impl(
     # - `limit`：LaTeX 仍要求再跑，但额外轮次预算用完；
     # - `stable`：确实没有变更类工作。
     if not stop_reason:
-        if tools_pending:
+        if tools.tools_pending:
             stop_reason = "tool-pending"
         elif latex_compilation_times > 0:
             stop_reason = "limit"
         else:
             stop_reason = "stable"
-    elif stop_reason == "stable" and tools_pending:
+    elif stop_reason == "stable" and tools.tools_pending:
         stop_reason = "tool-pending"
 
     if not compile_model.verify_pdf_exists():
