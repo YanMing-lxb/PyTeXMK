@@ -37,7 +37,6 @@ from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.core.detector import BibEngine
-from pytexmk.core.diagnostics import report_failure
 from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from pytexmk.io.env import is_dir_writable
 from pytexmk.io.file_ops import FileMoveRemoveManager
@@ -242,7 +241,7 @@ class CompileLaTeX:
     ):
         self.logger = logging.getLogger(__name__)
         self.output = output or NULL_OUTPUT
-        self.failure_reporter = failure_reporter or report_failure
+        self.failure_reporter = failure_reporter
 
         self.project_name = project_name
         self.compiled_program = compiled_program
@@ -286,13 +285,18 @@ class CompileLaTeX:
     # ------------------------------------------------------------------ 失败收尾
 
     def _on_subprocess_failure(self):
-        """统一处理 SubprocessFailedError：打印可执行诊断后退出。"""
-        self.failure_reporter(
-            self.jobname,
-            self.auxdir,
-            root_file=f"{self.project_name}.tex",
-            translate_fn=set_language("diagnostics"),
-        )
+        """统一处理 SubprocessFailedError：调用方注入诊断器后退出。
+
+        ``failure_reporter`` 只由 CLI 展示层显式传入；core 不默认绑定诊断函数，
+        避免直接调用 ``engine.run`` 时出现“分析但不显示”的隐式行为。
+        """
+        if self.failure_reporter is not None:
+            self.failure_reporter(
+                self.jobname,
+                self.auxdir,
+                root_file=f"{self.project_name}.tex",
+                translate_fn=set_language("diagnostics"),
+            )
         raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
     def _on_index_failure(self, program: str, output: str) -> None:
