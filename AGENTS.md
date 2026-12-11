@@ -33,6 +33,7 @@
 ## 架构与文档指针
 
 - 分层依赖与 import 纪律（5 层单向向下：`cli → core → config → io → base`，底层不得 import 上层）：`docs/architecture.md`。架构闸：`tests/architecture/`。
+- UI 边界：core/io 不 import `rich` / `base.console` / `base.messages`；用户可见输出走 `base.output.OutputPort`，Rich 适配在 `cli/output.py`。详见 `docs/architecture.md` §5.2。
 - 工具链分工、命令入口与易错项总览：`docs/toolchain.md`。
 - 测试命名、目录索引与单测命令：`docs/测试索引与修改指南.md`。
 - 终端打印风格约定（宽度/配色/面板/分命令）：`docs/终端输出风格偏好.md`。

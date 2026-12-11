@@ -38,6 +38,7 @@
 - **删除死能力**：移除 `pytexmk.synctex` 只读连通性自检模块（1.3.0 起无 CLI 入口，src 内零调用）；`.synctex` / `.synctex.gz` 作为**产物文件**的归档、复用与清理规则仍保留。
 - **架构闸启用**：新增 `tests/architecture/test_layering.py`（单向依赖 / core 边界 / 跨层私有导入）与 `test_module_size.py`（单文件 ≤ 750 行）。
 - **第二批结构收口（行为零变更）**：`io/process.py` 的展示层拆到 `io/command.py`（720 → 543 + 185 行）；`cli/cli_batch.py` 的命令构造与尾部日志拆到 `batch_command.py` / `batch_io.py`（676 → 490 行）；`core/submission/` 新增 `model.py` 下沉 `CompatReport` / `EmEntry` / `EmValidation` / `PackResult`，解除 `em → verify` 与 `verify → pack` 的类型依赖，包导出由 79 项收敛为 14 项。CLI 参数、配置格式、编译产物与默认行为不变。
+- **第三批结构收口（行为零变更）**：`WorkflowState` 由约 50 个平铺字段收为六个组合 dataclass；新增 `base/output.py::OutputPort` 与 `cli/output.py::RichOutput`，core/io 不再直接依赖 Rich / `base.console` / `base.messages`；诊断、计时、PDF 与子进程输出的终端渲染移到 `cli/diagnostics_view.py`、`cli/timing_view.py`、`cli/pdf_view.py`。CLI 参数、配置格式、编译产物、退出码与终端文案不变。
 - **内部导入路径**：`pytexmk.cli.cli_workflow`、`pytexmk.cli.cli_context` 等旧深路径不再提供；包级属性访问（`from pytexmk import cli_workflow`）保留。CLI 参数、配置格式、编译产物与默认行为不受影响。
 
 ### 🚀 新增
