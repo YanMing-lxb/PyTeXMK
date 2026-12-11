@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from pytexmk.base.exit import EXIT_ERROR, PyTeXMKError
+from pytexmk.base.errors import EXIT_ERROR, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.io.file_ops import atomic_write_text

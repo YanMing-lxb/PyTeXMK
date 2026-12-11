@@ -7,7 +7,7 @@ import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
-from ...base.exit import PyTeXMKError
+from ...base.errors import PyTeXMKError
 from ...base.i18n import set_language
 from ...io.layout import (
     AUX_SUFFIXES,

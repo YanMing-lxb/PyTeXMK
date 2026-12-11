@@ -33,7 +33,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from pytexmk.base.exit import EXIT_COMPILE_FAILED, PyTeXMKError
+from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.core.detector import BibEngine

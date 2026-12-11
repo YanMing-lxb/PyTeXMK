@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from pypdf import PdfWriter
 
-from pytexmk.base.exit import PyTeXMKError
+from pytexmk.base.errors import PyTeXMKError
 from pytexmk.cli import cli_watch, workflow
 from pytexmk.cli.state import RunContext, WorkflowState
 from pytexmk.core import delivery

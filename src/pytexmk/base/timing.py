@@ -8,7 +8,7 @@ import logging
 import time
 from typing import NamedTuple
 
-from pytexmk.base.exit import PyTeXMKError
+from pytexmk.base.errors import PyTeXMKError
 from pytexmk.base.i18n import set_language
 
 logger = logging.getLogger(__name__)

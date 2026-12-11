@@ -133,6 +133,55 @@ def test_core_and_io_do_not_import_terminal_ui():
     assert not violations, "core/io 仍直接依赖终端：\n" + "\n".join(violations)
 
 
+def test_core_and_io_do_not_transitively_reach_terminal_ui():
+    """core/io 不得经 base.exit 等中间模块**传递**到达 Rich / 终端实现。
+
+    直接 import 检查只能证明“没有直接写 rich”，不能证明 core 可在无终端环境
+    复用；这里沿运行期 import 图（含函数内 import）做闭包检查。
+    """
+    modules = _module_paths()
+    ui_targets = {"base.console", "base.messages", "rich"}
+    graph: dict[str, set[str]] = {name: set() for name in modules}
+    for name, path in modules.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in _runtime_nodes(tree):
+            targets: list[str] = []
+            if isinstance(node, ast.ImportFrom):
+                target = _resolve_import(path, node)
+                targets = [target] if target else []
+            elif isinstance(node, ast.Import):
+                targets = [
+                    alias.name[len("pytexmk.") :]
+                    if alias.name.startswith("pytexmk.")
+                    else alias.name
+                    for alias in node.names
+                ]
+            for target in targets:
+                if target in modules or target in ui_targets:
+                    graph[name].add(target)
+
+    graph.setdefault("rich", set())
+    violations: list[str] = []
+    for layer in ("core", "io"):
+        for start in sorted(name for name in modules if name.split(".", 1)[0] == layer):
+            queue = [(start, [start])]
+            seen = {start}
+            found: list[str] | None = None
+            while queue:
+                current, path = queue.pop(0)
+                if current in ui_targets:
+                    found = path
+                    break
+                for nxt in sorted(graph.get(current, ())):
+                    if nxt not in seen:
+                        seen.add(nxt)
+                        queue.append((nxt, path + [nxt]))
+            if found:
+                violations.append(" → ".join(found))
+    assert not violations, "core/io 仍传递依赖终端：\n" + "\n".join(violations)
+
+
+
 def test_no_private_imports_across_layer_packages():
     """跨层只走公开符号；同一层/同一子包内部允许私有协作。"""
     violations: list[str] = []

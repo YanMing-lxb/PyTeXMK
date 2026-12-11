@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pytexmk.base.exit import EXIT_ERROR, EXIT_PROJECT_NOT_FOUND, PyTeXMKError
+from pytexmk.base.errors import EXIT_ERROR, EXIT_PROJECT_NOT_FOUND, PyTeXMKError
 from pytexmk.base.i18n import set_language
 
 _ = set_language("context")

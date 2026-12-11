@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from pytexmk.base.exit import EXIT_ERROR, PyTeXMKError
+from pytexmk.base.errors import EXIT_ERROR, PyTeXMKError
 from pytexmk.core.project import MainFileOperation
 
 

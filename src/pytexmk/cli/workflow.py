@@ -6,7 +6,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..base.console import console, setup_logger
-from ..base.exit import PyTeXMKError, exit_pytexmk
+from ..base.errors import PyTeXMKError
+from ..base.exit import exit_pytexmk
 from ..base.i18n import set_language
 from ..base.version import __version__
 from ..config import ConfigParser

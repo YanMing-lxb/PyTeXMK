@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.base.exit import EXIT_COMPILE_FAILED, PyTeXMKError
+from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.core import runner as compile_module
 from pytexmk.core.runner import (
     CompileLaTeX,
