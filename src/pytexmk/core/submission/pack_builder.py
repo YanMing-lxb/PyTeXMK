@@ -23,10 +23,10 @@ from .collect import (
 from .compat import sanitize_preamble, scan_compat
 from .em_scan import em_scan_static
 from .model import CompatReport, PackResult
-from .verify import (
+from .verify import run_validation
+from .verify_log import (
     diagnostic_log_text,
     manifest_checklist,
-    run_validation,
     sanitize_manifest_lines,
     validation_warning_items,
     write_diagnostic_log,

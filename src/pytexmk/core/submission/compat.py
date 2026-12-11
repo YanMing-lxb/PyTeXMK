@@ -100,6 +100,59 @@ def scan_compat(root: Path, sources: Iterable[Path]) -> CompatReport:
     return report
 
 
+def _rewrite_preamble_line(line: str, masked: str, notes: list[str]) -> str:
+    """按真实加载情况注释不兼容宏包或字体设置，保留行尾。"""
+    ending = line[len(line.rstrip("\r\n")):]
+    stripped = line.lstrip()
+    if stripped.startswith("%"):
+        return line
+    start = len(line) - len(stripped)
+    if start < len(masked) and masked[start] != line[start]:
+        # 行首命令落在被屏蔽的区块（verbatim/comment 环境）内，不是真实加载。
+        return line
+    match = _PACKAGE_LINE_RE.match(stripped)
+    if match:
+        names = [n.strip() for n in match.group(1).split(",") if n.strip()]
+        bad = [n for n in names if PDFLATEX_INCOMPATIBLE.get(n)]
+        if bad:
+            good = [n for n in names if n not in bad]
+            notes.extend(
+                _("注释不兼容宏包") + f" \\usepackage{{{name}}}" for name in bad
+            )
+            if good:
+                rest = match.group("rest").rstrip("\r\n")
+                return f"\\usepackage{{{','.join(good)}}}{rest}" + ending
+            return f"% [pytexmk] {stripped.rstrip()}" + ending
+        return line
+    if any(stripped.startswith(prefix) for prefix in _FONT_SETUP_REAL_PREFIXES):
+        notes.append(_("注释字体设置") + f" {stripped.split('{')[0].strip()}")
+        return f"% [pytexmk] {stripped.rstrip()}" + ending
+    return line
+
+
+def _compat_additions(
+    masked_preamble: str, masked_body: str, notes: list[str]
+) -> list[str]:
+    """按真实使用情况补齐 fontenc/inputenc/textcomp。"""
+    additions: list[str] = []
+    if "fontenc" not in masked_preamble:
+        additions.append("\\usepackage[T1]{fontenc}")
+        notes.append(_("补 \\usepackage[T1]{fontenc}"))
+    if "inputenc" not in masked_preamble:
+        additions.append("\\usepackage[utf8]{inputenc}")
+        notes.append(_("补 \\usepackage[utf8]{inputenc}"))
+    if "textcomp" not in masked_preamble and any(
+        cmd in masked_preamble + masked_body
+        for cmd in (
+            "\\textregistered", "\\texttrademark", "\\textperthousand",
+            "\\texteuro", "\\textyen", "\\textdegree", "\\textmu", "\\textbullet",
+        )
+    ):
+        additions.append("\\usepackage{textcomp}")
+        notes.append(_("补 \\usepackage{textcomp}"))
+    return additions
+
+
 def sanitize_preamble(text: str) -> tuple[str, list[str]]:
     """把导言区改成 pdflatex 能吃的版本。
 
@@ -119,59 +172,17 @@ def sanitize_preamble(text: str) -> tuple[str, list[str]]:
     masked = mask_tex_noncode(text)
     masked_preamble, masked_body = masked[:index], masked[index:]
 
-    def rewrite_line(line: str, masked: str) -> str:
-        ending = line[len(line.rstrip("\r\n")):]
-        stripped = line.lstrip()
-        if stripped.startswith("%"):
-            return line
-        start = len(line) - len(stripped)
-        if start < len(masked) and masked[start] != line[start]:
-            # 行首命令落在被屏蔽的区块（verbatim/comment 环境）内，不是真实加载。
-            return line
-        match = _PACKAGE_LINE_RE.match(stripped)
-        if match:
-            names = [n.strip() for n in match.group(1).split(",") if n.strip()]
-            bad = [n for n in names if PDFLATEX_INCOMPATIBLE.get(n)]
-            if bad:
-                good = [n for n in names if n not in bad]
-                notes.extend(
-                    _("注释不兼容宏包") + f" \\usepackage{{{name}}}" for name in bad
-                )
-                if good:
-                    rest = match.group("rest").rstrip("\r\n")
-                    return f"\\usepackage{{{','.join(good)}}}{rest}" + ending
-                return f"% [pytexmk] {stripped.rstrip()}" + ending
-            return line
-        if any(stripped.startswith(prefix) for prefix in _FONT_SETUP_REAL_PREFIXES):
-            notes.append(_("注释字体设置") + f" {stripped.split('{')[0].strip()}")
-            return f"% [pytexmk] {stripped.rstrip()}" + ending
-        return line
-
     line_pairs = zip(
         preamble.splitlines(keepends=True),
         masked_preamble.splitlines(keepends=True),
         strict=True,
     )
-    preamble = "".join(rewrite_line(line, masked) for line, masked in line_pairs)
+    preamble = "".join(
+        _rewrite_preamble_line(line, masked_line, notes)
+        for line, masked_line in line_pairs
+    )
 
-    # 「已存在」的判断只看真实加载/真实用法，注释里提到的宏包或命令不算。
-    additions: list[str] = []
-    if "fontenc" not in masked_preamble:
-        additions.append("\\usepackage[T1]{fontenc}")
-        notes.append(_("补 \\usepackage[T1]{fontenc}"))
-    if "inputenc" not in masked_preamble:
-        additions.append("\\usepackage[utf8]{inputenc}")
-        notes.append(_("补 \\usepackage[utf8]{inputenc}"))
-    if "textcomp" not in masked_preamble and any(
-        cmd in masked_preamble + masked_body
-        for cmd in (
-            "\\textregistered", "\\texttrademark", "\\textperthousand",
-            "\\texteuro", "\\textyen", "\\textdegree", "\\textmu", "\\textbullet",
-        )
-    ):
-        additions.append("\\usepackage{textcomp}")
-        notes.append(_("补 \\usepackage{textcomp}"))
-
+    additions = _compat_additions(masked_preamble, masked_body, notes)
     if additions:
         newline = "\r\n" if "\r\n" in text else "\n"
         block = (

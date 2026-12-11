@@ -109,16 +109,19 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("core/submission/verify.py", "_probe_engine", "subprocess"): (
         "platform", "只在探测引擎版本时启动子进程",
     ),
-    ("core/submission/verify.py", "_default_em_validator", "contextlib"): (
+    ("core/submission/verify.py", "_run_validation_build", "contextlib"): (
         "platform", "只在验证构建时切换工作目录",
     ),
-    ("core/submission/verify.py", "_default_em_validator", "core"): (
+    ("core/submission/verify.py", "_run_validation_build", "core"): (
         "cycle-break", "验证器延迟导入编译引擎",
     ),
-    ("core/submission/verify.py", "_default_em_validator", "core.plan"): (
+    ("core/submission/verify.py", "_validation_plan", "core.plan"): (
         "cycle-break", "验证器延迟构造 BuildPlan",
     ),
-    ("core/submission/verify.py", "_default_em_validator", "core.diagnostics"): (
+    ("core/submission/verify.py", "_load_validation_evidence", "contextlib"): (
+        "platform", "只在汇总验证日志时切换工作目录",
+    ),
+    ("core/submission/verify.py", "_load_validation_evidence", "core.diagnostics"): (
         "cycle-break", "验证器延迟分析复编摘要",
     ),
     ("io/pdf.py", "_inspect_pdf_uncached", "pypdf"): (

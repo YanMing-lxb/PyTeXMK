@@ -10,7 +10,7 @@ from .pack import (
     build_pack_em,
     count_submission_files,
 )
-from .verify import validation_warning_items
+from .verify_log import validation_warning_items
 
 #: 对外出口：只保留公开 API；测试需要内部构造时直接 import 对应子模块。
 __all__ = [

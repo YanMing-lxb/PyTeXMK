@@ -181,6 +181,51 @@ def fls_inputs(project_name: str, auxdir: str) -> list[Path]:
     return []
 
 
+def _unique_paths(paths, seen: set[tuple[str, ...]]):
+    """按文件身份去重后产出路径，保持输入顺序。"""
+    for path in paths:
+        key = file_key(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        yield path
+
+
+def _project_fls_inputs(project_name: str, auxdir: str | None, fls_name: str | None) -> list[Path]:
+    """找到项目的 .fls 并解析 INPUT；不存在时返回空列表。"""
+    stem = fls_name or project_name
+    for candidate in (Path(auxdir or ".") / f"{stem}.fls", Path(f"{stem}.fls")):
+        if candidate.exists():
+            return fls_inputs(stem, auxdir or ".")
+    return []
+
+
+def _fallback_source_files(project_name: str, stem: str, seen: set[tuple[str, ...]]):
+    """没有 .fls 时按后缀兜底扫描，排除主输出 PDF。"""
+    cwd = Path.cwd()
+    # 主输出 PDF 也是 .pdf，但它不是“输入依赖”；只按路径身份排除根目录的
+    # <jobname>.pdf，不能按后缀把 \includegraphics 引用的 PDF 图片一并跳过。
+    output_pdf_names = {f"{project_name}.pdf", f"{stem}.pdf"}
+    for dirpath, dirnames, filenames in os.walk(cwd, topdown=True, followlinks=False):
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if not name.startswith(".") and name not in EXCLUDED_SOURCE_DIRS
+        ]
+        base = Path(dirpath)
+        for name in filenames:
+            path = base / name
+            if path.suffix.lower() not in SOURCE_SUFFIXES:
+                continue
+            if base == cwd and name in output_pdf_names:
+                continue
+            key = file_key(path)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield path
+
+
 def iter_source_files(project_name: str, auxdir: str | None = None, fls_name: str | None = None):
     """参与"源是否变过"判断的文件集合（C1）。
 
@@ -197,60 +242,24 @@ def iter_source_files(project_name: str, auxdir: str | None = None, fls_name: st
     Python 侧最大的单项开销。
     """
     seen: set[tuple[str, ...]] = set()
-
-    def _key(path: Path) -> tuple[str, ...]:
-        return file_key(path)
-
-    for path in iter_tex_sources(project_name):
-        key = _key(path)
-        if key not in seen:
-            seen.add(key)
-            yield path
-
-    fls_paths: list[Path] = []
     stem = fls_name or project_name
-    for candidate in (Path(auxdir or ".") / f"{stem}.fls", Path(f"{stem}.fls")):
-        if candidate.exists():
-            fls_paths = fls_inputs(stem, auxdir or ".")
-            break
-    for path in fls_paths:
-        key = _key(path)
-        if key not in seen:
-            seen.add(key)
-            yield path
+
+    yield from _unique_paths(iter_tex_sources(project_name), seen)
+
+    fls_paths = _project_fls_inputs(project_name, auxdir, fls_name)
+    yield from _unique_paths(fls_paths, seen)
 
     # 外部工具的实际输入独立于 .fls：BibTeX 从 .aux 的 \bibdata/\bibstyle，
     # Biber 从 .bcf 的 datasource 读取。解析不到时按后缀保守兜底。
     tool_inputs = tool_input_files(project_name, auxdir or ".", stem)
     if not tool_inputs:
         tool_inputs = scan_tool_inputs()
-    for path in tool_inputs:
-        key = _key(path)
-        if key not in seen:
-            seen.add(key)
-            yield path
+    yield from _unique_paths(tool_inputs, seen)
 
     if fls_paths:
         return  # .fls 已经给出真实依赖清单，无需再做后缀兜底扫描
 
-    cwd = Path.cwd()
-    # 主输出 PDF 也是 .pdf，但它不是“输入依赖”；只按路径身份排除根目录的
-    # <jobname>.pdf，不能按后缀把 \includegraphics 引用的 PDF 图片一并跳过。
-    output_pdf_names = {f"{project_name}.pdf", f"{stem}.pdf"}
-    for dirpath, dirnames, filenames in os.walk(cwd, topdown=True, followlinks=False):
-        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in EXCLUDED_SOURCE_DIRS]
-        base = Path(dirpath)
-        for name in filenames:
-            path = base / name
-            if path.suffix.lower() not in SOURCE_SUFFIXES:
-                continue
-            if base == cwd and name in output_pdf_names:
-                continue
-            key = _key(path)
-            if key in seen:
-                continue
-            seen.add(key)
-            yield path
+    yield from _fallback_source_files(project_name, stem, seen)
 
 
 def iter_tex_sources(project_name: str):

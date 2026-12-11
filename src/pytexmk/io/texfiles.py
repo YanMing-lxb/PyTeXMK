@@ -99,6 +99,106 @@ def _brace_end(text: str, open_index: int) -> int:
     return -1
 
 
+def _mask_comment(chars: list[str], text: str, index: int, length: int) -> int:
+    line_end = text.find("\n", index)
+    if line_end < 0:
+        line_end = length
+    _blank(chars, index, line_end)
+    return line_end
+
+
+def _mask_verb(chars: list[str], text: str, index: int, length: int) -> int | None:
+    verb = _VERB_RE.match(text, index)
+    if verb is None:
+        return None
+    delimiter_at = verb.end()
+    if delimiter_at >= length or text[delimiter_at].isspace():
+        return None
+    delimiter = text[delimiter_at]
+    line_end = text.find("\n", delimiter_at)
+    if line_end < 0:
+        line_end = length
+    closing = text.find(delimiter, delimiter_at + 1, line_end)
+    end = closing + 1 if closing >= 0 else line_end
+    _blank(chars, index, end)
+    return end
+
+
+def _mask_lstinline(chars: list[str], text: str, index: int, length: int) -> int | None:
+    lstinline = _LSTINLINE_RE.match(text, index)
+    if lstinline is None:
+        return None
+    cursor = lstinline.end()
+    if cursor < length and text[cursor] == "[":
+        line_end = text.find("\n", cursor)
+        line_end = length if line_end < 0 else line_end
+        bracket = text.find("]", cursor + 1, line_end)
+        if bracket >= 0:
+            cursor = bracket + 1
+            while cursor < line_end and text[cursor].isspace():
+                cursor += 1
+    if cursor < length and text[cursor] == "{":
+        closing = _brace_end(text, cursor)
+        end = closing + 1 if closing >= 0 else length
+    elif cursor < length and not text[cursor].isspace():
+        delimiter = text[cursor]
+        line_end = text.find("\n", cursor)
+        line_end = length if line_end < 0 else line_end
+        closing = text.find(delimiter, cursor + 1, line_end)
+        end = closing + 1 if closing >= 0 else line_end
+    else:
+        # 后面没有代码参数（无分隔符），只跳过命令名，别把正文当作代码。
+        return cursor
+    _blank(chars, index, end)
+    return end
+
+
+def _mask_url_arg(chars: list[str], text: str, index: int, length: int) -> int | None:
+    url = _URL_ARG_RE.match(text, index)
+    if url is None:
+        return None
+    cursor = url.end()
+    if cursor < length and text[cursor] == "[":
+        line_end = text.find("\n", cursor)
+        line_end = length if line_end < 0 else line_end
+        bracket = text.find("]", cursor + 1, line_end)
+        if bracket >= 0:
+            cursor = bracket + 1
+            while cursor < line_end and text[cursor].isspace():
+                cursor += 1
+    if cursor < length and text[cursor] == "{":
+        closing = _brace_end(text, cursor)
+        if closing >= 0:
+            _blank(chars, cursor + 1, closing)
+            return closing + 1
+        line_end = text.find("\n", cursor)
+        line_end = length if line_end < 0 else line_end
+        _blank(chars, cursor, line_end)
+        return line_end
+    return url.end()
+
+
+def _mask_environment(chars: list[str], text: str, index: int, length: int) -> int | None:
+    begin = _BEGIN_RE.match(text, index)
+    if begin is None or begin.group(1) not in _VERBATIM_ENVIRONMENTS:
+        return None
+    environment = begin.group(1)
+    end_re = re.compile(r"\\end\s*\{" + re.escape(environment) + r"\}")
+    closing = end_re.search(text, begin.end())
+    end = closing.end() if closing is not None else length
+    _blank(chars, index, end)
+    return end
+
+
+def _mask_backslash(chars: list[str], text: str, index: int, length: int) -> int | None:
+    """按 ``\\verb`` → ``\\lstinline`` → URL 参数 → verbatim 环境顺序尝试。"""
+    for handler in (_mask_verb, _mask_lstinline, _mask_url_arg, _mask_environment):
+        end = handler(chars, text, index, length)
+        if end is not None:
+            return end
+    return None
+
+
 def mask_tex_noncode(text: str) -> str:
     """返回与 ``text`` 等长的副本：注释、verbatim 环境、``\\verb`` 内容为空格。
 
@@ -120,95 +220,12 @@ def mask_tex_noncode(text: str) -> str:
         char = text[index]
 
         if char == "%":
-            line_end = text.find("\n", index)
-            if line_end < 0:
-                line_end = length
-            _blank(chars, index, line_end)
-            index = line_end
+            index = _mask_comment(chars, text, index, length)
             continue
 
         if char == "\\":
-            verb = _VERB_RE.match(text, index)
-            if verb is not None:
-                delimiter_at = verb.end()
-                if delimiter_at < length and not text[delimiter_at].isspace():
-                    delimiter = text[delimiter_at]
-                    line_end = text.find("\n", delimiter_at)
-                    if line_end < 0:
-                        line_end = length
-                    closing = text.find(delimiter, delimiter_at + 1, line_end)
-                    end = closing + 1 if closing >= 0 else line_end
-                    _blank(chars, index, end)
-                    index = end
-                    continue
-
-            # ``\lstinline[opts]!code!`` / ``\lstinline{code}`` 与 ``\verb`` 同类。
-            lstinline = _LSTINLINE_RE.match(text, index)
-            if lstinline is not None:
-                cursor = lstinline.end()
-                if cursor < length and text[cursor] == "[":
-                    line_end = text.find("\n", cursor)
-                    line_end = length if line_end < 0 else line_end
-                    bracket = text.find("]", cursor + 1, line_end)
-                    if bracket >= 0:
-                        cursor = bracket + 1
-                        while cursor < line_end and text[cursor].isspace():
-                            cursor += 1
-                if cursor < length and text[cursor] == "{":
-                    closing = _brace_end(text, cursor)
-                    end = closing + 1 if closing >= 0 else length
-                elif cursor < length and not text[cursor].isspace():
-                    delimiter = text[cursor]
-                    line_end = text.find("\n", cursor)
-                    line_end = length if line_end < 0 else line_end
-                    closing = text.find(delimiter, cursor + 1, line_end)
-                    end = closing + 1 if closing >= 0 else line_end
-                else:
-                    # 后面没有代码参数（无分隔符），只跳过命令名，别把正文当作代码。
-                    index = cursor
-                    continue
-                _blank(chars, index, end)
-                index = end
-                continue
-
-            # ``\url{...}`` 一族按字面读取参数，里面的 ``%`` 不是注释起点。
-            url = _URL_ARG_RE.match(text, index)
-            if url is not None:
-                cursor = url.end()
-                if cursor < length and text[cursor] == "[":
-                    line_end = text.find("\n", cursor)
-                    line_end = length if line_end < 0 else line_end
-                    bracket = text.find("]", cursor + 1, line_end)
-                    if bracket >= 0:
-                        cursor = bracket + 1
-                        while cursor < line_end and text[cursor].isspace():
-                            cursor += 1
-                if cursor < length and text[cursor] == "{":
-                    closing = _brace_end(text, cursor)
-                    if closing >= 0:
-                        _blank(chars, cursor + 1, closing)
-                        index = closing + 1
-                    else:
-                        line_end = text.find("\n", cursor)
-                        line_end = length if line_end < 0 else line_end
-                        _blank(chars, cursor, line_end)
-                        index = line_end
-                    continue
-                index = url.end()
-                continue
-
-            begin = _BEGIN_RE.match(text, index)
-            if begin is not None and begin.group(1) in _VERBATIM_ENVIRONMENTS:
-                environment = begin.group(1)
-                end_re = re.compile(r"\\end\s*\{" + re.escape(environment) + r"\}")
-                closing = end_re.search(text, begin.end())
-                end = closing.end() if closing is not None else length
-                _blank(chars, index, end)
-                index = end
-                continue
-
-            # 普通控制序列：跳过命令名，避免把 `\%` 当成注释开头。
-            index += 2
+            end = _mask_backslash(chars, text, index, length)
+            index = end if end is not None else index + 2
             continue
 
         index += 1

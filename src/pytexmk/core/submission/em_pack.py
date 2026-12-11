@@ -35,7 +35,8 @@ from .em_scan import (
 )
 from .model import CompatReport, EmEntry, PackResult
 from .pack_builder import write_zip
-from .verify import em_diagnostic_text, run_validation, validation_warning_items
+from .verify import run_validation
+from .verify_log import em_diagnostic_text, validation_warning_items
 
 _ = set_language("submission")
 

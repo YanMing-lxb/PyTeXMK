@@ -15,6 +15,7 @@ import pytest
 
 from pytexmk.cli.output import RichOutput
 from pytexmk.io import process as subprocess_runner
+from pytexmk.io import process_stream
 
 
 def _runner(tmp_path, *, stream=True):
@@ -24,8 +25,8 @@ def _runner(tmp_path, *, stream=True):
 
 
 def _short_grace(monkeypatch, seconds=0.6):
-    monkeypatch.setattr(subprocess_runner, "_EOF_GRACE_SECONDS", seconds)
-    monkeypatch.setattr(subprocess_runner, "_READER_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(process_stream, "_EOF_GRACE_SECONDS", seconds)
+    monkeypatch.setattr(process_stream, "_READER_POLL_SECONDS", 0.05)
 
 
 def test_continuous_grandchild_output_does_not_extend_grace(monkeypatch, capsys, tmp_path):

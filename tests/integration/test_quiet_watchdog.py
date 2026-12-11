@@ -21,6 +21,7 @@ from pytexmk.base import console as ui_theme
 from pytexmk.cli.output import RichOutput
 from pytexmk.core.runner import CompileLaTeX, effective_interaction
 from pytexmk.io import process as subprocess_runner
+from pytexmk.io import process_stream
 
 
 def _compile(stdout_path=None, **kwargs):
@@ -104,8 +105,8 @@ def test_quiet_mode_prints_one_static_line(monkeypatch, capsys, tmp_path):
 
 def test_stall_heartbeat_keeps_user_informed(monkeypatch, capsys, tmp_path):
     """子进程长时间不出声时打一行心跳，而不是让用户对着空屏猜。"""
-    monkeypatch.setattr(subprocess_runner, "_STALL_NOTICE_SECONDS", 0.3)
-    monkeypatch.setattr(subprocess_runner, "_READER_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(process_stream, "_STALL_NOTICE_SECONDS", 0.3)
+    monkeypatch.setattr(process_stream, "_READER_POLL_SECONDS", 0.05)
     runner = subprocess_runner.MySubProcess(
         str(tmp_path), str(tmp_path), "demo", stream_output=False, output=RichOutput()
     )
@@ -122,8 +123,8 @@ def test_pipe_kept_open_by_grandchild_does_not_hang(monkeypatch, capsys, tmp_pat
     这正是旧实现"永远卡住"的另一条路径：主线程阻塞在 ``readline()``，
     而 ``poll()`` 只在读返回后才检查。
     """
-    monkeypatch.setattr(subprocess_runner, "_EOF_GRACE_SECONDS", 1.0)
-    monkeypatch.setattr(subprocess_runner, "_READER_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(process_stream, "_EOF_GRACE_SECONDS", 1.0)
+    monkeypatch.setattr(process_stream, "_READER_POLL_SECONDS", 0.05)
     script = (
         "import subprocess, sys;"
         "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(8)']);"

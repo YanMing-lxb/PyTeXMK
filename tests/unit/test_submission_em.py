@@ -25,6 +25,7 @@ from pytexmk.core.submission import em_rewrite as _mod_em_rewrite
 from pytexmk.core.submission import em_scan as _mod_em
 from pytexmk.core.submission import pack as _mod_pack
 from pytexmk.core.submission import verify as _mod_verify
+from pytexmk.core.submission import verify_log as _mod_verify_log
 
 
 def _ok_validator(pages: int = 5):
@@ -669,6 +670,7 @@ def _refresh_submission_locale() -> None:
         _mod_em_rewrite,
         _mod_pack,
         _mod_verify,
+        _mod_verify_log,
     ):
         module._ = language.set_language("submission")
 
