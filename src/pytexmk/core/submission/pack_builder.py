@@ -21,7 +21,7 @@ from .collect import (
     stale_sources,
 )
 from .compat import sanitize_preamble, scan_compat
-from .em import em_scan_static
+from .em_scan import em_scan_static
 from .model import CompatReport, PackResult
 from .verify import (
     diagnostic_log_text,

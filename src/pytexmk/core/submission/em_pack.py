@@ -16,18 +16,19 @@ from .collect import (
     read_rounds,
     require_fls,
 )
-from .em import (
-    EM_PRESET,
-    EmPackError,
-    build_em_guide,
-    em_candidates,
+from .em import EM_PRESET, EmPackError
+from .em_artifacts import (
     em_classify,
     em_collect_artifacts,
-    em_dedupe,
     em_detect_backends,
-    em_flatten,
     em_order_entries,
-    em_rewrite_tex,
+)
+from .em_guide import build_em_guide
+from .em_rewrite import em_rewrite_tex
+from .em_scan import (
+    em_candidates,
+    em_dedupe,
+    em_flatten,
     em_scan_static,
     invalid_flat_name,
     rel_posix,

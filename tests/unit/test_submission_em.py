@@ -19,7 +19,10 @@ from pytexmk.core.submission import (
 )
 from pytexmk.core.submission import collect as _mod_collect
 from pytexmk.core.submission import compat as _mod_compat
-from pytexmk.core.submission import em as _mod_em
+from pytexmk.core.submission import em_artifacts as _mod_em_artifacts
+from pytexmk.core.submission import em_guide as _mod_em_guide
+from pytexmk.core.submission import em_rewrite as _mod_em_rewrite
+from pytexmk.core.submission import em_scan as _mod_em
 from pytexmk.core.submission import pack as _mod_pack
 from pytexmk.core.submission import verify as _mod_verify
 
@@ -289,7 +292,7 @@ def test_graphicspath_multiple_adjacent_dirs_all_resolved(tmp_path):
     root, aux, out = _layout(
         tmp_path, body, extra={"plots/bar.png": b"\x89PNG fake"}
     )
-    prefixes = [p.name for p in _mod_em._graphics_prefixes(root, body)]
+    prefixes = [p.name for p in _mod_em.graphics_prefixes(root, body)]
     assert "plots" in prefixes
     result = _pack(root, aux, out)
     with zipfile.ZipFile(result.zip_path) as zf:
@@ -656,8 +659,17 @@ def test_dynamic_path_is_reported_with_line_and_blocks(tmp_path):
 
 
 def _refresh_submission_locale() -> None:
-    """submission 域现有 5 个实现模块，各持有模块级 ``_``；刷新译文须逐模块赋值。"""
-    for module in (_mod_compat, _mod_collect, _mod_em, _mod_pack, _mod_verify):
+    """submission 域实现模块各持有模块级 ``_``；刷新译文须逐模块赋值。"""
+    for module in (
+        _mod_compat,
+        _mod_collect,
+        _mod_em,
+        _mod_em_artifacts,
+        _mod_em_guide,
+        _mod_em_rewrite,
+        _mod_pack,
+        _mod_verify,
+    ):
         module._ = language.set_language("submission")
 
 
