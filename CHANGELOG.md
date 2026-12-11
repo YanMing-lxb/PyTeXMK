@@ -28,17 +28,19 @@
 
 # CHANGELOG
 
-## Unreleased（草稿） - 2026-12-10
+## Unreleased（草稿） - 2026-12-11
 
 > 本段为本轮优化草稿，版本号与发布日期待发布前确认。
 
 ### 🧱 内部结构调整
 
-- **五层重构（行为零变更）**：源码按 `cli → core → config → io → base` 重新分包；`submission.py`（2119 行）拆为 `core/submission/` 多文件（当前 7 个），`cli_compile.py`（1084 行）拆为 `cli/build.py` + `clean.py` + `pack.py`，`cli_workflow.py` 收窄为 130 行分派层。CLI 参数、配置格式、编译产物、面板文案与默认行为均未改变；四道闸与契约 golden 全绿。
+- **五层重构（行为零变更）**：源码按 `cli → core → config → io → base` 重新分包；`submission.py`（2119 行）拆为 `core/submission/` 多文件（当前 13 个功能文件，另 `__init__`），`cli_compile.py`（1084 行）拆为 `cli/build.py` + `clean.py` + `pack.py`，`cli_workflow.py` 收窄为 130 行分派层。CLI 参数、配置格式、编译产物、面板文案与默认行为均未改变；契约、架构与 golden 全绿。
 - **删除死能力**：移除 `pytexmk.synctex` 只读连通性自检模块（1.3.0 起无 CLI 入口，src 内零调用）；`.synctex` / `.synctex.gz` 作为**产物文件**的归档、复用与清理规则仍保留。
 - **架构闸启用**：新增 `tests/architecture/test_layering.py`（单向依赖 / core 边界 / 跨层私有导入）与 `test_module_size.py`（单文件 ≤ 750 行）。
 - **第二批结构收口（行为零变更）**：`io/process.py` 的展示层拆到 `io/command.py`（720 → 543 + 185 行）；`cli/cli_batch.py` 的命令构造与尾部日志拆到 `batch_command.py` / `batch_io.py`（676 → 490 行）；`core/submission/` 新增 `model.py` 下沉 `CompatReport` / `EmEntry` / `EmValidation` / `PackResult`，解除 `em → verify` 与 `verify → pack` 的类型依赖，包导出由 79 项收敛为 14 项。CLI 参数、配置格式、编译产物与默认行为不变。
 - **第三批结构收口（行为零变更）**：`WorkflowState` 由约 50 个平铺字段收为六个组合 dataclass；新增 `base/output.py::OutputPort` 与 `cli/output.py::RichOutput`，core/io 不再直接依赖 Rich / `base.console` / `base.messages`；诊断、计时、PDF 与子进程输出的终端渲染移到 `cli/diagnostics_view.py`、`cli/timing_view.py`、`cli/pdf_view.py`。CLI 参数、配置格式、编译产物、退出码与终端文案不变。
+- **第六批结构收口（行为零变更）**：架构尺寸标准升级为“硬闸 + 软目标”双层：硬闸为模块 ≤750 行、类 ≤400 行/25 方法、函数 ≤120 行、C901 ≤15，软目标为模块 ≤500 行、类 ≤300 行/20 方法、函数 ≤80 行、C901 ≤12；新增 `make quality` 软目标报告。同期完成 `core/delivery`、`core/submission/em`、`core/subprojects`、CLI 批处理/监视/面板、IO/依赖/诊断等职责边界收口，硬闸全绿。
+- **第七批软目标清零（行为零变更）**：检测缓存与辅助快照拆为 `DetectorCacheMixin` / `DetectorAuxSnapshotMixin`；`_run_workflow` 拆为 banner、早退出、状态构建、清理、只读、构建六个阶段函数；`EmPackBuilder._publish` 拆为路径解析、候选验证、ZIP 产物检查、失败与成功两条出口；`CompileLaTeX.__init__` 的 detector/command/tools 构造下沉为 `_make_detector` / `_make_command` / `_make_tools`；`_drain_stream` 的输出泵启动抽为 `_start_stream_reader`。`make quality` 的模块、类、函数、C901 四段全部归零。
 - **内部导入路径**：`pytexmk.cli.cli_workflow`、`pytexmk.cli.cli_context` 等旧深路径不再提供；包级属性访问（`from pytexmk import cli_workflow`）保留。CLI 参数、配置格式、编译产物与默认行为不受影响。
 
 ### 🚀 新增

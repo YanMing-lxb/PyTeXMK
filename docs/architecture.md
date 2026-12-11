@@ -131,11 +131,11 @@
 | `core/plan.py` | 94 | `BuildPlan` / `BuildPaths` / `IndexOptions` |
 | `core/engine.py` | 135 | `run(plan) -> BuildOutcome` 主编译入口 |
 | `core/compilation_loop.py` | 486 | 首轮、额外轮次、检测、工具调度与构建基线落盘 |
-| `core/runner.py` | 199 | `CompileLaTeX` 单次执行与命令调度 |
+| `core/runner.py` | 207 | `CompileLaTeX` 单次执行与命令调度 |
 | `core/external_tools.py` | 272 | BibTeX/Biber、索引、PythonTeX 与 XDV 转换 |
 | `core/latex_command.py` | 136 | LaTeX 命令行参数构造（不执行子进程） |
 | `core/detector.py` | 25 | `CompilationDetector` 公开门面 |
-| `core/detection/` | 772 | 检测五拆：`facade` 15 / `bib` 166 / `index` 66 / `log` 272 / `cache_aux` 253（另 `__init__` 5） |
+| `core/detection/` | 789 | 检测五拆：`facade` 17 / `bib` 166 / `index` 66 / `log` 272 / `cache_aux` 263（缓存与辅助快照两个 mixin；另 `__init__` 5） |
 | `core/signals.py` | 272 | 日志正则表、信号分类事实、辅助文件读取/归一化 |
 | `core/delivery.py` | 50 | 交付公开入口 facade |
 | `core/delivery_archive.py` | 331 | 产物捕获/发布/归档、校验与基线记账 |
@@ -155,7 +155,7 @@
 | `core/subprojects.py` | 22 | 子项目公开入口 facade |
 | `core/subproject_scan.py` | 347 | 主 `.tex` 扫描、标签分配与条目构造 |
 | `core/subproject_merge.py` | 213 | 手写条目合并与 `[subprojects]` 写回 |
-| `core/submission/` | 2598 | 投稿包十三文件：`model` 108 / `collect` 215 / `compat` 199 / `verify` 253 / `verify_log` 272 / `em` 56 / `em_scan` 258 / `em_rewrite` 70 / `em_artifacts` 298 / `em_guide` 68 / `em_pack` 304 / `pack` 128 / `pack_builder` 369（另 `__init__` 31） |
+| `core/submission/` | 2644 | 投稿包十三文件：`model` 108 / `collect` 215 / `compat` 199 / `verify` 253 / `verify_log` 272 / `em` 56 / `em_scan` 258 / `em_rewrite` 70 / `em_artifacts` 298 / `em_guide` 68 / `em_pack` 350 / `pack` 128 / `pack_builder` 369（另 `__init__` 31） |
 | `core/xindy.py` | 111 | xindy 命令识别与 Windows 启动失败兜底 |
 
 ### 3.3 config（L2）
@@ -173,7 +173,7 @@
 | `io/file_ops.py` | 231 | 原子替换、移动/删除、批量清理 |
 | `io/paths.py` | 141 | 应用/数据/配置目录与资源定位 |
 | `io/process.py` | 381 | 子进程执行、环境净化与失败收口 |
-| `io/process_stream.py` | 236 | 输出泵、有界等待、批量显示与截断告警 |
+| `io/process_stream.py` | 242 | 输出泵、有界等待、批量显示与截断告警 |
 | `io/command.py` | 183 | 外部命令展示：引号、相对路径、折行与打印 |
 | `io/pdf.py` | 359 | PDF 预览、页数/校验、原地修复 |
 | `io/texfiles.py` | 300 | `.fls` INPUT 解析与 TeX 非代码掩码 |
@@ -223,10 +223,11 @@
 
 软目标债务用 `make quality`（`tools/quality/report_soft_targets.py`，标准库 + ruff JSON）
 查看：只打印模块 >500 行、类 >300 行/20 方法、函数 >80 行与 C901 >12 的清单，退出码
-恒为 0。当前（S22g）只剩 `DetectorCacheAuxMixin` 235 行/22 方法，以及
-`_run_workflow`、`EmPackBuilder._publish`、`CompileLaTeX.__init__`、
-`SubprocessStreamMixin._drain_stream` 4 个 80–92 行函数；C901 >12 已为 0。这些是
-后续按职责继续拆分的输入，不进入硬闸 allowlist。
+恒为 0。S22g 记录的 5 项债务已在 S23 清零：`DetectorCacheAuxMixin` 拆为
+`DetectorCacheMixin` 与 `DetectorAuxSnapshotMixin`；`_run_workflow`、
+`EmPackBuilder._publish`、`CompileLaTeX.__init__`、`SubprocessStreamMixin._drain_stream`
+四个 80–92 行函数均拆到不超过 43 行的阶段函数或 helper。当前四段均为 0；`make quality`
+此后作为回归哨兵，新增或改动一旦超过软目标，应在同一批内处理，不进入硬闸 allowlist。
 
 ---
 
