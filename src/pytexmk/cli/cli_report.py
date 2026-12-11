@@ -9,6 +9,7 @@
 * 成功退出 0；缺日志按一般错误退出；JSON 或 Markdown 写失败退出 ``9``。
 """
 
+import sys
 from pathlib import Path
 
 from ..base.console import console
@@ -16,10 +17,17 @@ from ..base.exit import EXIT_ERROR, EXIT_REPORT_FAILED, exit_pytexmk
 from ..base.i18n import set_language
 from ..base.messages import panel_kv, print_message
 from ..core.diagnostics import ReportWriteError, generate_report_from_latest_log
-from ..core.reports import export_report, print_report_error
+from ..core.reports import ReportExportResult, export_report
 from .state import WorkflowState
 
 _ = set_language("cli_workflow")
+
+
+def _print_report_error(result: ReportExportResult) -> None:
+    """把导出失败写到 stderr：给人看清路径与原因。"""
+    print(f"pytexmk: 报告导出失败: {result.error}", file=sys.stderr)
+    for path in result.missing:
+        print(f"pytexmk: 缺少/未写入: {path}", file=sys.stderr)
 
 
 def _report_rel(path: Path | str) -> str:
@@ -60,7 +68,7 @@ def handle(state: WorkflowState) -> None:
     md_path = Path(state.project.auxdir) / f"{jobname}.pytexmk-report.md"
     result = export_report(json_path, md_path)
     if not result.ok:
-        print_report_error(result)
+        _print_report_error(result)
         exit_pytexmk(EXIT_REPORT_FAILED)
 
     print_message(_("诊断报告已生成"), "success")

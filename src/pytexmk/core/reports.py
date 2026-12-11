@@ -9,7 +9,6 @@
 """
 
 import json
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -218,10 +217,3 @@ def export_report(json_path: str | Path, md_path: str | Path) -> ReportExportRes
         return result
 
     return result
-
-
-def print_report_error(result: ReportExportResult) -> None:
-    """把导出失败写到 stderr：给人看清路径与原因。"""
-    print(f"pytexmk: 报告导出失败: {result.error}", file=sys.stderr)
-    for path in result.missing:
-        print(f"pytexmk: 缺少/未写入: {path}", file=sys.stderr)

@@ -145,6 +145,30 @@ def test_core_and_io_do_not_import_terminal_ui():
     assert not violations, "core/io 仍直接依赖终端：\n" + "\n".join(violations)
 
 
+def test_core_and_io_do_not_print_to_terminal():
+    """core/io 不得直接写终端：输出统一经 OutputPort，由 CLI 渲染。"""
+    violations: list[str] = []
+    for layer in ("core", "io"):
+        for path in sorted((PACKAGE_ROOT / layer).glob("**/*.py")):
+            relative = path.relative_to(PACKAGE_ROOT)
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "print"
+                ):
+                    violations.append(f"{relative}:{node.lineno} 调用 print")
+                if (
+                    isinstance(node, ast.Attribute)
+                    and isinstance(node.value, ast.Name)
+                    and node.value.id == "sys"
+                    and node.attr == "stderr"
+                ):
+                    violations.append(f"{relative}:{node.lineno} 访问 sys.stderr")
+    assert not violations, "core/io 仍直接写终端：\n" + "\n".join(violations)
+
+
 def test_core_and_io_do_not_transitively_reach_terminal_ui():
     """core/io 不得经 base.exit 等中间模块**传递**到达 Rich / 终端实现。
 
