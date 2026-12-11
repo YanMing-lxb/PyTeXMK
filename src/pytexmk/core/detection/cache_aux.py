@@ -1,4 +1,4 @@
-"""检测器：缓存与辅助文件快照。"""
+"""检测器：轮次缓存、辅助文件快照与判定。"""
 
 import logging
 import os
@@ -16,7 +16,13 @@ from ..signals import LogFacts, count_citations_content, normalize_aux_like, rea
 _ = set_language("detection")
 
 
-class DetectorCacheAuxMixin:
+class DetectorCacheMixin:
+    """轮次缓存与辅助文件读取原语。
+
+    约定：同一轮次内同一文件只读一次；任何子进程返回或就地文件操作后由
+    引擎调用 ``invalidate_cache()``，不靠 mtime 猜测缓存是否失效。
+    """
+
     def __init__(
         self,
         project_name,
@@ -112,6 +118,42 @@ class DetectorCacheAuxMixin:
             return Path(self.auxdir) / name, Path(name)
         return Path(name), Path(self.auxdir) / name
 
+    def _candidate_paths(self, suffix: str) -> tuple[Path, Path]:
+        """辅助文件的候选路径：权威位置按构建模式决定（native → auxdir）。"""
+        return self._ordered_candidates(f"{self.jobname}{suffix}")
+
+    def _read_aux_like(self, suffix: str) -> str:
+        """读取 .aux / .out / .log 等辅助文件；全部候选缺失或不可读时返回空串。
+
+        同一轮次内按候选路径缓存：``.aux`` 一轮会被六个调用方取用，
+        ``.log`` 会被七个调用方取用（历史上就是 29 次读盘 / 1.6 MB 的来源）。
+        """
+        for candidate in self._candidate_paths(suffix):
+            try:
+                if candidate.exists():
+                    return self._cached_text(candidate)
+            except OSError, UnicodeDecodeError:
+                # 第一个候选被占用/编码异常时不要直接放弃：下一个候选（auxdir 或
+                # 根目录）可能仍是可读的有效副本，继续尝试。
+                continue
+        return ""
+
+    def _normalized(self, suffix: str) -> str:
+        """当前 ``<jobname><suffix>`` 的归一化快照（同一轮次只算一次）。
+
+        ``aux_changed_judgment``、``out_changed_judgment``、``state_fingerprint``
+        原先各算一遍；归一化对每一行要做 4 次 ``fullmatch``，是纯 CPU 的重复劳动。
+        """
+        return self._cached(
+            "normalized",
+            suffix,
+            lambda: normalize_aux_like(self._read_aux_like(suffix)),
+        )
+
+
+class DetectorAuxSnapshotMixin:
+    """辅助文件快照、索引输入采集与变更判定。"""
+
     def prepare_LaTeX_output_files(self):
         aux_file_path = self._locate(".aux")
         if aux_file_path.exists():
@@ -204,26 +246,6 @@ class DetectorCacheAuxMixin:
         file_path = self._locate(".toc")
         return file_path.exists() and self._cached_text(file_path) != toc_file
 
-    def _candidate_paths(self, suffix: str) -> tuple[Path, Path]:
-        """辅助文件的候选路径：权威位置按构建模式决定（native → auxdir）。"""
-        return self._ordered_candidates(f"{self.jobname}{suffix}")
-
-    def _read_aux_like(self, suffix: str) -> str:
-        """读取 .aux / .out / .log 等辅助文件；全部候选缺失或不可读时返回空串。
-
-        同一轮次内按候选路径缓存：``.aux`` 一轮会被六个调用方取用，
-        ``.log`` 会被七个调用方取用（历史上就是 29 次读盘 / 1.6 MB 的来源）。
-        """
-        for candidate in self._candidate_paths(suffix):
-            try:
-                if candidate.exists():
-                    return self._cached_text(candidate)
-            except OSError, UnicodeDecodeError:
-                # 第一个候选被占用/编码异常时不要直接放弃：下一个候选（auxdir 或
-                # 根目录）可能仍是可读的有效副本，继续尝试。
-                continue
-        return ""
-
     def prepare_aux_out_snapshots(self):
         return self._read_aux_like(".aux"), self._read_aux_like(".out")
 
@@ -231,18 +253,6 @@ class DetectorCacheAuxMixin:
     def _normalize_aux_like(content: str) -> str:
         """兼容旧类方法入口；规则本体在 ``signals.normalize_aux_like``。"""
         return normalize_aux_like(content)
-
-    def _normalized(self, suffix: str) -> str:
-        """当前 ``<jobname><suffix>`` 的归一化快照（同一轮次只算一次）。
-
-        ``aux_changed_judgment``、``out_changed_judgment``、``state_fingerprint``
-        原先各算一遍；归一化对每一行要做 4 次 ``fullmatch``，是纯 CPU 的重复劳动。
-        """
-        return self._cached(
-            "normalized",
-            suffix,
-            lambda: normalize_aux_like(self._read_aux_like(suffix)),
-        )
 
     def aux_changed_judgment(self, aux_content_old):
         current = self._normalized(".aux")
