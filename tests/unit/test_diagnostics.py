@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 from pytexmk.base.console import get_text_len
+from pytexmk.cli import diagnostics_view
 from pytexmk.core import diagnostics
 
 # 0.6.3 的 diagnose 展示层契约：等级顺序取自库、hint 带 tool_name 作用域、
@@ -74,7 +75,7 @@ def test_report_summary_shows_hint_for_warning(monkeypatch, capsys):
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
 
-    summary = diagnostics.report_summary("main", "Build", "main.tex")
+    summary = diagnostics_view.report_summary("main", "Build", "main.tex")
 
     out = capsys.readouterr().out
     assert summary.warn_total == 1
@@ -100,7 +101,7 @@ def test_report_failure_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "zh_CN")
 
-    summary = diagnostics.report_failure("main", str(tmp_path), "main.tex")
+    summary = diagnostics_view.report_failure("main", str(tmp_path), "main.tex")
 
     out = capsys.readouterr().out
     assert summary.errors == 1
@@ -148,7 +149,7 @@ def test_report_summary_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "zh_CN")
 
-    diagnostics.report_summary("main", str(tmp_path), "main.tex")
+    diagnostics_view.report_summary("main", str(tmp_path), "main.tex")
 
     out = capsys.readouterr().out
     assert "警告汇总" in out

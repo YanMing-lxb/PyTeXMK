@@ -31,7 +31,6 @@ from ..base.messages import (
     print_message,
     suppressed_output,
 )
-from ..base.timing import pair_stats_table, print_elapsed
 from ..core.subprojects import has_magic
 from .batch_command import (
     BatchResult,
@@ -46,6 +45,7 @@ from .batch_io import (
     tail_file,
     tail_output,
 )
+from .timing_view import pair_stats_table, print_elapsed
 
 _ = set_language("cli_workflow")
 

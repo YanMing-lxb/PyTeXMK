@@ -7,7 +7,6 @@
 import logging
 import shutil
 import sys
-import unicodedata
 
 from rich.console import Console
 from rich.logging import RichHandler
@@ -15,16 +14,10 @@ from rich.text import Text
 from rich.theme import Theme
 
 from pytexmk.base.i18n import set_language
+from pytexmk.base.layout import get_text_len as get_text_len
+from pytexmk.base.layout import total_len as total_len
 
 _ = set_language("logger_config")
-
-#: 终端版式宽度：横幅、分隔线、面板统一按这个宽度排版
-total_len = 78
-
-
-def get_text_len(text: str) -> int:
-    """按终端显示宽度计算字符串长度（东亚宽字符算 2 列）。"""
-    return sum(2 if unicodedata.east_asian_width(ch) in {"W", "F"} else 1 for ch in text)
 
 
 custom_theme = Theme(

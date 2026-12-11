@@ -214,7 +214,13 @@ class BuildOutcome:
     rounds: int
 
 
-def run(plan: BuildPlan, *, round_callback=None, output: OutputPort | None = None) -> BuildOutcome:
+def run(
+    plan: BuildPlan,
+    *,
+    round_callback=None,
+    output: OutputPort | None = None,
+    failure_reporter=None,
+) -> BuildOutcome:
     """主编译唯一入口：草稿模式、多轮 LaTeX/Bib/Index 编译、统计时长。
 
     全部输入来自 ``plan``；返回 ``BuildOutcome`` 只做事实汇报，不参与判定。
@@ -252,6 +258,7 @@ def run(plan: BuildPlan, *, round_callback=None, output: OutputPort | None = Non
         jobname=paths.jobname,
         index_options=plan.index,
         output=out,
+        failure_reporter=failure_reporter,
     )
     detector = compile_model.detector
 

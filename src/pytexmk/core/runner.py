@@ -238,9 +238,11 @@ class CompileLaTeX:
         max_extra_args=None,
         index_options: IndexOptions = DEFAULT_INDEX_OPTIONS,
         output: OutputPort | None = None,
+        failure_reporter=None,
     ):
         self.logger = logging.getLogger(__name__)
         self.output = output or NULL_OUTPUT
+        self.failure_reporter = failure_reporter or report_failure
 
         self.project_name = project_name
         self.compiled_program = compiled_program
@@ -281,7 +283,7 @@ class CompileLaTeX:
 
     def _on_subprocess_failure(self):
         """统一处理 SubprocessFailedError：打印可执行诊断后退出。"""
-        report_failure(
+        self.failure_reporter(
             self.jobname,
             self.auxdir,
             root_file=f"{self.project_name}.tex",

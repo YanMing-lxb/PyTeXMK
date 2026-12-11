@@ -9,15 +9,16 @@ from ..base.messages import (
     print_message,
     suppressed_output,
 )
-from ..base.timing import time_count, time_print
+from ..base.timing import time_count
 from ..core import delivery
 from ..core import engine as build_engine
-from ..core.diagnostics import report_summary
 from ..core.integrity import repair_auxiliary_files
 from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
+from .diagnostics_view import report_failure, report_summary
 from .pack import is_pack_only, print_submission_header, run_submission_pack
 from .panel import CuratedPanel, is_curated
 from .state import WorkflowState
+from .timing_view import time_print
 
 _ = set_language("cli_workflow")
 
@@ -212,7 +213,10 @@ def _run_latex(plan: BuildPlan, state: WorkflowState, *, output=None) -> None:
     quiet 开关已在 ``_build_plan`` 固化，这里不再重复判断。
     """
     outcome = build_engine.run(
-        plan, round_callback=state.stats.round_callback, output=output
+        plan,
+        round_callback=state.stats.round_callback,
+        output=output,
+        failure_reporter=report_failure,
     )
     state.stats.runtime_dict.update(outcome.runtime)
 

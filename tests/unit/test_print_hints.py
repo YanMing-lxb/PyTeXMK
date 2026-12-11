@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+from pytexmk.cli import diagnostics_view
 from pytexmk.config import ConfigParser
 from pytexmk.core import diagnostics
 from pytexmk.core.diagnostics import LogSummary
@@ -31,7 +32,7 @@ def test_failure_hint_prints_executable_export_command(monkeypatch, capsys):
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*many))
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
 
-    diagnostics.report_failure("main", "Auxiliary", "main.tex")
+    diagnostics_view.report_failure("main", "Auxiliary", "main.tex")
 
     out = capsys.readouterr().out
     assert "pytexlogs export" in out
@@ -46,7 +47,7 @@ def test_success_hint_prints_executable_summary_command(monkeypatch, capsys):
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*many))
     monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
 
-    diagnostics.report_summary("main", "Auxiliary", "main.tex")
+    diagnostics_view.report_summary("main", "Auxiliary", "main.tex")
 
     out = capsys.readouterr().out
     assert "pytexlogs summary" in out
