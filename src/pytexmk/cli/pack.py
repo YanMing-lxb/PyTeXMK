@@ -27,6 +27,7 @@ from ..base.messages import (
     wrap_display as _wrap_display,
 )
 from .diagnostics_view import render_warning_block
+from .display_paths import display_relative
 from .panel import print_compile_round
 from .state import WorkflowState
 
@@ -50,17 +51,9 @@ def is_pack_only(args) -> bool:
     )
 
 
-def _relative(path: Path, root: Path) -> str:
-    """面板里路径按项目根相对显示；不在项目内时退回原样。"""
-    try:
-        return path.resolve().relative_to(root).as_posix()
-    except (OSError, ValueError):
-        return str(path)
-
-
 def _link_label(path: Path, root: Path) -> Text:
     """可点击路径标签：相对路径显示，链接指向绝对 ``file://`` URI（VSCode 可跳转）。"""
-    rel = _relative(path, root)
+    rel = display_relative(path, root)
     try:
         uri = path.resolve().as_uri()
         return Text.from_markup(f"[dim][link={uri}]{rel}[/link][/dim]")
@@ -272,8 +265,8 @@ def run_submission_validation(ctx: _SubmissionContext):
         print_message(_("无法生成投稿包"), "error")
 
         _category_header(_("失败"))
-        _panel_kv(_("主文件"), _relative(exc.main_file, ctx.root))
-        _panel_kv(_("预期清单"), _relative(exc.fls_path, ctx.root))
+        _panel_kv(_("主文件"), display_relative(exc.main_file, ctx.root))
+        _panel_kv(_("预期清单"), display_relative(exc.fls_path, ctx.root))
         _panel_kv(_("原因"), str(exc), value_style="red")
         _panel_kv(
             _("可执行命令"),
@@ -285,7 +278,7 @@ def run_submission_validation(ctx: _SubmissionContext):
         if state.submission.submission_preset == "em":
             old_pack = old_pack.with_name(f"{state.project.project_name}-em-submission.zip")
         if old_pack.exists():
-            _panel_kv(_("旧包状态"), _("保留未改动: ") + _relative(old_pack, ctx.root))
+            _panel_kv(_("旧包状态"), _("保留未改动: ") + display_relative(old_pack, ctx.root))
         else:
             _panel_kv(_("旧包状态"), _("目录下没有可保留的成功 ZIP"), value_style="yellow")
         console.print()
@@ -328,11 +321,11 @@ def _render_validation_failure(ctx: _SubmissionContext, result) -> None:
 
     previous = result.zip_path
     if previous is not None and previous.exists():
-        _panel_kv(_("保留的旧包"), _relative(previous, ctx.root))
+        _panel_kv(_("保留的旧包"), display_relative(previous, ctx.root))
     else:
         _panel_kv(_("旧包状态"), _("本次未发布新包；目录下没有可保留的成功 ZIP"), value_style="yellow")
     if result.notes_path is not None:
-        _panel_kv(_("保留的旧指南"), _relative(result.notes_path, ctx.root))
+        _panel_kv(_("保留的旧指南"), display_relative(result.notes_path, ctx.root))
     console.print()
     _panel_rule("=", style="white")
     exit_pytexmk(EXIT_ERROR)
@@ -356,7 +349,7 @@ def _render_success_panel(ctx: _SubmissionContext, result) -> None:
     # 成功/完毕横幅用 ▓ 底纹（同“完成所有编译”），绿色粗分隔线。
     print_message(banner, "success")
 
-    _panel_kv(_("包路径"), _relative(result.zip_path, ctx.root))
+    _panel_kv(_("包路径"), display_relative(result.zip_path, ctx.root))
 
     # 体积/文件数/页数合成一行“包信息”，不再各占一行；轮次归到验证复编段。
     parts = [_("%(n)s 个文件") % {"n": count_submission_files(result.files)}]
@@ -371,7 +364,7 @@ def _render_success_panel(ctx: _SubmissionContext, result) -> None:
     if getattr(result, "notes_path", None) is not None:
         _panel_kv(
             _("上传指南"),
-            _relative(result.notes_path, ctx.root),
+            display_relative(result.notes_path, ctx.root),
             value_style="dim",
         )
     if result.sha256:
@@ -391,7 +384,7 @@ def _render_success_panel(ctx: _SubmissionContext, result) -> None:
     if em_preset:
         _panel_kv(_("PDF 产物"), _("源码包不附编译 PDF"), value_style="dim")
     elif result.pdf_bytes is None:
-        pdf_rel = _relative(
+        pdf_rel = display_relative(
             Path(state.project.outdir) / f"{state.project.output_name or state.project.project_name}.pdf",
             ctx.root,
         )

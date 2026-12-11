@@ -73,7 +73,7 @@ def test_report_summary_shows_hint_for_warning(monkeypatch, capsys):
     )
     report = _report(warning)
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
-    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "en")
 
     summary = diagnostics_view.report_summary("main", "Build", "main.tex")
 
@@ -99,7 +99,7 @@ def test_report_failure_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     report = SimpleNamespace(tool_results=[tool])
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
-    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "zh_CN")
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
 
     summary = diagnostics_view.report_failure("main", str(tmp_path), "main.tex")
 
@@ -147,7 +147,7 @@ def test_report_summary_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     ]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
-    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "zh_CN")
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
 
     diagnostics_view.report_summary("main", str(tmp_path), "main.tex")
 
@@ -306,7 +306,7 @@ def test_report_summary_capture_collects_block_without_printing(monkeypatch, cap
     warnings = [_entry("warning", "LaTeX Warning: undefined reference", line=1)]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
     monkeypatch.setattr(diagnostics, "log_readable", lambda *args, **kwargs: True)
-    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "zh_CN")
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
 
     def fake_print_summary(logs, **kwargs):
         kwargs["stream"].write("GROUP_LINE")

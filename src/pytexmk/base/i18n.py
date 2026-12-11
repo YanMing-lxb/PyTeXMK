@@ -119,6 +119,12 @@ def get_locale_lang() -> str:
     return _normalize_windows_locale(raw)
 
 
+@functools.cache
+def hint_language() -> str:
+    """诊断建议语言：中文环境返回 ``zh``，其他环境返回 ``en``。"""
+    return "zh" if get_locale_lang().startswith("zh") else "en"
+
+
 # --------------------------------------------------------------------------------
 # 定义系统语言检查函数
 # --------------------------------------------------------------------------------

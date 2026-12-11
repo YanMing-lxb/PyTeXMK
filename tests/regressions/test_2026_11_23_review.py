@@ -12,9 +12,9 @@ import pytest
 from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
 from pytexmk.core import delivery
+from pytexmk.core.compilation_loop import persist_build_state
 from pytexmk.core.deps import tool_input_files
 from pytexmk.core.diagnostics import LogSummary, analyze_summary
-from pytexmk.core.engine import _persist_build_state
 from pytexmk.core.preflight import check_project
 from pytexmk.core.state import BuildState
 from pytexmk.core.submission import EmValidation
@@ -317,7 +317,7 @@ def test_limit_and_tool_pending_are_not_converged(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     build_state = BuildState("Build", "main")
     for stop_reason, expected in (("limit", False), ("tool-pending", False), ("stable", True)):
-        _persist_build_state(
+        persist_build_state(
             build_state,
             round_no=1,
             fingerprint="fp",

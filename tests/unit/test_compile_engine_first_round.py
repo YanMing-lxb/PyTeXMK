@@ -5,7 +5,7 @@
 """
 import pytest
 
-from pytexmk.core.engine import _first_round_stop_reason
+from pytexmk.core.compilation_loop import first_round_stop_reason
 
 
 @pytest.mark.parametrize(
@@ -26,4 +26,4 @@ from pytexmk.core.engine import _first_round_stop_reason
     ],
 )
 def test_first_round_stop_reason(dims, tools_pending, expected):
-    assert _first_round_stop_reason(dims, tools_pending) == expected
+    assert first_round_stop_reason(dims, tools_pending) == expected

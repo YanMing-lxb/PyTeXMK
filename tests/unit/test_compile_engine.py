@@ -8,12 +8,14 @@
 
 import pytest
 
+from pytexmk.core.compilation_loop import (
+    convergence_stop_reason,
+    extra_round_allowed,
+    has_actionable_work,
+)
 from pytexmk.core.engine import (
     ACTIONABLE_DIMS,
     DEFAULT_MAX_EXTRA_COMPILATIONS,
-    _convergence_stop_reason,
-    _extra_round_allowed,
-    _has_actionable_work,
     _ordinal,
 )
 from pytexmk.core.integrity import find_truncated_aux_files, repair_auxiliary_files
@@ -52,8 +54,8 @@ def test_ordinal_never_index_errors():
 # ------------------------------------------------------- 收敛判定
 def test_has_actionable_work_ignores_log_dimension():
     """log 维度是警告信号，本身无法靠继续编译消除，不参与推进判断。"""
-    assert _has_actionable_work({"bib": 0, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 1}) is False
-    assert _has_actionable_work({"bib": 2, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 1}) is True
+    assert has_actionable_work({"bib": 0, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 1}) is False
+    assert has_actionable_work({"bib": 2, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 1}) is True
 
 
 def test_actionable_dims_excludes_log():
@@ -81,26 +83,26 @@ def test_actionable_dims_excludes_log():
 )
 def test_extra_round_allowed(stop_reason, next_extra, tools_pending, current_times, max_extra, expected):
     assert (
-        _extra_round_allowed(stop_reason, next_extra, tools_pending, current_times, max_extra) is expected
+        extra_round_allowed(stop_reason, next_extra, tools_pending, current_times, max_extra) is expected
     )
 
 
 def test_stop_reason_fixed_point():
     """本轮指纹等于上一轮 → 不动点，立刻停。"""
     dims = {"bib": 0, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 1}
-    assert _convergence_stop_reason(dims, ["aaa"], "aaa") == "fixed_point"
+    assert convergence_stop_reason(dims, ["aaa"], "aaa") == "fixed_point"
 
 
 def test_stop_reason_cycle():
     """本轮指纹等于更早的轮次 → 两态震荡，停。"""
     dims = {"bib": 0, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 1}
-    assert _convergence_stop_reason(dims, ["aaa", "bbb"], "aaa") == "cycle"
+    assert convergence_stop_reason(dims, ["aaa", "bbb"], "aaa") == "cycle"
 
 
 def test_stop_reason_stable_when_artifacts_all_zero():
     """变更类维度全部归零 → stable（日志是否还有残留警告无关紧要）。"""
     dims = {"bib": 0, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 1}
-    assert _convergence_stop_reason(dims, ["aaa"], "bbb") == "stable"
+    assert convergence_stop_reason(dims, ["aaa"], "bbb") == "stable"
 
 
 def test_stop_reason_log_stalled_when_only_permanent_signals():
@@ -111,7 +113,7 @@ def test_stop_reason_log_stalled_when_only_permanent_signals():
     """
     dims = {"bib": 0, "idx": 0, "toc": 1, "aux": 1, "out": 0, "log": 1}
     signals = {"permanent": ["pat0", "undef:sec:x"], "transient": []}
-    assert _convergence_stop_reason(dims, ["aaa"], "bbb", signals) == "log_stalled"
+    assert convergence_stop_reason(dims, ["aaa"], "bbb", signals) == "log_stalled"
 
 
 def test_stop_reason_continue_when_transient_signals_remain():
@@ -122,31 +124,31 @@ def test_stop_reason_continue_when_transient_signals_remain():
     """
     dims = {"bib": 0, "idx": 0, "toc": 1, "aux": 1, "out": 0, "log": 1}
     signals = {"permanent": ["undef:sec:x"], "transient": ["pat1"]}
-    assert _convergence_stop_reason(dims, ["aaa"], "bbb", signals) == ""
+    assert convergence_stop_reason(dims, ["aaa"], "bbb", signals) == ""
 
 
 def test_stop_reason_continue_when_only_permanent_but_no_log_dim():
     """permanent 信号不依赖 log 维度是否启用；log 未启用时按普通非零维度继续。"""
     dims = {"bib": 0, "idx": 0, "toc": 1, "aux": 1, "out": 0, "log": -1}
     signals = {"permanent": ["pat0"], "transient": []}
-    assert _convergence_stop_reason(dims, ["aaa"], "bbb", signals) == ""
+    assert convergence_stop_reason(dims, ["aaa"], "bbb", signals) == ""
 
 
 def test_stop_reason_continue_without_signal_info():
     """没有信号分类信息时退化为保守策略：维度非零就继续编。"""
     dims = {"bib": 0, "idx": 0, "toc": 1, "aux": 1, "out": 0, "log": 1}
-    assert _convergence_stop_reason(dims, ["aaa"], "bbb") == ""
+    assert convergence_stop_reason(dims, ["aaa"], "bbb") == ""
 
 
 def test_stop_reason_stable_when_everything_clean():
     dims = {"bib": 0, "idx": 0, "toc": -1, "aux": 0, "out": 0, "log": 0}
-    assert _convergence_stop_reason(dims, ["aaa"], "bbb") == "stable"
+    assert convergence_stop_reason(dims, ["aaa"], "bbb") == "stable"
 
 
 def test_stop_reason_continue_while_actionable():
     """还有变更类维度非零且指纹是新的 → 空串表示继续编译。"""
     dims = {"bib": 2, "idx": 0, "toc": -1, "aux": 1, "out": 0, "log": 1}
-    assert _convergence_stop_reason(dims, ["aaa"], "bbb") == ""
+    assert convergence_stop_reason(dims, ["aaa"], "bbb") == ""
 
 
 def test_stop_reason_fingerprint_beats_stuck_dimension():
@@ -156,13 +158,13 @@ def test_stop_reason_fingerprint_beats_stuck_dimension():
     才肯判定停滞，只要有一个维度非零就一路跑到上限。
     """
     dims = {"bib": 2, "idx": 0, "toc": -1, "aux": 1, "out": 0, "log": 1}
-    assert _convergence_stop_reason(dims, ["same"], "same") == "fixed_point"
+    assert convergence_stop_reason(dims, ["same"], "same") == "fixed_point"
 
 
 def test_stop_reason_first_round_never_stops_early():
     """首轮没有历史指纹时，不能因为指纹"已在列表里"就提前退出。"""
     dims = {"bib": 2, "idx": 0, "toc": -1, "aux": 1, "out": 0, "log": 1}
-    assert _convergence_stop_reason(dims, [], "first") == ""
+    assert convergence_stop_reason(dims, [], "first") == ""
 
 
 def test_max_extra_compilations_is_bounded():

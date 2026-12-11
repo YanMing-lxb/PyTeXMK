@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pytexmk.base.i18n import get_locale_lang, set_language
+from pytexmk.base.i18n import hint_language, set_language
 
 _ = set_language("diagnostics")
 
@@ -102,11 +102,6 @@ def _tool_name(tool) -> str | None:
     return getattr(tool, "tool_name", None) or None
 
 
-def _hint_language() -> str:
-    """跟随终端 locale：中文环境给中文建议，其他环境给英文建议。"""
-    return "zh" if get_locale_lang().startswith("zh") else "en"
-
-
 def _entry_hint(entry, *, jobname: str, root_file: str | None, tool_name: str | None = None):
     """按条目取 PyTeXLogs 建议，并把 jobname/主文件上下文填进命令。
 
@@ -119,7 +114,7 @@ def _entry_hint(entry, *, jobname: str, root_file: str | None, tool_name: str | 
         entry,
         jobname=jobname,
         root_file=root_file,
-        language=_hint_language(),
+        language=hint_language(),
         tool_name=tool_name,
     )
 

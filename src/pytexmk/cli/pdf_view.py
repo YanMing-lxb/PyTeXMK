@@ -4,16 +4,10 @@ from pathlib import Path
 
 from ..base.i18n import set_language
 from ..io.pdf import PdfFileOperation, PdfRepairResult
+from .display_paths import display_relative
 from .output import RichOutput
 
 _ = set_language("pdf_tools")
-
-
-def _relative(path: Path, root: Path) -> str:
-    try:
-        return path.resolve().relative_to(root.resolve()).as_posix()
-    except (OSError, ValueError):
-        return str(path)
 
 
 def repair(
@@ -56,7 +50,7 @@ def repair(
                 _("以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:")
             )
             for path in result.listing[:20]:
-                out.line("  " + _relative(path, root), "muted")
+                out.line("  " + display_relative(path, root), "muted")
             if len(result.listing) > 20:
                 out.line(
                     _("其余 %(n)s 个候选未列出") % {"n": len(result.listing) - 20},

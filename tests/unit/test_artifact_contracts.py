@@ -23,8 +23,9 @@ from pytexmk.cli import build as cli_build
 from pytexmk.cli import clean as cli_clean
 from pytexmk.cli import inspect as cli_config
 from pytexmk.cli.state import RunContext, WorkflowState
-from pytexmk.core import delivery, submission
+from pytexmk.core import delivery
 from pytexmk.core import integrity as aux_repair
+from pytexmk.core.submission.pack_builder import write_zip
 
 
 def _workflow_state(**overrides) -> WorkflowState:
@@ -124,8 +125,8 @@ def test_zip_timestamp_switch_actually_changes_entries(tmp_path):
 
     fixed_zip = tmp_path / "fixed.zip"
     live_zip = tmp_path / "live.zip"
-    submission.pack._write_zip(staging, ["a.tex"], fixed_zip, reproducible=True)
-    submission.pack._write_zip(staging, ["a.tex"], live_zip, reproducible=False)
+    write_zip(staging, ["a.tex"], fixed_zip, reproducible=True)
+    write_zip(staging, ["a.tex"], live_zip, reproducible=False)
 
     with zipfile.ZipFile(fixed_zip) as archive:
         assert archive.infolist()[0].date_time == (1980, 1, 1, 0, 0, 0)
@@ -133,7 +134,7 @@ def test_zip_timestamp_switch_actually_changes_entries(tmp_path):
         assert archive.infolist()[0].date_time == (2020, 5, 6, 12, 0, 0)
 
     fixed_again = tmp_path / "fixed-again.zip"
-    submission.pack._write_zip(staging, ["a.tex"], fixed_again, reproducible=True)
+    write_zip(staging, ["a.tex"], fixed_again, reproducible=True)
     assert fixed_zip.read_bytes() == fixed_again.read_bytes()
     assert live_zip.read_bytes() != fixed_zip.read_bytes()
 

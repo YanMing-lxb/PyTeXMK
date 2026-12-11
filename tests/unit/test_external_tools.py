@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pytexmk.core.engine import _run_pythontex_if_present
+from pytexmk.core.compilation_loop import run_pythontex_if_present
 from pytexmk.core.runner import CompileLaTeX
 
 
@@ -61,7 +61,7 @@ def test_run_pythontex_then_recompiles(monkeypatch):
             events.append("latex")
 
     runtime = {}
-    assert _run_pythontex_if_present(FakeModel(), runtime, "XeLaTeX") is True
+    assert run_pythontex_if_present(FakeModel(), runtime, "XeLaTeX") is True
     assert events == ["pythontex", "latex"]
     assert "pythontex" in runtime
     # timings 的键是稳定 slug（显示名在 time_print 里按语言翻译）

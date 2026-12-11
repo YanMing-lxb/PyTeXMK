@@ -18,17 +18,8 @@ from .compilation_loop import (
     ACTIONABLE_DIMS,
     BuildOutcome,
     CompilationLoop,
-    ToolRunner,
-    accumulate_tool_time,
     build_key,
     build_options,
-    convergence_stop_reason,
-    extra_round_allowed,
-    first_round_stop_reason,
-    has_actionable_work,
-    persist_build_state,
-    run_pythontex_if_present,
-    run_xdv_if_needed,
 )
 from .deps import iter_tex_sources
 from .plan import BuildPlan
@@ -37,17 +28,6 @@ from .runner import (
     detect_shell_escape,
     normalize_shell_escape_flag,
 )
-
-# 兼容旧模块内私有名；实现只在 compilation_loop，engine 不再重复定义。
-_ToolRunner = ToolRunner
-_accumulate_tool_time = accumulate_tool_time
-_convergence_stop_reason = convergence_stop_reason
-_extra_round_allowed = extra_round_allowed
-_first_round_stop_reason = first_round_stop_reason
-_has_actionable_work = has_actionable_work
-_persist_build_state = persist_build_state
-_run_pythontex_if_present = run_pythontex_if_present
-_run_xdv_if_needed = run_xdv_if_needed
 
 MFO = MainFileOperation()  # 实例化 MainFileOperation 类
 
@@ -60,15 +40,6 @@ __all__ = [
     "BuildOutcome",
     "CompilationLoop",
     "DEFAULT_MAX_EXTRA_COMPILATIONS",
-    "_ToolRunner",
-    "_accumulate_tool_time",
-    "_convergence_stop_reason",
-    "_extra_round_allowed",
-    "_first_round_stop_reason",
-    "_has_actionable_work",
-    "_persist_build_state",
-    "_run_pythontex_if_present",
-    "_run_xdv_if_needed",
     "build_key",
     "build_options",
     "run",

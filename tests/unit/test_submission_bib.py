@@ -6,10 +6,10 @@
 """
 from pathlib import Path
 
-from pytexmk.core.submission.pack import _SubmissionStager
+from pytexmk.core.submission.pack_builder import SubmissionStager
 
 
-def _stager(tmp_path: Path) -> _SubmissionStager:
+def _stager(tmp_path: Path) -> SubmissionStager:
     root = tmp_path / "proj"
     root.mkdir()
     (root / "refs.bib").write_text("@book{a, title={A}}", encoding="utf-8")
@@ -18,10 +18,10 @@ def _stager(tmp_path: Path) -> _SubmissionStager:
     (root / "orphan.bib").write_text("@book{c}", encoding="utf-8")
     staging = tmp_path / "stage"
     staging.mkdir()
-    return _SubmissionStager(root=root, staging=staging, sanitize=False)
+    return SubmissionStager(root=root, staging=staging, sanitize=False)
 
 
-def _refs(stager: _SubmissionStager, *names: str) -> list[Path]:
+def _refs(stager: SubmissionStager, *names: str) -> list[Path]:
     return [stager.root / name for name in names]
 
 

@@ -184,7 +184,7 @@ def _render_groups(
         jobname=jobname,
         root_file=root_file,
         text_len_fn=get_text_len,
-        language=_hint_language(),
+        language=_diagnostics.hint_language(),
         width=total_len,
         max_entries=max_entries,
         stream=stream,
@@ -218,7 +218,7 @@ def _print_footer(*, has_errors: bool) -> str:
     from pytexlogs import format_footer
 
     text = format_footer(has_errors=has_errors)
-    if not str(_diagnostics.get_locale_lang() or "").lower().startswith("zh"):
+    if _diagnostics.hint_language() != "zh":
         text = (
             "Next: fix the ERRORs above (jump by file:line), then rerun; if only "
             "typesetting/font warnings remain and the PDF is fine, you can continue."
@@ -227,14 +227,6 @@ def _print_footer(*, has_errors: bool) -> str:
             "warnings remain and the PDF is fine, you can continue."
         )
     return text
-
-
-def _hint_language() -> str:
-    return (
-        "zh"
-        if str(_diagnostics.get_locale_lang() or "").lower().startswith("zh")
-        else "en"
-    )
 
 
 def _pytexlogs_command(subcmd: str, log_path: Path | str, *options: str) -> str:

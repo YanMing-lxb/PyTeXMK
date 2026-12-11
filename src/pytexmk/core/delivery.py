@@ -432,7 +432,9 @@ def can_skip(plan: BuildPlan) -> SkipDecision:
         tracker = BuildState(plan.auxdir, _jobname(plan))
         if not tracker.was_converged():
             return SkipDecision(False)
-        if not tracker.sources_unchanged(iter_source_files(plan)):
+        if not tracker.sources_unchanged(
+            _iter_source_files(plan.project_name, plan.auxdir, fls_name=_jobname(plan))
+        ):
             return SkipDecision(False)
         # 换引擎/换目录/开关 shell-escape/改轮次预算后，"源文件没动"不再成立：
         # 两个不可比的 PDF 会被当成同一个。
@@ -551,10 +553,3 @@ def current_build_key(plan: BuildPlan) -> str:
         "max_extra": max_extra,
         "version": __version__,
     })
-
-
-def iter_source_files(plan: BuildPlan):
-    """C1：源快照覆盖 .tex + .fls 依赖（图片/宏包/bib）。"""
-    yield from _iter_source_files(
-        plan.project_name, plan.auxdir, fls_name=_jobname(plan)
-    )

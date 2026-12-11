@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pytexmk.base.i18n import get_locale_lang
+from pytexmk.base.i18n import hint_language
 from pytexmk.io.file_ops import atomic_write_text
 
 #: 报告里等级从重到轻的展示顺序；未知等级排在最后。
@@ -45,11 +45,6 @@ class ReportExportResult:
     def ok(self) -> bool:
         """JSON 与 Markdown 都已落盘。"""
         return self.error is None and self.md_path is not None and self.json_path is not None
-
-
-def _hint_language() -> str:
-    """跟随终端 locale：中文环境给中文建议，其他环境给英文建议。"""
-    return "zh" if get_locale_lang().startswith("zh") else "en"
 
 
 def _iter_json_entries(data: dict) -> list[dict]:
@@ -106,7 +101,7 @@ def _hint_for(entry: dict, *, jobname: str, root_file: str) -> object | None:
             ),
             jobname=jobname,
             root_file=root_file or None,
-            language=_hint_language(),
+            language=hint_language(),
             tool_name=entry.get("_tool") or None,
         )
     except Exception:

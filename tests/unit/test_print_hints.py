@@ -30,7 +30,7 @@ def test_pytexlogs_command_uses_subcommand_and_quotes_spaces():
 def test_failure_hint_prints_executable_export_command(monkeypatch, capsys):
     many = [_entry("error", f"Undefined control sequence {i}", line=i) for i in range(diagnostics_view.MAX_FAILURE_ERRORS + 2)]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*many))
-    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "en")
 
     diagnostics_view.report_failure("main", "Auxiliary", "main.tex")
 
@@ -45,7 +45,7 @@ def test_success_hint_prints_executable_summary_command(monkeypatch, capsys):
     many = [_entry("warning", f"LaTeX Warning: Reference `r{i}' undefined on input line {i}.", line=i)
             for i in range(diagnostics_view.MAX_SUCCESS_WARNINGS + 2)]
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*many))
-    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "en")
 
     diagnostics_view.report_summary("main", "Auxiliary", "main.tex")
 
@@ -65,7 +65,7 @@ def test_report_summary_counts_levels(monkeypatch):
         _entry("typesetting", "Overfull \\hbox (3pt too wide) in paragraph at lines 4--5"),
     )
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
-    monkeypatch.setattr(diagnostics, "get_locale_lang", lambda: "en_US")
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "en")
 
     summary = diagnostics.analyze_summary("main", "Auxiliary", "main.tex")
 

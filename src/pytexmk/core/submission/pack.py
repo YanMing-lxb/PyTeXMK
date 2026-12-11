@@ -10,31 +10,11 @@ from .model import PackResult
 from .pack_builder import (
     SUBMISSION_NOTES_TXT,
     PackBuilder,
-    SubmissionStager,
-    build_manifest,
-    compat_manifest_lines,
     count_submission_files,
-    manifest_header,
-    write_zip,
-    zip_date_time,
 )
-
-# 历史测试与外部调用仍按私有名导入；公开定义在 pack_builder，别名仅做兼容转出。
-_SubmissionStager = SubmissionStager
-_build_manifest = build_manifest
-_compat_manifest_lines = compat_manifest_lines
-_manifest_header = manifest_header
-_write_zip = write_zip
-_zip_date_time = zip_date_time
 
 __all__ = [
     "SUBMISSION_NOTES_TXT",
-    "_SubmissionStager",
-    "_build_manifest",
-    "_compat_manifest_lines",
-    "_manifest_header",
-    "_write_zip",
-    "_zip_date_time",
     "build_pack",
     "build_pack_em",
     "count_submission_files",
