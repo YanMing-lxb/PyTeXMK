@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.core import delivery
+from pytexmk.core import delivery, delivery_reuse
 from pytexmk.core.state import BuildState
 from pytexmk.io import pdf as pdf_tools
 
@@ -107,9 +107,9 @@ def test_outputs_present_trusts_record_when_identity_matches(tmp_path, monkeypat
     state.record_outputs(pdf, None)
 
     calls: list[str] = []
-    original = delivery.inspect_pdf
+    original = delivery_reuse.inspect_pdf
 
-    monkeypatch.setattr(delivery, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
+    monkeypatch.setattr(delivery_reuse, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
     scope = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=False)
     plan = make_plan(scope)
     assert delivery.outputs_present(plan, state)
@@ -126,9 +126,9 @@ def test_outputs_present_without_record_still_parses(tmp_path, monkeypatch, make
     pdf = tmp_path / "main.pdf"
     _write_pdf(pdf)
     calls: list[str] = []
-    original = delivery.inspect_pdf
+    original = delivery_reuse.inspect_pdf
 
-    monkeypatch.setattr(delivery, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
+    monkeypatch.setattr(delivery_reuse, "inspect_pdf", lambda path: calls.append(str(path)) or original(path))
     scope = SimpleNamespace(outdir=str(tmp_path), output_name="main", synctex=False)
     assert delivery.outputs_present(make_plan(scope), BuildState(tmp_path, "main"))
     assert calls == [str(pdf)]

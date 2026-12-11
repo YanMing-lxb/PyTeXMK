@@ -76,10 +76,10 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("cli/workflow.py", "_run_workflow", "cli.inspect"): (
         "cli-dispatch", "解释子命令按 -e 分派",
     ),
-    ("core/delivery.py", "current_build_key", "base.version"): (
+    ("core/delivery_reuse.py", "current_build_key", "base.version"): (
         "cycle-break", "构建键延迟读取版本，避免交付模块导入期耦合",
     ),
-    ("core/delivery.py", "current_build_key", "core.runner"): (
+    ("core/delivery_reuse.py", "current_build_key", "core.runner"): (
         "cycle-break", "延迟导入命令指纹函数并保留测试替换点",
     ),
     ("core/diagnostics.py", "_run_pipeline", "pytexlogs"): (

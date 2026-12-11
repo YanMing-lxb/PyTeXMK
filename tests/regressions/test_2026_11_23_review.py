@@ -11,7 +11,7 @@ import pytest
 
 from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
-from pytexmk.core import delivery
+from pytexmk.core import delivery, delivery_archive
 from pytexmk.core.compilation_loop import persist_build_state
 from pytexmk.core.deps import tool_input_files
 from pytexmk.core.diagnostics import LogSummary, analyze_summary
@@ -223,7 +223,7 @@ def test_validate_archive_rejects_stale_pdf(tmp_path, monkeypatch, make_plan):
         recorded.append(message)
         raise _Fail(message)
 
-    monkeypatch.setattr(delivery, "_fail", _raise)
+    monkeypatch.setattr(delivery_archive, "_fail", _raise)
     with pytest.raises(_Fail):
         delivery.validate(
             make_plan(state),
@@ -249,7 +249,7 @@ def test_validate_archive_accepts_fresh_pdf(tmp_path, monkeypatch, make_plan):
         runtime_dict={},
     )
     monkeypatch.setattr(
-        delivery, "_fail", lambda *_a, **_k: pytest.fail("不应判失败")
+        delivery_archive, "_fail", lambda *_a, **_k: pytest.fail("不应判失败")
     )
     delivery.validate(
         make_plan(state),
@@ -279,7 +279,7 @@ def test_archive_leftover_source_is_failure(tmp_path, monkeypatch, make_plan):
         reasons.append(message)
         raise _Fail(message)
 
-    monkeypatch.setattr(delivery, "_fail", _raise)
+    monkeypatch.setattr(delivery_archive, "_fail", _raise)
     with pytest.raises(_Fail):
         delivery.validate(
             make_plan(state),
