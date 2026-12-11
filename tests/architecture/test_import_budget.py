@@ -70,10 +70,10 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("cli/pack.py", "_render_success_panel", "core.submission"): (
         "cli-dispatch", "成功面板按需取投稿包计数与警告工具",
     ),
-    ("cli/workflow.py", "_run_workflow", "cli.cli_report"): (
+    ("cli/workflow.py", "_handle_readonly", "cli.cli_report"): (
         "cli-dispatch", "报告子命令按 -r 分派",
     ),
-    ("cli/workflow.py", "_run_workflow", "cli.inspect"): (
+    ("cli/workflow.py", "_handle_readonly", "cli.inspect"): (
         "cli-dispatch", "解释子命令按 -e 分派",
     ),
     ("core/delivery_reuse.py", "current_build_key", "base.version"): (
