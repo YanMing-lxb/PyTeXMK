@@ -51,7 +51,7 @@ from .signals import (
 _ = set_language("detection")
 
 
-class CompilationDetector:
+class DetectorCacheAuxMixin:
     def __init__(
         self,
         project_name,
@@ -71,9 +71,6 @@ class CompilationDetector:
         self.project_name = project_name
         # jobname 决定 .aux/.log/.toc 等辅助文件名；--jobname 时与源主文件名不同
         self.jobname = jobname or project_name
-        # native=True 时辅助文件的权威位置是 auxdir；False 时是项目根目录。
-        # 两种布局的旧文件可能同时存在（切换过 --native / --no-native 之后），
-        # 谁是权威必须由构建模式决定，不能一律"CWD 优先"。
         self.native = bool(native)
         self.compiled_program = compiled_program
         self.out_files = out_files
@@ -89,14 +86,8 @@ class CompilationDetector:
         self.bib_files: list[Path] = []
         self.bib2gls_mode = False  # bib2gls (glossaries-extra) 标记，由 bib_judgment 刷新
 
-        # ── 轮次缓存 ────────────────────────────────────────────────────
-        # 作用域由编译引擎显式管理：文件只会在子进程（xelatex / biber /
-        # makeindex …）或就地搬移时改变，引擎在那些边界调用 invalidate_cache()。
-        # 不在缓存键里猜 mtime：HFS+ 的 mtime 只有秒级精度，网络盘还会漂移。
         self._cache: dict[tuple[object, ...], object] = {}
         self._log_facts: LogFacts | None = None
-
-    # ------------------------------------------------------------ 轮次缓存
 
     def invalidate_cache(self) -> None:
         """丢弃本轮一切派生结果；每次子进程返回 / 就地文件操作后必须调用。"""
@@ -248,6 +239,56 @@ class CompilationDetector:
         file_path = self._locate(".toc")
         return file_path.exists() and self._cached_text(file_path) != toc_file
 
+    def _candidate_paths(self, suffix: str) -> tuple[Path, Path]:
+        """辅助文件的候选路径：权威位置按构建模式决定（native → auxdir）。"""
+        return self._ordered_candidates(f"{self.jobname}{suffix}")
+
+    def _read_aux_like(self, suffix: str) -> str:
+        """读取 .aux / .out / .log 等辅助文件；全部候选缺失或不可读时返回空串。
+
+        同一轮次内按候选路径缓存：``.aux`` 一轮会被六个调用方取用，
+        ``.log`` 会被七个调用方取用（历史上就是 29 次读盘 / 1.6 MB 的来源）。
+        """
+        for candidate in self._candidate_paths(suffix):
+            try:
+                if candidate.exists():
+                    return self._cached_text(candidate)
+            except OSError, UnicodeDecodeError:
+                # 第一个候选被占用/编码异常时不要直接放弃：下一个候选（auxdir 或
+                # 根目录）可能仍是可读的有效副本，继续尝试。
+                continue
+        return ""
+
+    def prepare_aux_out_snapshots(self):
+        return self._read_aux_like(".aux"), self._read_aux_like(".out")
+
+    @staticmethod
+    def _normalize_aux_like(content: str) -> str:
+        """兼容旧类方法入口；规则本体在 ``signals.normalize_aux_like``。"""
+        return normalize_aux_like(content)
+
+    def _normalized(self, suffix: str) -> str:
+        """当前 ``<jobname><suffix>`` 的归一化快照（同一轮次只算一次）。
+
+        ``aux_changed_judgment``、``out_changed_judgment``、``state_fingerprint``
+        原先各算一遍；归一化对每一行要做 4 次 ``fullmatch``，是纯 CPU 的重复劳动。
+        """
+        return self._cached(
+            "normalized",
+            suffix,
+            lambda: normalize_aux_like(self._read_aux_like(suffix)),
+        )
+
+    def aux_changed_judgment(self, aux_content_old):
+        current = self._normalized(".aux")
+        return current != normalize_aux_like(aux_content_old)
+
+    def out_changed_judgment(self, out_content_old):
+        current = self._normalized(".out")
+        return current != normalize_aux_like(out_content_old)
+
+
+class DetectorBibMixin:
     def _resolve_bib_files(self, raw: str, suffix: str = ".bib") -> list[Path]:
         """把 .aux/.bcf 里声明的文献数据名解析成真实存在的 .bib 文件。
 
@@ -393,6 +434,8 @@ class CompilationDetector:
             return 0
         return 2
 
+
+class DetectorIndexMixin:
     def _index_changed_judgment(self, index_aux_content_dict_old, index_aux_infile, index_aux_outfile):
         """判断单次索引是否需要重跑。
 
@@ -448,54 +491,8 @@ class CompilationDetector:
 
         return run_index_list_cmd
 
-    def _candidate_paths(self, suffix: str) -> tuple[Path, Path]:
-        """辅助文件的候选路径：权威位置按构建模式决定（native → auxdir）。"""
-        return self._ordered_candidates(f"{self.jobname}{suffix}")
 
-    def _read_aux_like(self, suffix: str) -> str:
-        """读取 .aux / .out / .log 等辅助文件；全部候选缺失或不可读时返回空串。
-
-        同一轮次内按候选路径缓存：``.aux`` 一轮会被六个调用方取用，
-        ``.log`` 会被七个调用方取用（历史上就是 29 次读盘 / 1.6 MB 的来源）。
-        """
-        for candidate in self._candidate_paths(suffix):
-            try:
-                if candidate.exists():
-                    return self._cached_text(candidate)
-            except OSError, UnicodeDecodeError:
-                # 第一个候选被占用/编码异常时不要直接放弃：下一个候选（auxdir 或
-                # 根目录）可能仍是可读的有效副本，继续尝试。
-                continue
-        return ""
-
-    def prepare_aux_out_snapshots(self):
-        return self._read_aux_like(".aux"), self._read_aux_like(".out")
-
-    @staticmethod
-    def _normalize_aux_like(content: str) -> str:
-        """兼容旧类方法入口；规则本体在 ``signals.normalize_aux_like``。"""
-        return normalize_aux_like(content)
-
-    def _normalized(self, suffix: str) -> str:
-        """当前 ``<jobname><suffix>`` 的归一化快照（同一轮次只算一次）。
-
-        ``aux_changed_judgment``、``out_changed_judgment``、``state_fingerprint``
-        原先各算一遍；归一化对每一行要做 4 次 ``fullmatch``，是纯 CPU 的重复劳动。
-        """
-        return self._cached(
-            "normalized",
-            suffix,
-            lambda: normalize_aux_like(self._read_aux_like(suffix)),
-        )
-
-    def aux_changed_judgment(self, aux_content_old):
-        current = self._normalized(".aux")
-        return current != normalize_aux_like(aux_content_old)
-
-    def out_changed_judgment(self, out_content_old):
-        current = self._normalized(".out")
-        return current != normalize_aux_like(out_content_old)
-
+class DetectorLogMixin:
     def _read_log_content(self, log_path=None) -> str:
         """读取 .log 内容；文件缺失或读取异常时返回空串。"""
         if log_path is None:
@@ -504,8 +501,6 @@ class CompilationDetector:
             return self._cached_text(Path(log_path))
         except OSError, UnicodeDecodeError:
             return ""
-
-    # ------------------------------------------------------------ 日志事实
 
     def log_facts(self, log_path=None) -> LogFacts:
         """一次算出日志的签名、permanent/transient 分类与残留提示。
@@ -743,3 +738,13 @@ class CompilationDetector:
             latex_compilation_times_bib=times_bib,
             log_signature=log_signature,
         )
+
+
+class CompilationDetector(
+    DetectorCacheAuxMixin,
+    DetectorBibMixin,
+    DetectorIndexMixin,
+    DetectorLogMixin,
+):
+    """六维检测 facade：方法按缓存/文献/索引/日志拆到 mixin，公开 API 不变。"""
+
