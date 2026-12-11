@@ -3,9 +3,9 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from pytexmk.base.console import console
 from pytexmk.base.exit import EXIT_ERROR, PyTeXMKError
 from pytexmk.base.i18n import set_language
+from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.io.file_ops import atomic_write_text
 
 from .draft import add_draft_option, remove_draft_option
@@ -155,19 +155,29 @@ class MainFileOperation:
         args_document: str,
         main_files_in_root: list[str],
         all_magic_comments: dict[str, dict[str, str]],
+        *,
+        output: OutputPort | None = None,
     ) -> str:
+        out = output or NULL_OUTPUT
         project_name = ""
         current_path = Path.cwd()
 
         if args_document:
             project_name = args_document
             project_name = self.check_project_name(main_files_in_root, project_name, ".tex")
-            console.print(_("通过命令行命令指定待编译主文件为: ") + f"[bold cyan]{project_name}")
+            out.segments(
+                [(_("通过命令行命令指定待编译主文件为: "), "plain"), (project_name, "bold cyan")]
+            )
             return project_name
 
         if len(main_files_in_root) == 1:
             project_name = main_files_in_root[0]
-            console.print(_("通过根目录下唯一主文件指定待编译主文件为: ") + f"[bold cyan]{project_name}.tex")
+            out.segments(
+                [
+                    (_("通过根目录下唯一主文件指定待编译主文件为: "), "plain"),
+                    (f"{project_name}.tex", "bold cyan"),
+                ]
+            )
             return project_name
 
         if "root" in all_magic_comments:
@@ -178,7 +188,12 @@ class MainFileOperation:
                 check_file = self.check_project_name(main_files_in_root, root_value, ".tex")
                 if file_path == check_file:
                     project_name = check_file
-                    console.print(_("通过魔法注释 % !TEX root 指定待编译主文件为: ") + f"[bold cyan]{project_name}.tex")
+                    out.segments(
+                        [
+                            (_("通过魔法注释 % !TEX root 指定待编译主文件为: "), "plain"),
+                            (f"{project_name}.tex", "bold cyan"),
+                        ]
+                    )
                     return project_name
                 else:
                     self.logger.warning(
@@ -195,9 +210,15 @@ class MainFileOperation:
             for file in main_files_in_root:
                 if file == default_file:
                     project_name = file
-                    console.print(
-                        _('通过默认文件名 "%(args)s.tex" 指定待编译主文件为: ') % {"args": default_file}
-                        + f"[bold cyan]{project_name}.tex"
+                    out.segments(
+                        [
+                            (
+                                _('通过默认文件名 "%(args)s.tex" 指定待编译主文件为: ')
+                                % {"args": default_file},
+                                "plain",
+                            ),
+                            (f"{project_name}.tex", "bold cyan"),
+                        ]
                     )
                     return project_name
                 else:

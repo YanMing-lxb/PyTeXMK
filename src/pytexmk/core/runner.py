@@ -33,9 +33,9 @@ import shlex
 import shutil
 from pathlib import Path
 
-from pytexmk.base.console import console
 from pytexmk.base.exit import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
+from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.core.detector import BibEngine
 from pytexmk.core.diagnostics import report_failure
 from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
@@ -237,8 +237,10 @@ class CompileLaTeX:
         jobname=None,
         max_extra_args=None,
         index_options: IndexOptions = DEFAULT_INDEX_OPTIONS,
+        output: OutputPort | None = None,
     ):
         self.logger = logging.getLogger(__name__)
+        self.output = output or NULL_OUTPUT
 
         self.project_name = project_name
         self.compiled_program = compiled_program
@@ -295,13 +297,12 @@ class CompileLaTeX:
         只会打印"日志里没有解析出 error 条目"，把原因彻底藏起来。
         """
         tail = "\n".join(output.strip().splitlines()[-12:]) if output else ""
-        console.print(
-            "[bold red]"
-            + _("索引工具执行失败: %(p)s") % {"p": program}
-            + "[/bold red]"
+        self.output.line(
+            _("索引工具执行失败: %(p)s") % {"p": program},
+            "bold red",
         )
         if tail:
-            console.print(tail, style="dim", markup=False)
+            self.output.line(tail, "dim")
         raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
     # ------------------------------------------------------------------ 命令构造

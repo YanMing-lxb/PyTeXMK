@@ -63,7 +63,7 @@ def _run(
         ),
     )
     if not pack_only:
-        monkeypatch.setattr(cli_build, "_compile", lambda *_: True)
+        monkeypatch.setattr(cli_build, "_compile", lambda *_, **__: True)
         args.submission_pack = args.force_rebuild = True
     cli_build.run(args, state)
 

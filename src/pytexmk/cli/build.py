@@ -21,7 +21,7 @@ from .state import WorkflowState
 
 _ = set_language("cli_workflow")
 
-def run(args, state: WorkflowState) -> None:
+def run(args, state: WorkflowState, *, output=None) -> None:
     """常规编译路径：修复 PDF / 只打包 / 完整编译（清理在 workflow 中单独分派）。"""
     if args.pdf_repair not in (None, False):
         repair = time_count(
@@ -46,7 +46,7 @@ def run(args, state: WorkflowState) -> None:
         getattr(args, "verbose", False)
     )
     with suppressed_output(quiet):
-        compiled = _compile(args, state)
+        compiled = _compile(args, state, output=output)
     if compiled and getattr(args, "submission_pack", False):
         run_submission_pack(args, state)
 
@@ -99,7 +99,7 @@ def _build_plan(state: WorkflowState, args) -> BuildPlan:
     )
 
 
-def _compile(args, state: WorkflowState) -> bool:
+def _compile(args, state: WorkflowState, *, output=None) -> bool:
     """执行一次完整编译：原生目录构建 → 编译 → 归档结果 → 诊断摘要。
 
     返回 True 表示当前 ``outdir`` 里有一对可用的 PDF/SyncTeX（无论是本次新编出来的，
@@ -139,20 +139,26 @@ def _compile(args, state: WorkflowState) -> bool:
             panel.postprocess()
         return True
 
-    _prepare_project_state(state, plan)
-    before = delivery.capture(plan)
-    _run_latex(plan, state)
+    _prepare_project_state(state, plan, output=output)
+    before = delivery.capture(plan, output=output)
+    _run_latex(plan, state, output=output)
 
     if not batch_child and panel is None:
         print_message(_("开始后处理"), "additional")
-    delivery.publish(plan, before, mover=state.tools.mro, runtime=state.stats.runtime_dict)
+    delivery.publish(
+        plan,
+        before,
+        mover=state.tools.mro,
+        runtime=state.stats.runtime_dict,
+        output=output,
+    )
     _finish_compile(state, plan)
     if panel is not None:
         panel.postprocess()
     return True
 
 
-def _prepare_project_state(state: WorkflowState, plan: BuildPlan) -> None:
+def _prepare_project_state(state: WorkflowState, plan: BuildPlan, *, output=None) -> None:
     """编译前整理辅助文件：原生目录直接写 auxdir，传统模式先搬到根目录。"""
     if state.build.native_build:
         # 原生目录构建：辅助文件直接由 TeX 写进 auxdir，不再往返搬运（3.7）
@@ -165,7 +171,7 @@ def _prepare_project_state(state: WorkflowState, plan: BuildPlan) -> None:
         )
         # 切换过 --no-native 的项目根目录会残留同名辅助文件，而 TeX 找输入时
         # 根目录优先于 auxdir —— 不清掉它们，`\printindex` 读到的就是旧 .ind。
-        delivery.sweep_stale_root_aux(plan)
+        delivery.sweep_stale_root_aux(plan, output=output)
         _repair_truncated_aux_files(state)
         _warn_if_last_compile_interrupted(state)
         return
@@ -199,13 +205,15 @@ def _prepare_project_state(state: WorkflowState, plan: BuildPlan) -> None:
         )
 
 
-def _run_latex(plan: BuildPlan, state: WorkflowState) -> None:
+def _run_latex(plan: BuildPlan, state: WorkflowState, *, output=None) -> None:
     """调用主编译入口 run，并把运行时计时回填到 CLI 状态。
 
     批次子项目（``_batch_child``）与投稿包编译段（``submission_pack``）的
     quiet 开关已在 ``_build_plan`` 固化，这里不再重复判断。
     """
-    outcome = build_engine.run(plan, round_callback=state.stats.round_callback)
+    outcome = build_engine.run(
+        plan, round_callback=state.stats.round_callback, output=output
+    )
     state.stats.runtime_dict.update(outcome.runtime)
 
 

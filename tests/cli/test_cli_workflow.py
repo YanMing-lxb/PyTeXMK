@@ -55,7 +55,9 @@ def wired(monkeypatch):
         lambda args, cp, logger: calls.append("build") or state,
     )
     monkeypatch.setattr(
-        workflow.bootstrap, "resolve_target", lambda a, s: calls.append("resolve_target")
+        workflow.bootstrap,
+        "resolve_target",
+        lambda a, s, **kwargs: calls.append("resolve_target"),
     )
     monkeypatch.setattr(
         workflow.bootstrap, "resolve_clean_target", lambda a, s: calls.append("resolve_clean")
@@ -67,7 +69,9 @@ def wired(monkeypatch):
     monkeypatch.setattr(
         workflow.cli_clean, "clean_recursive", lambda a, s: calls.append("clean_recursive")
     )
-    monkeypatch.setattr(workflow.cli_build, "run", lambda a, s: calls.append("run"))
+    monkeypatch.setattr(
+        workflow.cli_build, "run", lambda a, s, **kwargs: calls.append("run")
+    )
     monkeypatch.setattr(workflow.cli_build, "finalize", lambda s: calls.append("finalize"))
     monkeypatch.setattr(
         workflow.cli_build,
@@ -351,7 +355,7 @@ def pack_spy(monkeypatch):
 
     calls: list[str] = []
     monkeypatch.setattr(
-        cli_build, "_compile", lambda a, s: calls.append("compile") or True
+        cli_build, "_compile", lambda a, s, **kwargs: calls.append("compile") or True
     )
     monkeypatch.setattr(
         cli_build, "run_submission_pack", lambda a, s: calls.append("pack")
@@ -382,7 +386,7 @@ def test_sp_compile_chatter_suppressed_by_default(monkeypatch, capsys):
 
     calls: list[str] = []
 
-    def fake_compile(a, s):
+    def fake_compile(a, s, **kwargs):
         console.print("SP_CHATTER")
         calls.append("compile")
         return True

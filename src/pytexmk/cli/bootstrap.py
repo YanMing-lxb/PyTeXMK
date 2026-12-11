@@ -137,10 +137,14 @@ def _apply_quiet_mode(state: WorkflowState, args) -> None:
         state.project.non_quiet = not config_quiet
 
 
-def resolve_target(args, state: WorkflowState) -> None:
+def resolve_target(args, state: WorkflowState, *, output=None) -> None:
     """决定本次要处理的目标：待编译的主文件名。"""
     state.project.project_name = state.tools.mfo.get_main_file(
-        state.project.default_file, args.document, state.project.main_files_in_root, state.project.all_magic_comments
+        state.project.default_file,
+        args.document,
+        state.project.main_files_in_root,
+        state.project.all_magic_comments,
+        output=output,
     )
     state.project.output_name = state.project.project_name
 

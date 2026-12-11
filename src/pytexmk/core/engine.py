@@ -38,7 +38,7 @@ import json
 from dataclasses import dataclass, replace
 
 from pytexmk.base.i18n import set_language
-from pytexmk.base.messages import print_compile_report, print_compile_separator, print_message
+from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.base.timing import ordinal, time_count
 from pytexmk.base.version import __version__
 from pytexmk.core.project import MainFileOperation, standardize_name
@@ -179,7 +179,15 @@ def _convergence_stop_reason(
 # --------------------------------------------------------------------------------
 # 整体进行编译
 # --------------------------------------------------------------------------------
-def _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict, *, quiet=False) -> None:
+def _run_xdv_if_needed(
+    compiled_program,
+    native,
+    compile_model,
+    runtime_dict,
+    *,
+    quiet=False,
+    output: OutputPort | None = None,
+) -> None:
     """XeLaTeX 传统两段式：**非 native** 时才需要 dvipdfmx 把 `.xdv` 转 PDF。
 
     判断集中在这一处：漏过 `not native` 时，native 构建（xelatex 直接输出 PDF、
@@ -189,7 +197,7 @@ def _run_xdv_if_needed(compiled_program, native, compile_model, runtime_dict, *,
     if compiled_program != "XeLaTeX" or native:
         return
     if not quiet:
-        print_message(_("DVIPDFMX 编译"), "running")
+        (output or NULL_OUTPUT).message(_("DVIPDFMX 编译"), "running")
     runtime_dict["dvipdfmx"] = time_count(compile_model.compile_xdv).seconds
 
 
@@ -206,13 +214,14 @@ class BuildOutcome:
     rounds: int
 
 
-def run(plan: BuildPlan, *, round_callback=None) -> BuildOutcome:
+def run(plan: BuildPlan, *, round_callback=None, output: OutputPort | None = None) -> BuildOutcome:
     """主编译唯一入口：草稿模式、多轮 LaTeX/Bib/Index 编译、统计时长。
 
     全部输入来自 ``plan``；返回 ``BuildOutcome`` 只做事实汇报，不参与判定。
     ``shell_escape="auto"`` 在这里一次性解析成 bool 并写回计划，后续
     （编译、构建指纹）读到的都是同一个生效值，不会出现“探测一次、落盘另一个”。
     """
+    out = output or NULL_OUTPUT
     max_extra = DEFAULT_MAX_EXTRA_COMPILATIONS if plan.max_extra is None else int(plan.max_extra)
 
     if str(plan.shell_escape).lower() == "auto":
@@ -242,6 +251,7 @@ def run(plan: BuildPlan, *, round_callback=None) -> BuildOutcome:
         interaction=plan.interaction,
         jobname=paths.jobname,
         index_options=plan.index,
+        output=out,
     )
     detector = compile_model.detector
 
@@ -252,6 +262,7 @@ def run(plan: BuildPlan, *, round_callback=None) -> BuildOutcome:
             detector,
             max_extra=max_extra,
             round_callback=round_callback,
+            output=out,
         )
     finally:
         # C3：草稿模式必须自愈。无论是正常结束、编译失败调用 exit_pytexmk，
@@ -259,7 +270,14 @@ def run(plan: BuildPlan, *, round_callback=None) -> BuildOutcome:
         MFO.restore_draft()
 
 
-def _run_pythontex_if_present(compile_model, runtime_dict, compiled_program, *, quiet=False) -> bool:
+def _run_pythontex_if_present(
+    compile_model,
+    runtime_dict,
+    compiled_program,
+    *,
+    quiet=False,
+    output: OutputPort | None = None,
+) -> bool:
     """若首轮 LaTeX 生成了 ``.pytxcode``，先跑 pythontex，再补一轮 LaTeX。
 
     pythontex 是「LaTeX → pythontex → LaTeX」的三段式流程；不补最后一轮
@@ -268,11 +286,12 @@ def _run_pythontex_if_present(compile_model, runtime_dict, compiled_program, *, 
     """
     if not compile_model.has_pythontex_code():
         return False
+    out = output or NULL_OUTPUT
     if not quiet:
-        print_message(_("pythontex 处理代码块"), "running")
+        out.message(_("pythontex 处理代码块"), "running")
     runtime_dict["pythontex"] = time_count(compile_model.compile_pythontex).seconds
     if not quiet:
-        print_message(_("pythontex 后重新编译 LaTeX"), "running")
+        out.message(_("pythontex 后重新编译 LaTeX"), "running")
     runtime_dict["latex_after_pythontex"] = time_count(compile_model.compile_tex).seconds
     return True
 
@@ -284,12 +303,14 @@ def _run_impl(
     *,
     max_extra,
     round_callback=None,
+    output: OutputPort | None = None,
 ):
     """``run`` 的实际主体（拆出来才能用 try/finally 包住草稿模式自愈）。
 
     ``plan.quiet`` 用于批量子项目：抑制阶段横幅、每轮检测报告与收尾横幅，
     不影响编译行为、计时落盘与退出码。
     """
+    out = output or NULL_OUTPUT
     runtime_dict: dict[str, float] = {}
     quiet = plan.quiet
     fingerprint_options = build_options(plan, compile_model, max_extra)
@@ -309,7 +330,7 @@ def _run_impl(
 
     # 首次编译 LaTeX 文档
     if not quiet:
-        print_message(_("1 次 %(args)s 编译") % {"args": plan.engine}, "running")
+        out.message(_("1 次 %(args)s 编译") % {"args": plan.engine}, "running")
     runtime_Latex = time_count(
         compile_model.compile_tex,
     ).seconds
@@ -321,7 +342,9 @@ def _run_impl(
 
     # PythonTeX 的中间代码只会在首轮 LaTeX 后出现；先处理并补一轮 LaTeX，
     # 再进入常规六维检测，避免用户拿到代码块未展开的 PDF。
-    _run_pythontex_if_present(compile_model, runtime_dict, plan.engine, quiet=quiet)
+    _run_pythontex_if_present(
+        compile_model, runtime_dict, plan.engine, quiet=quiet, output=out
+    )
     detector.invalidate_cache()
 
     # 首次编译后：run_full_detection 聚合 6 维检测 + 返回子步骤 schedule 所需值
@@ -375,13 +398,13 @@ def _run_impl(
             return
         if needs_bib:
             if not quiet:
-                print_message(_("%(args)s 编译文献") % {"args": det.bib_engine}, "running")
+                out.message(_("%(args)s 编译文献") % {"args": det.bib_engine}, "running")
             runtime_bib = time_count(compile_model.compile_bib, det.bib_engine).seconds
             _record_tool_time("bib", det.bib_engine, runtime_bib)
             tools_pending = True
         if needs_bib2gls:
             if not quiet:
-                print_message(_("bib2gls 编译术语表"), "running")
+                out.message(_("bib2gls 编译术语表"), "running")
             runtime_b2g = time_count(compile_model.compile_bib2gls).seconds
             runtime_dict["bib2gls"] = round(runtime_dict.get("bib2gls", 0.0) + runtime_b2g, 4)
             bib2gls_done = True
@@ -400,7 +423,7 @@ def _run_impl(
             return
         for cmd in det.index_run_cmds:
             if not quiet:
-                print_message(_("%(args)s 编译") % {"args": cmd[0]}, "running")
+                out.message(_("%(args)s 编译") % {"args": cmd[0]}, "running")
             runtime_index = time_count(compile_model.compile_index, cmd).seconds
             _record_tool_time("index", cmd[0], runtime_index)
             tools_pending = True
@@ -422,8 +445,8 @@ def _run_impl(
     stop_reason = _first_round_stop_reason(dims, tools_pending)
 
     if not quiet:
-        print_compile_separator()
-        print_compile_report(
+        out.separator()
+        out.compile_report(
             round_index=1,
             next_extra_compilations=latex_compilation_times,
             total_compilations=1,
@@ -449,7 +472,7 @@ def _run_impl(
 
         # 执行本轮 LaTeX 编译
         if not quiet:
-            print_message(
+            out.message(
                 _("%(args1)s 次 %(args2)s 编译") % {"args1": str(current_times), "args2": plan.engine},
                 "running",
             )
@@ -494,8 +517,8 @@ def _run_impl(
             stop_reason = "limit"
 
         if not quiet:
-            print_compile_separator()
-            print_compile_report(
+            out.separator()
+            out.compile_report(
                 round_index=current_times,
                 next_extra_compilations=latex_compilation_times,
                 total_compilations=total_compilations,
@@ -509,7 +532,9 @@ def _run_impl(
             break
 
     # 编译完成, 开始判断编译 XDV 文件
-    _run_xdv_if_needed(plan.engine, plan.native, compile_model, runtime_dict, quiet=quiet)
+    _run_xdv_if_needed(
+        plan.engine, plan.native, compile_model, runtime_dict, quiet=quiet, output=out
+    )
     detector.invalidate_cache()
 
     # 停止原因的最终归一化：空串绝不能落到“stable”。
@@ -528,17 +553,17 @@ def _run_impl(
 
     if not compile_model.verify_pdf_exists():
         if not quiet:
-            print_message(_("未检测到编译输出的 PDF，请检查日志"), "warning")
+            out.message(_("未检测到编译输出的 PDF，请检查日志"), "warning")
 
     # 显示编译过程中关键信息
     if not quiet:
-        print_message(_("完成所有编译"), "success")
+        out.message(_("完成所有编译"), "success")
 
     # 收尾提示：把"再编译也消不掉"的警告明确告诉用户，避免用户以为是编译流程的问题
     residual_notes = detector.residual_warnings()
     if residual_notes and not quiet:
         for note in residual_notes:
-            print_message(_("未能消除：%(args)s") % {"args": note}, "additional")
+            out.message(_("未能消除：%(args)s") % {"args": note}, "additional")
 
     # 落盘构建基线：产物摘要 + 收敛标记 + 源快照 + 构建参数指纹。
     # 有了它，下次运行时"源文件是否变过"无需再编一轮就能判断。

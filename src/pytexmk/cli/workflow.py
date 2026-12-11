@@ -13,6 +13,7 @@ from ..config import ConfigParser
 from . import bootstrap, cli_batch, cli_early, cli_watch
 from . import build as cli_build
 from . import clean as cli_clean
+from .output import RichOutput
 from .state import WorkflowState
 
 _ = set_language("cli_workflow")
@@ -76,6 +77,7 @@ def _run_workflow(
     root_cwd = Path.cwd()
     state = bootstrap.bootstrap(args, cp, logger)
     state.context.root_cwd = root_cwd
+    output = RichOutput()
     # 回挂 state 供批次子项目（-ap）读取解析后的主文件/引擎/诊断计数；
     # 单独编译不读该属性，不影响既有流程。
     args._batch_state = state
@@ -97,12 +99,12 @@ def _run_workflow(
             bootstrap.apply_magic_comments(state)
             cli_clean.clean_recursive(args, state)
         else:
-            bootstrap.resolve_target(args, state)
+            bootstrap.resolve_target(args, state, output=output)
             bootstrap.apply_magic_comments(state)
             cli_clean.clean_main(args, state)
         return
 
-    bootstrap.resolve_target(args, state)
+    bootstrap.resolve_target(args, state, output=output)
     bootstrap.apply_magic_comments(state)
 
     # -r：只从最近一次编译日志生成报告，不进入编译流程。
@@ -125,6 +127,6 @@ def _run_workflow(
     if before_build is not None:
         before_build(state)
     if state.project.project_name:
-        cli_build.run(args, state)
+        cli_build.run(args, state, output=output)
 
     cli_build.finalize(state)

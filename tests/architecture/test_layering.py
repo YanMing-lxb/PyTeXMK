@@ -121,6 +121,23 @@ def test_core_has_no_cli_argparse_rich_or_sys_exit():
     assert not violations, "core 层越过边界：\n" + "\n".join(violations)
 
 
+def test_core_migrated_modules_do_not_import_terminal_ui():
+    """S12a 已迁移的 core 模块只依赖 OutputPort，不直接绑定终端实现。"""
+    migrated = (
+        "core/engine.py",
+        "core/delivery.py",
+        "core/project.py",
+        "core/runner.py",
+    )
+    violations: list[str] = []
+    for relative in migrated:
+        path = PACKAGE_ROOT / relative
+        for target, _names in _imports(path):
+            if target in {"base.console", "base.messages"}:
+                violations.append(f"{relative} 导入 {target}")
+    assert not violations, "core 迁移模块仍直接依赖终端：\n" + "\n".join(violations)
+
+
 def test_no_private_imports_across_layer_packages():
     """跨层只走公开符号；同一层/同一子包内部允许私有协作。"""
     violations: list[str] = []

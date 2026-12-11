@@ -21,9 +21,9 @@ import filecmp
 from dataclasses import dataclass
 from pathlib import Path
 
-from pytexmk.base.console import console
 from pytexmk.base.exit import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
+from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.base.timing import time_count
 from pytexmk.io import layout
 from pytexmk.io.file_ops import FileMoveRemoveManager
@@ -110,7 +110,7 @@ def named_index_aux(
     return tuple(names)
 
 
-def capture(plan: BuildPlan) -> dict[str, tuple]:
+def capture(plan: BuildPlan, *, output: OutputPort | None = None) -> dict[str, tuple]:
     """记录编译落点的同名产物，供归档识别本轮新文件。"""
     source = Path(plan.auxdir if plan.native else ".")
     try:
@@ -119,7 +119,7 @@ def capture(plan: BuildPlan) -> dict[str, tuple]:
             if (signature := _output_signature(source / name)) is not None
         }
     except OSError as exc:
-        _fail(plan, _("无法读取编译产物: ") + str(exc))
+        _fail(plan, _("无法读取编译产物: ") + str(exc), output=output)
 
 
 def publish(
@@ -129,14 +129,22 @@ def publish(
     mover: FileMoveRemoveManager | None = None,
     runtime: dict | None = None,
     archive_aux: bool = True,
+    output: OutputPort | None = None,
 ) -> None:
     """归档本轮写入的 PDF/SyncTeX，并校验可交付结果。"""
-    after = capture(plan)
+    after = capture(plan, output=output)
     produced = [name for name, signature in after.items() if signature != before.get(name)]
     if _engine_reported_no_pages(plan):
         produced.clear()
-    result = archive(plan, produced, mover=mover, runtime=runtime, archive_aux=archive_aux)
-    validate(plan, result)
+    result = archive(
+        plan,
+        produced,
+        mover=mover,
+        runtime=runtime,
+        archive_aux=archive_aux,
+        output=output,
+    )
+    validate(plan, result, output=output)
 
 
 def _engine_reported_no_pages(plan: BuildPlan) -> bool:
@@ -170,8 +178,10 @@ def archive(
     mover: FileMoveRemoveManager | None = None,
     runtime: dict | None = None,
     archive_aux: bool = True,
+    output: OutputPort | None = None,
 ) -> ArchiveResult:
     """把 PDF / SyncTeX 从编译落点搬到 outdir，返回可核对的归档结果。"""
+    out = output or NULL_OUTPUT
     mover = mover if mover is not None else FileMoveRemoveManager()
     jobname = _jobname(plan)
     # 若 outdir 与源目录是同一个目录，跳过搬移 —— 否则 src 与 dest 是同一文件，
@@ -187,13 +197,12 @@ def archive(
     pdf_published = False
     same_dir = same_directory(archive_src, plan.outdir)
     if same_dir:
-        console.print(
-            "[yellow]"
-            + _("输出目录与辅助目录相同，%(p)s 已在目标位置，跳过归档") % {"p": archived}
-            + "[/yellow]"
+        out.line(
+            _("输出目录与辅助目录相同，%(p)s 已在目标位置，跳过归档") % {"p": archived},
+            "yellow",
         )
     elif had_pdf:
-        console.print("[yellow]" + _("归档 %(p)s 到输出目录...") % {"p": archived} + "[/yellow]")
+        out.line(_("归档 %(p)s 到输出目录...") % {"p": archived}, "yellow")
         pdf_move = time_count(
             mover.move_specific_files, [pdf_in_src.name], archive_src, plan.outdir
         )
@@ -213,7 +222,7 @@ def archive(
     if archive_aux and not plan.native:
         # 本轮新建的命名索引（首次出现的主干）只有编译后才在磁盘上看到
         aux_files = named_index_aux(plan.auxdir, jobname, plan.aux_files)
-        console.print("[yellow]" + _("移动辅助文件到辅助目录...") + "[/yellow]")
+        out.line(_("移动辅助文件到辅助目录..."), "yellow")
         runtime_move_aux_auxdir = time_count(
             mover.move_specific_files, list(aux_files), ".", plan.auxdir
         ).seconds
@@ -225,20 +234,23 @@ def archive(
     leftover = pdf_in_src if had_pdf and not same_dir and pdf_in_src.exists() else None
     if had_pdf and not same_dir and moved != len(delivered) and leftover is None:
         if pdf_published:
-            discard_stale_synctex(plan)
-        _fail(plan, _("编译产物未能完整归档: ") + str(plan.outdir))
+            discard_stale_synctex(plan, output=out)
+        _fail(plan, _("编译产物未能完整归档: ") + str(plan.outdir), output=out)
     if had_pdf and leftover is None:
-        discard_stale_synctex(plan, keep=tuple(delivered))
+        discard_stale_synctex(plan, keep=tuple(delivered), output=out)
     return ArchiveResult(had_pdf=had_pdf, moved=moved, source_pdf=leftover)
 
 
-def validate(plan: BuildPlan, result: ArchiveResult) -> None:
+def validate(
+    plan: BuildPlan, result: ArchiveResult, *, output: OutputPort | None = None
+) -> None:
     """归档后的硬校验：产物必须是**本轮的、完整的、有页面的** PDF。
 
     旧实现只查 outdir 里“有没有同名文件”。于是：搬移失败时看的是旧 PDF；
     编译没产出 PDF 时看的是上一轮 PDF；被覆盖成文本的文件也照样算成功。
     归档结果必须包含本轮写入的 PDF，且文件可解析并至少有一页。
     """
+    out = output or NULL_OUTPUT
     jobname = _jobname(plan)
     out_pdf = Path(plan.outdir) / f"{jobname}.pdf"
     if result.source_pdf is not None:
@@ -246,10 +258,11 @@ def validate(plan: BuildPlan, result: ArchiveResult) -> None:
             plan,
             _("编译产物归档失败：%(p)s 仍留在 %(s)s（可能被占用或目录不可写）")
             % {"p": out_pdf, "s": result.source_pdf.parent},
+            output=out,
         )
 
     if not result.had_pdf:
-        _fail(plan, _("本轮编译没有生成新 PDF: ") + str(out_pdf))
+        _fail(plan, _("本轮编译没有生成新 PDF: ") + str(out_pdf), output=out)
     status = inspect_pdf(out_pdf)
     if not status.ok:
         reason_text = {
@@ -263,15 +276,15 @@ def validate(plan: BuildPlan, result: ArchiveResult) -> None:
         _fail(
             plan,
             _("编译产物校验失败: %(p)s（%(r)s）") % {"p": out_pdf, "r": reason_text},
+            output=out,
         )
 
     out_sync = _find_synctex_sidecar(plan.outdir, jobname)
     if plan.synctex and out_sync is None:
-        console.print(
-            "[yellow]"
-            + _("提示：输出目录里缺少 SyncTeX 定位文件（%(n)s.synctex 或 .synctex.gz），编辑器将无法反向跳转")
-            % {"n": jobname}
-            + "[/yellow]"
+        out.line(
+            _("提示：输出目录里缺少 SyncTeX 定位文件（%(n)s.synctex 或 .synctex.gz），编辑器将无法反向跳转")
+            % {"n": jobname},
+            "yellow",
         )
 
 
@@ -284,13 +297,15 @@ def _find_synctex_sidecar(outdir: str | Path, jobname: str) -> Path | None:
     return None
 
 
-def _fail(plan: BuildPlan, message: str) -> None:
+def _fail(
+    plan: BuildPlan, message: str, *, output: OutputPort | None = None
+) -> None:
     """产物不可交付时统一以 ``EXIT_COMPILE_FAILED`` 结束。
 
     先作废构建基线、再打印红字；退出码说明由 CLI 边界打印，顺序与旧实现一致。
     """
     discard_build_state(plan.auxdir, _jobname(plan))
-    console.print("[bold red]" + message + "[/bold red]")
+    (output or NULL_OUTPUT).line(message, "bold red")
     raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
 
@@ -306,7 +321,12 @@ def record_output_digests(plan: BuildPlan) -> None:
         BuildState(plan.auxdir, jobname).record_outputs(pdf, sync)
 
 
-def discard_stale_synctex(plan: BuildPlan, *, keep: tuple[str, ...] = ()) -> None:
+def discard_stale_synctex(
+    plan: BuildPlan,
+    *,
+    keep: tuple[str, ...] = (),
+    output: OutputPort | None = None,
+) -> None:
     """新 PDF 已归档，清掉未随它生成的同名 SyncTeX。"""
     name = _jobname(plan)
     if not name:
@@ -319,7 +339,11 @@ def discard_stale_synctex(plan: BuildPlan, *, keep: tuple[str, ...] = ()) -> Non
         try:
             path.unlink(missing_ok=True)
         except OSError as exc:
-            _fail(plan, _("无法清除旧 SyncTeX: ") + f"{path}: {exc}")
+            _fail(
+                plan,
+                _("无法清除旧 SyncTeX: ") + f"{path}: {exc}",
+                output=output,
+            )
 
 
 def same_bytes(left: Path, right: Path) -> bool:
@@ -330,7 +354,7 @@ def same_bytes(left: Path, right: Path) -> bool:
         return False
 
 
-def sweep_stale_root_aux(plan: BuildPlan) -> None:
+def sweep_stale_root_aux(plan: BuildPlan, *, output: OutputPort | None = None) -> None:
     """native 构建前清掉根目录里残留的索引类辅助文件。
 
     TeX 找输入文件时根目录优先于 ``-output-directory``：如果之前用过
@@ -340,6 +364,7 @@ def sweep_stale_root_aux(plan: BuildPlan) -> None:
     auxdir 还没有就把它挪进去。
     """
     auxdir = Path(plan.auxdir)
+    out = output or NULL_OUTPUT
     # `auxdir = "."`（或等价路径）时，根目录副本与辅助目录里的就是同一批文件：
     # 旧实现把 main.ind 移进 "."（自己搬给自己）后又被删除，有效索引直接消失。
     if same_directory(auxdir, "."):
@@ -361,18 +386,18 @@ def sweep_stale_root_aux(plan: BuildPlan) -> None:
                 ):
                     # 同名但内容不同：根目录这份可能是用户手写的样式文件，
                     # 删掉就再也回不来了。保留并明确告知，让用户自己决定。
-                    console.print(
-                        "[yellow]"
-                        + _(
+                    out.line(
+                        _(
                             "根目录 %(f)s 与辅助目录同名但内容不同，已保留（疑似手写样式文件）"
                         )
-                        % {"f": name}
-                        + "[/yellow]"
+                        % {"f": name},
+                        "yellow",
                     )
                     continue
                 root_copy.unlink()
-                console.print(
-                    "[dim]" + _("清理根目录残留的辅助文件: %(f)s") % {"f": name} + "[/dim]"
+                out.line(
+                    _("清理根目录残留的辅助文件: %(f)s") % {"f": name},
+                    "dim",
                 )
             else:
                 auxdir.mkdir(parents=True, exist_ok=True)
