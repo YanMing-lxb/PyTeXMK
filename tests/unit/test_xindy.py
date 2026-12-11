@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 
 from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
-from pytexmk.core import runner as compile_module
+from pytexmk.core import external_tools as compile_module
+from pytexmk.core import xindy as xindy_module
 from pytexmk.core.runner import (
     CompileLaTeX,
     absolutize_xindy_tokens,
     is_xindy_command,
-    xindy_fallback_workdirs,
 )
 from pytexmk.io.process import SubprocessFailedError
 
@@ -51,8 +51,8 @@ def test_absolutize_xindy_tokens_keeps_missing_input_relative(tmp_path):
 
 
 def test_xindy_fallback_workdirs_non_windows(monkeypatch):
-    monkeypatch.setattr(compile_module.os, "name", "posix")
-    assert xindy_fallback_workdirs() == []
+    monkeypatch.setattr(xindy_module.os, "name", "posix")
+    assert xindy_module.xindy_fallback_workdirs() == []
 
 
 def _make_compiler(auxdir: Path) -> CompileLaTeX:
@@ -189,15 +189,15 @@ def test_xindy_perl_command_prefers_install_script(monkeypatch, tmp_path):
     script = tmp_path / "texmfs" / "install" / "scripts" / "xindy" / "xindy.pl"
     script.parent.mkdir(parents=True)
     script.write_text("#", encoding="utf-8")
-    monkeypatch.setattr(compile_module.shutil, "which", lambda name: {
+    monkeypatch.setattr(xindy_module.shutil, "which", lambda name: {
         "xindy": str(executable), "perl": "/usr/bin/perl",
     }.get(name))
 
-    command = compile_module.xindy_perl_command(BASE_TOKENS)
+    command = xindy_module.xindy_perl_command(BASE_TOKENS)
     assert command is not None
     assert command[0] == "/usr/bin/perl"
     assert command[1] == str(script)
     assert command[2:] == BASE_TOKENS[1:]
 
-    monkeypatch.setattr(compile_module.shutil, "which", lambda name: str(executable) if name == "xindy" else None)
-    assert compile_module.xindy_perl_command(BASE_TOKENS) is None
+    monkeypatch.setattr(xindy_module.shutil, "which", lambda name: str(executable) if name == "xindy" else None)
+    assert xindy_module.xindy_perl_command(BASE_TOKENS) is None

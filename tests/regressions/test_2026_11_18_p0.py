@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 
 from pytexmk.core.detector import CompilationDetector
+from pytexmk.core.external_tools import strip_wrapping_quotes
 from pytexmk.core.indextools import INDEX_REGISTRY, quote_cmd_path
 from pytexmk.core.project import MainFileOperation
-from pytexmk.core.runner import CompileLaTeX
 
 
 def _detector(tmp_path: Path, aux: Path) -> CompilationDetector:
@@ -82,7 +82,7 @@ def test_index_command_keeps_windows_backslashes():
     ist = r"C:\Program Files\texmf\nomencl.ist"
     command_text = f"makeindex -s {quote_cmd_path(ist)} -o main.nls main.nlo"
     tokens = [
-        CompileLaTeX._strip_wrapping_quotes(tok)
+        strip_wrapping_quotes(tok)
         for tok in shlex.split(command_text, posix=False)
     ]
     assert tokens == ["makeindex", "-s", ist, "-o", "main.nls", "main.nlo"]
