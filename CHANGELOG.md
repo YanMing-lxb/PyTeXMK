@@ -37,7 +37,7 @@
 - **五层重构（行为零变更）**：源码按 `cli → core → config → io → base` 重新分包；`submission.py`（2119 行）拆为 `core/submission/` 多文件（当前 7 个），`cli_compile.py`（1084 行）拆为 `cli/build.py` + `clean.py` + `pack.py`，`cli_workflow.py` 收窄为 130 行分派层。CLI 参数、配置格式、编译产物、面板文案与默认行为均未改变；四道闸与契约 golden 全绿。
 - **删除死能力**：移除 `pytexmk.synctex` 只读连通性自检模块（1.3.0 起无 CLI 入口，src 内零调用）；`.synctex` / `.synctex.gz` 作为**产物文件**的归档、复用与清理规则仍保留。
 - **架构闸启用**：新增 `tests/architecture/test_layering.py`（单向依赖 / core 边界 / 跨层私有导入）与 `test_module_size.py`（单文件 ≤ 750 行）。
-- **第二批结构收口（行为零变更）**：`io/process.py` 的展示层拆到 `io/command.py`（720 → 543 + 185 行）；`cli/cli_batch.py` 的命令构造与尾部日志拆到 `batch_command.py` / `batch_io.py`（676 → 490 行）；`core/submission/` 新增 `model.py` 下沉 `CompatReport` / `EmEntry` / `EmValidation` / `PackResult`，解除 `em → verify` 与 `verify → pack` 的类型依赖，包导出由 79 项收敛为 26 项。CLI 参数、配置格式、编译产物与默认行为不变。
+- **第二批结构收口（行为零变更）**：`io/process.py` 的展示层拆到 `io/command.py`（720 → 543 + 185 行）；`cli/cli_batch.py` 的命令构造与尾部日志拆到 `batch_command.py` / `batch_io.py`（676 → 490 行）；`core/submission/` 新增 `model.py` 下沉 `CompatReport` / `EmEntry` / `EmValidation` / `PackResult`，解除 `em → verify` 与 `verify → pack` 的类型依赖，包导出由 79 项收敛为 14 项。CLI 参数、配置格式、编译产物与默认行为不变。
 - **内部导入路径**：`pytexmk.cli.cli_workflow`、`pytexmk.cli.cli_context` 等旧深路径不再提供；包级属性访问（`from pytexmk import cli_workflow`）保留。CLI 参数、配置格式、编译产物与默认行为不受影响。
 
 ### 🚀 新增

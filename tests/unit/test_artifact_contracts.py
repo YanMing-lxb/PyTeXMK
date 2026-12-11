@@ -121,8 +121,8 @@ def test_zip_timestamp_switch_actually_changes_entries(tmp_path):
 
     fixed_zip = tmp_path / "fixed.zip"
     live_zip = tmp_path / "live.zip"
-    submission._write_zip(staging, ["a.tex"], fixed_zip, reproducible=True)
-    submission._write_zip(staging, ["a.tex"], live_zip, reproducible=False)
+    submission.pack._write_zip(staging, ["a.tex"], fixed_zip, reproducible=True)
+    submission.pack._write_zip(staging, ["a.tex"], live_zip, reproducible=False)
 
     with zipfile.ZipFile(fixed_zip) as archive:
         assert archive.infolist()[0].date_time == (1980, 1, 1, 0, 0, 0)
@@ -130,7 +130,7 @@ def test_zip_timestamp_switch_actually_changes_entries(tmp_path):
         assert archive.infolist()[0].date_time == (2020, 5, 6, 12, 0, 0)
 
     fixed_again = tmp_path / "fixed-again.zip"
-    submission._write_zip(staging, ["a.tex"], fixed_again, reproducible=True)
+    submission.pack._write_zip(staging, ["a.tex"], fixed_again, reproducible=True)
     assert fixed_zip.read_bytes() == fixed_again.read_bytes()
     assert live_zip.read_bytes() != fixed_zip.read_bytes()
 

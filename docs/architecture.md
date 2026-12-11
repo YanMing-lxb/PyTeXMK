@@ -129,7 +129,7 @@
 | `core/draft.py` | 47 | `\documentclass` 草稿选项纯文本规则 |
 | `core/state.py` | 309 | `BuildState` 构建基线持久化 |
 | `core/subprojects.py` | 526 | 子项目发现、标签、写回 |
-| `core/submission/` | 2252 | 投稿包六拆：`model` 106 / `collect` 215 / `compat` 188 / `verify` 434 / `em` 599 / `pack` 657 / `__init__` 53 |
+| `core/submission/` | 2230 | 投稿包六拆：`model` 106 / `collect` 215 / `compat` 188 / `verify` 434 / `em` 599 / `pack` 657 / `__init__` 31 |
 
 ### 3.3 config（L2）
 

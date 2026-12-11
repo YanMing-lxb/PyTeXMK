@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from pytexmk.base import i18n as language
-from pytexmk.core import submission as sub
 from pytexmk.core.submission import (
     EmPackError,
     EmValidation,
@@ -139,11 +138,11 @@ def test_unknown_suffix_flagged_in_warnings_and_guide(tmp_path):
 
 
 def test_invalid_flat_name_helper_classifies_blocking_names():
-    assert sub._invalid_flat_name("fig:1.png") is not None
-    assert sub._invalid_flat_name("a*b.pdf") is not None
-    assert sub._invalid_flat_name("CON.png") is not None
-    assert sub._invalid_flat_name("lpt1.tex") is not None
-    assert sub._invalid_flat_name("fig1.png") is None
+    assert _mod_em._invalid_flat_name("fig:1.png") is not None
+    assert _mod_em._invalid_flat_name("a*b.pdf") is not None
+    assert _mod_em._invalid_flat_name("CON.png") is not None
+    assert _mod_em._invalid_flat_name("lpt1.tex") is not None
+    assert _mod_em._invalid_flat_name("fig1.png") is None
 
 
 def test_em_flatten_blocks_illegal_char_name(tmp_path):
@@ -151,7 +150,7 @@ def test_em_flatten_blocks_illegal_char_name(tmp_path):
     root = tmp_path / "proj"
     root.mkdir()
     with pytest.raises(EmPackError) as exc:
-        sub._em_flatten(root, [root / "fig:1.png"])
+        _mod_em._em_flatten(root, [root / "fig:1.png"])
     assert any("fig:1.png" in item and "不接受" in item for item in exc.value.missing)
 
 
@@ -160,7 +159,7 @@ def test_em_flatten_blocks_windows_reserved_name(tmp_path):
     root = tmp_path / "proj"
     root.mkdir()
     with pytest.raises(EmPackError) as exc:
-        sub._em_flatten(root, [root / "CON.png"])
+        _mod_em._em_flatten(root, [root / "CON.png"])
     assert any("CON.png" in item and "保留名" in item for item in exc.value.missing)
 
 
@@ -290,7 +289,7 @@ def test_graphicspath_multiple_adjacent_dirs_all_resolved(tmp_path):
     root, aux, out = _layout(
         tmp_path, body, extra={"plots/bar.png": b"\x89PNG fake"}
     )
-    prefixes = [p.name for p in sub._graphics_prefixes(root, body)]
+    prefixes = [p.name for p in _mod_em._graphics_prefixes(root, body)]
     assert "plots" in prefixes
     result = _pack(root, aux, out)
     with zipfile.ZipFile(result.zip_path) as zf:
@@ -706,7 +705,7 @@ def test_default_validator_runs_validation_build_quiet(monkeypatch, tmp_path):
     monkeypatch.setattr(engine, "run", fake_run)
     unpacked = tmp_path / "unpacked"
     unpacked.mkdir()
-    sub._default_em_validator(
+    _mod_verify._default_em_validator(
         unpacked,
         "main",
         "PdfLaTeX",

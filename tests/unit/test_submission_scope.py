@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.core.submission import MissingFlsError, _fls_files, _require_fls
+from pytexmk.core.submission import MissingFlsError
+from pytexmk.core.submission.collect import _fls_files, _require_fls
 
 
 def _write_fls(root: Path, auxdir: Path, main_name: str, rel_inputs: list[str]) -> None:
