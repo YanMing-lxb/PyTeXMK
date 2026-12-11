@@ -1,4 +1,3 @@
-import atexit
 import logging
 import re
 from collections import defaultdict
@@ -8,9 +7,8 @@ from typing import Literal
 
 from pytexmk.base.errors import EXIT_ERROR, PyTeXMKError
 from pytexmk.base.i18n import set_language
-from pytexmk.io.file_ops import atomic_write_text
 
-from .draft import add_draft_option, remove_draft_option
+from .draft_lifecycle import DraftManager
 from .subprojects import has_magic
 
 _ = set_language("tex_project")
@@ -41,13 +39,7 @@ def standardize_name(compiled_program: str) -> str:
 class MainFileOperation:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
-        #: 草稿模式改写过的文件（进程内）；restore_draft 只负责把这些文件里的
-        #: draft 选项摘掉，不回写整份快照（快照会覆盖编译期间用户的其它编辑）
-        self._draft_modified: set[str] = set()
-        #: 跨进程草稿标记：只有 PyTeXMK 自己加过 draft 才写，下次编译据此自愈，
-        #: 不会把作者本来就想要的 draft 选项误删。
-        self._draft_marker: Path | None = None
-        self._draft_atexit_registered = False
+        self.drafts = DraftManager(self.logger)
 
     def check_project_name(self, main_files: list, check_project_name: str, suffix: str) -> str:
         path_obj = Path(check_project_name)
@@ -220,137 +212,13 @@ class MainFileOperation:
         project_name: str,
         enabled: bool,
         auxdir: str | Path = ".",
-    ):
-        """草稿模式开关：``enabled=True`` 临时加 draft，``False`` 只做崩溃自愈。
-
-        草稿状态不靠调用方两次“开/关”配对维持，只由一个布尔量表达：
-          * 开启时记录**被改写的文件**（不整份备份原文），在 ``auxdir`` 写
-            ``.pytexmk-draft`` 标记，并注册 ``atexit`` 兜底；
-          * 关闭由 ``restore_draft()`` 在当前内容上**精确摘除 draft 选项**
-            （编译期间用户对文件的其它修改不会被旧快照覆盖）；
-          * ``enabled=False`` 只消费上一次进程崩溃留下的标记：只恢复标记里
-            记录的文件，不碰作者自己写的 draft；没有标记就什么都不做。
-
-        旧实现用两个布尔量分工（``draft_run`` 管执行、``draft_judgement`` 管加不加），
-        调用方漏传一半就会静默失效，``-d`` 曾因此整条路径不生效。
-        """
-        marker = Path(auxdir) / ".pytexmk-draft"
-
-        if not enabled:
-            self._recover_from_marker(marker)
-            return
-
-        file_path = Path(f"{project_name}.tex")
-        self._draft_marker = marker
-        try:
-            marker.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_text(marker, f"{file_path.resolve()}\n")
-        except OSError as exc:
-            self.logger.warning(_("写入草稿标记失败，崩溃后可能无法自动恢复: ") + str(exc))
-        try:
-            with file_path.open("r", encoding="utf-8", newline="") as handle:
-                content = handle.read()
-            modified_content = add_draft_option(content)
-            if modified_content == content:
-                self.logger.info(_("未匹配到内容, 文件未修改."))
-                return
-            self._draft_modified.add(str(file_path))
-            atomic_write_text(file_path, modified_content)
-            self.logger.info(_("启用草稿模式"))
-            file_size = file_path.stat().st_size / 1024**2
-            self.logger.info(
-                _("处理文件: %(args)s, 文件大小: %(size).3f MB") % {"args": file_path.name, "size": file_size}
-            )
-            if not self._draft_atexit_registered:
-                atexit.register(self.restore_draft)
-                self._draft_atexit_registered = True
-
-        except FileNotFoundError:
-            self.logger.error(_("文件未找到: ") + file_path.name)
-        except PermissionError:
-            self.logger.error(_("权限错误: 无法读取或写入文件: ") + file_path.name)
-        except UnicodeError as exc:
-            self.logger.error(
-                _("草稿模式需要 UTF-8 源文件（请另存为 UTF-8）: ")
-                + f"{file_path.name} --> {exc}"
-            )
-        except OSError as e:
-            self.logger.error(_("更新草稿模式时出错: ") + str(e))
-        except re.error as e:
-            self.logger.error(_("草稿模式正则匹配出错: ") + str(e))
-
-    def _strip_draft_file(self, file_path: Path) -> bool:
-        """在单个文件上摘除 draft；返回 False 表示读/写失败、需要保留重试标记。"""
-        if not file_path.exists():
-            return True
-        try:
-            with file_path.open("r", encoding="utf-8", newline="") as handle:
-                content = handle.read()
-            cleaned = remove_draft_option(content)
-            if cleaned != content:
-                atomic_write_text(file_path, cleaned)
-                self.logger.info(_("关闭草稿模式"))
-            return True
-        except UnicodeError as exc:
-            self.logger.error(
-                _("关闭草稿模式失败：源文件不是有效 UTF-8（请另存为 UTF-8）: ")
-                + f"{file_path} --> {exc}"
-            )
-        except OSError as exc:
-            self.logger.error(_("关闭草稿模式失败: ") + str(exc))
-        return False
-
-    def _recover_from_marker(self, marker: Path) -> None:
-        """消费上一次崩溃留下的草稿标记，只恢复标记里记录的文件。
-
-        没有标记就什么都不做：作者自己写在 ``\\documentclass`` 里的 draft
-        不能被“自愈”误删。标记在恢复成功/文件不存在时都会删除，避免反复处理。
-        """
-        if not marker.is_file():
-            return
-        try:
-            name = marker.read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeError) as exc:
-            self.logger.warning(_("读取草稿标记失败: ") + str(exc))
-            return
-        if not name:
-            marker.unlink(missing_ok=True)
-            return
-        file_path = Path(name)
-        if self._strip_draft_file(file_path):
-            marker.unlink(missing_ok=True)
+    ) -> None:
+        """草稿模式开关；具体改写、标记与恢复由 ``DraftManager`` 负责。"""
+        if enabled:
+            self.drafts.enable(project_name, auxdir)
+        else:
+            self.drafts.recover(auxdir)
 
     def restore_draft(self) -> None:
-        """在当前源文件内容上摘除 ``draft`` 选项（可重复调用）。
-
-        只改 ``draft`` 一个 token，编译期间用户对文件的其它修改保持不变。
-        恢复后清空进程内草稿状态（改写集合、标记引用），保证同一进程里
-        下一轮编译不会残留上一轮的草稿痕迹；atexit 回调只注册一次，不复位。
-        """
-        for name in list(self._draft_modified):
-            path = Path(name)
-            try:
-                if not path.exists():
-                    continue
-                with path.open("r", encoding="utf-8", newline="") as handle:
-                    content = handle.read()
-                cleaned = remove_draft_option(content)
-                if cleaned != content:
-                    atomic_write_text(path, cleaned)
-                    self.logger.info(_("关闭草稿模式"))
-            except UnicodeError as exc:
-                self.logger.error(
-                    _("恢复草稿模式失败：源文件不是有效 UTF-8（请手动检查 %(f)s）: %(e)s")
-                    % {"f": name, "e": exc}
-                )
-            except OSError as exc:
-                self.logger.error(_("恢复草稿模式失败（请手动检查 %(f)s）: %(e)s") % {"f": name, "e": exc})
-            finally:
-                self._draft_modified.discard(name)
-        self._draft_modified.clear()
-        if self._draft_marker is not None:
-            try:
-                self._draft_marker.unlink(missing_ok=True)
-            except OSError as exc:
-                self.logger.warning(_("删除草稿标记失败: ") + str(exc))
-        self._draft_marker = None
+        """在当前源文件内容上摘除 ``draft`` 选项（可重复调用）。"""
+        self.drafts.restore()
