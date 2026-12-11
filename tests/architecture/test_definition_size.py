@@ -14,10 +14,7 @@ MAX_FUNCTION_LINES = 120
 
 #: 重构前已存在、尚未拆到阈值内的定义；记录当前上限，只减不增。
 FUNCTION_ALLOWLIST = {
-    "core/submission/pack.py:build_pack_em": 238,
-    "core/submission/pack.py:build_pack": 193,
     "cli/cli_args.py:build_parser": 201,
-    "cli/pack.py:run_submission_pack": 189,
 }
 
 
