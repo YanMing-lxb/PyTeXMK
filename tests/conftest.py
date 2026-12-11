@@ -115,7 +115,7 @@ def make_plan():
     只做字段改名与默认值兜底，不做任何业务判定——判定逻辑必须在
     ``pytexmk.core.delivery`` 里被真实执行，测试不得复制一份。
     """
-    from pytexmk.core.plan import BuildPlan
+    from pytexmk.core.shared.plan import BuildPlan
 
     def _make(state, **overrides) -> BuildPlan:
         def _read(group, name, default):

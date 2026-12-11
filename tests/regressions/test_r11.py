@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 from pytexmk.cli import build as cli_build
 from pytexmk.core import delivery
-from pytexmk.core.diagnostics import LogSummary
 from pytexmk.core.project import MainFileOperation
+from pytexmk.core.reporting.diagnostics import LogSummary
 from pytexmk.io import process as subprocess_runner
 from pytexmk.io.file_ops import atomic_write_text
 from pytexmk.io.process import MySubProcess

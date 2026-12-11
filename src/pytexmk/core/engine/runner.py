@@ -9,7 +9,7 @@ PyTeXMK
     core.engine.run(plan) 实例化 CompileLaTeX 执行实际编译 + 检测编排。
     CompileLaTeX 通过 self.detector 持有 CompilationDetector 引用，检测方法直接走 .detector.*。
   下游依赖：
-    io.process / io.file_ops / io.env / base / core.detector
+    io.process / io.file_ops / io.env / base / core.detection
 """
 
 import logging
@@ -18,12 +18,19 @@ from pathlib import Path
 from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
 from pytexmk.base.i18n import set_language
 from pytexmk.base.output import NULL_OUTPUT, OutputPort
-from pytexmk.core.detector import CompilationDetector
-from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from pytexmk.core.detection import CompilationDetector
+from pytexmk.core.shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.process import MySubProcess, SubprocessFailedError
 
-from .external_tools import ExternalToolRunner
+from ..shared.signals import BibEngine
+from ..tools.external_tools import ExternalToolRunner
+from ..tools.xindy import (
+    absolutize_xindy_tokens,
+    is_xindy_command,
+    xindy_fallback_workdirs,
+    xindy_perl_command,
+)
 from .latex_command import (
     DEFAULT_INTERACTION,
     SHELL_ESCAPE_FALSE_VALUES,
@@ -31,15 +38,9 @@ from .latex_command import (
     LatexCommandBuilder,
     detect_shell_escape,
     effective_interaction,
+    is_miktex,
     normalize_shell_escape_flag,
     shell_escape_off_flag,
-)
-from .signals import BibEngine
-from .xindy import (
-    absolutize_xindy_tokens,
-    is_xindy_command,
-    xindy_fallback_workdirs,
-    xindy_perl_command,
 )
 
 __all__ = [
@@ -51,6 +52,7 @@ __all__ = [
     "absolutize_xindy_tokens",
     "detect_shell_escape",
     "effective_interaction",
+    "is_miktex",
     "is_xindy_command",
     "normalize_shell_escape_flag",
     "shell_escape_off_flag",

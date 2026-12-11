@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pytexmk.base.i18n import set_language
 
-from ..signals import (
+from ..shared.signals import (
     BIB2GLS_AUX_PATTERN,
     BIB2GLS_BCF_PATTERN,
     BIBER_BIB_PATTERN,

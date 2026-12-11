@@ -124,7 +124,8 @@ def test_documentclass_pattern_handles_named_groups():
 def _run_with_fake_engine(tmp_path, monkeypatch, draft):
     """跑一遍 ``run(plan)``：编译模型与编译主体都换成桩，返回编译期间读到的源文件。"""
     from pytexmk.core import engine
-    from pytexmk.core.plan import BuildPlan
+    from pytexmk.core.engine import engine as engine_impl
+    from pytexmk.core.shared.plan import BuildPlan
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.tex").write_text(
@@ -137,7 +138,7 @@ def _run_with_fake_engine(tmp_path, monkeypatch, draft):
         def __init__(self, *args, **kwargs):
             pass
 
-    monkeypatch.setattr(engine, "CompileLaTeX", FakeModel)
+    monkeypatch.setattr(engine_impl, "CompileLaTeX", FakeModel)
 
     seen: dict[str, str] = {}
 
@@ -145,7 +146,7 @@ def _run_with_fake_engine(tmp_path, monkeypatch, draft):
         seen["content"] = (tmp_path / "main.tex").read_text(encoding="utf-8")
         return engine.BuildOutcome(runtime={}, stop_reason="stable", rounds=1)
 
-    monkeypatch.setattr(engine, "_run_impl", fake_run_impl)
+    monkeypatch.setattr(engine_impl, "_run_impl", fake_run_impl)
 
     engine.run(
         BuildPlan(

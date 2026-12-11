@@ -1,7 +1,7 @@
 """子项目发现排除规则/层深，以及显式同步时保留手写条目与次序。"""
 from pytexmk.cli.panel import print_subproject_panel
-from pytexmk.core.subproject_scan import _detect_main
-from pytexmk.core.subprojects import (
+from pytexmk.core.project.subproject_scan import _detect_main
+from pytexmk.core.project.subprojects import (
     SubprojectEntry,
     discover_subprojects,
     merge_entries,
@@ -163,7 +163,7 @@ def test_write_subprojects_returns_false_on_write_error(monkeypatch, tmp_path):
     def _fail(*_args, **_kwargs):
         raise OSError("read-only")
 
-    monkeypatch.setattr("pytexmk.core.subproject_merge.atomic_write_text", _fail)
+    monkeypatch.setattr("pytexmk.core.project.subproject_merge.atomic_write_text", _fail)
     assert write_subprojects_to_rc(rc, []) is False
 
 

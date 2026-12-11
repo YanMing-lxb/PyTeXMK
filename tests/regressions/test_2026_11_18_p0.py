@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.core.detector import CompilationDetector
-from pytexmk.core.external_tools import strip_wrapping_quotes
-from pytexmk.core.indextools import INDEX_REGISTRY, quote_cmd_path
+from pytexmk.core.detection import CompilationDetector
 from pytexmk.core.project import MainFileOperation
+from pytexmk.core.tools.external_tools import strip_wrapping_quotes
+from pytexmk.core.tools.indextools import INDEX_REGISTRY, quote_cmd_path
 
 
 def _detector(tmp_path: Path, aux: Path) -> CompilationDetector:

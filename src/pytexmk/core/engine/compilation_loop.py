@@ -1,8 +1,6 @@
 """编译收敛循环：首轮、额外轮次、检测、工具调度与构建基线落盘。"""
 
 import contextlib
-import hashlib
-import json
 from dataclasses import dataclass, field
 
 from pytexmk.base.i18n import set_language
@@ -10,16 +8,17 @@ from pytexmk.base.output import NULL_OUTPUT, CompileReport, OutputPort
 from pytexmk.base.timing import time_count
 from pytexmk.base.version import __version__
 
+from ..project import standardize_name
+from ..shared.build_key import build_key
+from ..shared.deps import iter_source_files
+from ..shared.plan import BuildPlan
+from ..shared.state import BuildState
 from .convergence import (
     convergence_stop_reason,
     extra_round_allowed,
     first_round_stop_reason,
 )
-from .deps import iter_source_files
-from .plan import BuildPlan
-from .project import standardize_name
 from .runner import effective_interaction
-from .state import BuildState
 
 _ = set_language("compile_engine")
 
@@ -428,9 +427,3 @@ def build_options(plan: BuildPlan, compile_model, max_extra: int) -> dict:
         "max_extra": int(max_extra),
         "version": __version__,
     }
-
-
-def build_key(options: dict) -> str:
-    """构建参数指纹：任何一项变化都必须让"源未变可跳过"失效。"""
-    payload = json.dumps(options, sort_keys=True, ensure_ascii=False, default=str)
-    return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()

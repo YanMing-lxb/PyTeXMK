@@ -8,7 +8,7 @@
 
 import pytest
 
-from pytexmk.core.detector import CompilationDetector
+from pytexmk.core.detection import CompilationDetector
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 AUX = "Auxiliary"
@@ -84,7 +84,7 @@ def test_makeidx_triggers_when_idx_in_auxdir(project):
 
 def test_configured_style_file_reaches_command(project):
     """``[index] index_style_file`` 必须真的进到 makeindex 的 -s 参数。"""
-    from pytexmk.core.plan import IndexOptions
+    from pytexmk.core.shared.plan import IndexOptions
 
     (project / AUX / "main.nlo").write_text("\\entry{A}{1}\n", encoding="utf-8")
     detector = CompilationDetector(

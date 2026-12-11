@@ -8,17 +8,17 @@
 
 import pytest
 
-from pytexmk.core.convergence import (
+from pytexmk.core.delivery.integrity import find_truncated_aux_files, repair_auxiliary_files
+from pytexmk.core.engine import (
+    ACTIONABLE_DIMS,
+    DEFAULT_MAX_EXTRA_COMPILATIONS,
+)
+from pytexmk.core.engine.convergence import (
     convergence_stop_reason,
     extra_round_allowed,
     has_actionable_work,
 )
-from pytexmk.core.engine import (
-    ACTIONABLE_DIMS,
-    DEFAULT_MAX_EXTRA_COMPILATIONS,
-    _ordinal,
-)
-from pytexmk.core.integrity import find_truncated_aux_files, repair_auxiliary_files
+from pytexmk.core.engine.engine import _ordinal
 
 
 # ---------------------------------------------------------------- 序数词

@@ -24,7 +24,7 @@ from pytexmk.cli import clean as cli_clean
 from pytexmk.cli import inspect as cli_config
 from pytexmk.cli.state import RunContext, WorkflowState
 from pytexmk.core import delivery
-from pytexmk.core import integrity as aux_repair
+from pytexmk.core.delivery import integrity as aux_repair
 from pytexmk.core.submission.pack_builder import write_zip
 
 

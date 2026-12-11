@@ -3,7 +3,7 @@
 import pytest
 
 from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
-from pytexmk.core.runner import CompileLaTeX
+from pytexmk.core.engine.runner import CompileLaTeX
 
 
 def _runner_without_init(reporter):

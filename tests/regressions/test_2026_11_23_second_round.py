@@ -15,7 +15,7 @@ from pytexmk.base.messages import STOP_REASON_MESSAGES
 from pytexmk.cli import bootstrap, workflow
 from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
-from pytexmk.core.preflight import check_project
+from pytexmk.core.project.preflight import check_project
 from pytexmk.core.submission import scan_compat
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.layout import AUX_SUFFIXES

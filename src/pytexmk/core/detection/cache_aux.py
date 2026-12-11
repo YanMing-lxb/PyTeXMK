@@ -8,8 +8,8 @@ from pathlib import Path
 
 from pytexmk.base.i18n import set_language
 
-from ..indextools import INDEX_REGISTRY
-from ..signals import count_citations_content, normalize_aux_like, read_file_content
+from ..shared.signals import count_citations_content, normalize_aux_like, read_file_content
+from ..tools.indextools import INDEX_REGISTRY
 
 _ = set_language("detection")
 

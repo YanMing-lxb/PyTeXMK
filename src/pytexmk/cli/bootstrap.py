@@ -14,13 +14,13 @@ from ..base.exit import (
 from ..base.i18n import set_language
 from ..config import ConfigParser
 from ..config.schema import config_errors
-from ..core.context import (
+from ..core.project import standardize_name
+from ..core.project.context import (
     AmbiguousProjectError,
     ContextResolver,
     ProjectNotFoundError,
     SubprojectNoMainError,
 )
-from ..core.project import standardize_name
 from .inspect import print_config_errors
 from .selection_view import report as report_selection
 from .state import (

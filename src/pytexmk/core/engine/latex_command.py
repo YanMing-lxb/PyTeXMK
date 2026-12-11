@@ -59,6 +59,26 @@ def detect_shell_escape(tex_files) -> bool:
     return False
 
 
+#: MiKTeX 特有的可执行文件特征；命中任一即判定为 MiKTeX。
+_MIKTEX_MARKERS = ("initexmf", "miktex-pdflatex", "miktex-xetex", "miktex-lualatex")
+
+#: MiKTeX 的日志行宽上限。TeX 默认在 79 列折断，深路径会断在字符中间，解析侧
+#: 无法可靠还原；这里直接从源头放宽（取值远大于任何真实路径）。
+_MAX_PRINT_LINE = 10000
+
+
+def is_miktex() -> bool:
+    """当前 TeX 发行版是否为 MiKTeX。
+
+    MiKTeX 与 TeX Live 在若干参数上互不兼容（``--disable-write18`` vs
+    ``-no-shell-escape``、``-max-print-line`` 仅 MiKTeX 提供），因此按发行版
+    特征选择参数，而不是两条都传 —— 未知选项会让引擎直接报错退出。
+    """
+    if os.environ.get("MIKTEX_HOME"):
+        return True
+    return any(shutil.which(name) for name in _MIKTEX_MARKERS)
+
+
 def shell_escape_off_flag() -> str:
     """``--no-shell-escape`` 对应的**发行版专用**关闭参数。
 
@@ -68,8 +88,7 @@ def shell_escape_off_flag() -> str:
     ``-no-shell-escape``。按发行版特征选择，而不是两条都传（未知选项会让
     引擎直接报错退出）。
     """
-    miktex_markers = ("initexmf", "miktex-pdflatex", "miktex-xetex", "miktex-lualatex")
-    if os.environ.get("MIKTEX_HOME") or any(shutil.which(name) for name in miktex_markers):
+    if is_miktex():
         return "--disable-write18"
     return "-no-shell-escape"
 
@@ -112,6 +131,11 @@ class LatexCommandBuilder:
             "-file-line-error",
             "-halt-on-error",
         ]
+        if is_miktex():
+            # TeX 默认在 79 列折断输出，长路径会断在字符中间，日志解析拿到的是
+            # 半截路径（编辑器跳转/SARIF 定位随之失效）。MiKTeX 支持放宽行宽，
+            # 从这里根治；TeX Live 无此参数，只能靠解析侧拼接兜底。
+            command.append(f"-max-print-line={_MAX_PRINT_LINE}")
         if self.synctex:
             # 编辑器正/反向跳转依赖它；投稿版可在配置里设 synctex = false 关掉
             command.append("-synctex=1")

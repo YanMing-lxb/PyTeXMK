@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.core.state import TRACKED_ARTIFACTS, BuildState
+from pytexmk.core.shared.state import TRACKED_ARTIFACTS, BuildState
 
 
 def _make_artifacts(root: Path, project: str = "main") -> None:
@@ -196,7 +196,7 @@ def _chdir(monkeypatch, path: Path) -> None:
 
 
 def test_iter_tex_sources_includes_main_and_chapters(tmp_path, monkeypatch):
-    from pytexmk.core.deps import iter_tex_sources
+    from pytexmk.core.shared.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / "Section").mkdir()
@@ -209,7 +209,7 @@ def test_iter_tex_sources_includes_main_and_chapters(tmp_path, monkeypatch):
 
 def test_iter_tex_sources_excludes_subprojects(tmp_path, monkeypatch):
     """带独立 .pytexmkrc 的子项目有自己的 PDF，改动它不该触发本项目重编译。"""
-    from pytexmk.core.deps import iter_tex_sources
+    from pytexmk.core.shared.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / "Section").mkdir()
@@ -227,7 +227,7 @@ def test_iter_tex_sources_excludes_subprojects(tmp_path, monkeypatch):
 
 
 def test_iter_tex_sources_excludes_output_dirs(tmp_path, monkeypatch):
-    from pytexmk.core.deps import iter_tex_sources
+    from pytexmk.core.shared.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / "Build").mkdir()
@@ -238,7 +238,7 @@ def test_iter_tex_sources_excludes_output_dirs(tmp_path, monkeypatch):
 
 
 def test_iter_tex_sources_excludes_hidden_dirs(tmp_path, monkeypatch):
-    from pytexmk.core.deps import iter_tex_sources
+    from pytexmk.core.shared.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("m", encoding="utf-8")
     (tmp_path / ".backup").mkdir()
@@ -250,7 +250,7 @@ def test_iter_tex_sources_excludes_hidden_dirs(tmp_path, monkeypatch):
 
 def test_iter_tex_sources_does_not_recurse_outside_cwd(tmp_path, monkeypatch):
     """子项目里编译时，不能把父项目的章节算进自己的源快照。"""
-    from pytexmk.core.deps import iter_tex_sources
+    from pytexmk.core.shared.deps import iter_tex_sources
 
     (tmp_path / "main.tex").write_text("parent", encoding="utf-8")
     sub = tmp_path / "Review"

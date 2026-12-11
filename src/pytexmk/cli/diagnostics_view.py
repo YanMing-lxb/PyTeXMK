@@ -1,6 +1,8 @@
 """诊断展示层：把 core 的结构化分析结果渲染成终端文本。"""
 
 import io
+import shutil
+import sys
 from pathlib import Path
 
 from rich.text import Text
@@ -8,10 +10,10 @@ from rich.text import Text
 from ..base.console import console
 from ..base.i18n import set_language
 from ..base.layout import get_text_len, total_len
-from ..core import diagnostics as _diagnostics
-from ..core.diagnostics import LogSummary, parsed_logs
-from ..core.diagnostics import analyze_failure as _analyze_failure
-from ..core.diagnostics import analyze_summary as _analyze_summary
+from ..core.reporting import diagnostics as _diagnostics
+from ..core.reporting.diagnostics import LogSummary, parsed_logs
+from ..core.reporting.diagnostics import analyze_failure as _analyze_failure
+from ..core.reporting.diagnostics import analyze_summary as _analyze_summary
 
 _ = set_language("diagnostics")
 
@@ -214,27 +216,43 @@ def _print_failure_groups(entries, *, jobname: str, root_file: str | None) -> st
 
 
 def _print_footer(*, has_errors: bool) -> str:
-    """返回 pytexlogs 的统一页脚文本。"""
+    """返回 pytexlogs 的统一页脚文本（文案只由库维护一份）。"""
     from pytexlogs import format_footer
 
-    text = format_footer(has_errors=has_errors)
-    if _diagnostics.hint_language() != "zh":
-        text = (
-            "Next: fix the ERRORs above (jump by file:line), then rerun; if only "
-            "typesetting/font warnings remain and the PDF is fine, you can continue."
-            if has_errors
-            else "Next: check the warnings above by file:line; if only typesetting/font "
-            "warnings remain and the PDF is fine, you can continue."
-        )
-    return text
+    lang = _diagnostics.hint_language()
+    try:
+        return format_footer(has_errors=has_errors, language=lang)
+    except TypeError:
+        # pytexlogs < 0.6.6 没有 language 参数：改走上下文语言，仍复用库的
+        # 内置中英对照表，不在本模块另存一份英文文案。
+        from pytexlogs import set_summary_language
+
+        set_summary_language(lang)
+        return format_footer(has_errors=has_errors)
+
+
+def _quote_command_arg(value: str) -> str:
+    """命令行参数加引号：空白与常见 shell 元字符都要包住，避免路径被拆断。"""
+    if any(ch in value for ch in ' \t&|<>^()'):
+        return f'"{value}"'
+    return value
 
 
 def _pytexlogs_command(subcmd: str, log_path: Path | str, *options: str) -> str:
-    """拼一条可执行的 PyTeXLogs 命令；含空格的路径加引号。"""
-    path = str(log_path)
-    if any(ch in path for ch in " \t"):
-        path = f'"{path}"'
-    return " ".join(["pytexlogs", subcmd, path, *options])
+    """拼一条可执行的 PyTeXLogs 命令。
+
+    ``pytexlogs`` 不在 PATH 时（uv 虚拟环境未激活、onedir 分发等）回退
+    ``"<当前解释器>" -m pytexlogs``，保证排查入口仍然可执行；冻结分发没有
+    独立解释器可用，保持原提示。含空格/元字符的路径加引号。
+    """
+    path = _quote_command_arg(str(log_path))
+    if shutil.which("pytexlogs"):
+        prefix = ["pytexlogs"]
+    elif not getattr(sys, "frozen", False):
+        prefix = [_quote_command_arg(sys.executable), "-m", "pytexlogs"]
+    else:
+        prefix = ["pytexlogs"]
+    return " ".join([*prefix, subcmd, path, *options])
 
 
 def _print_block(block: str) -> None:

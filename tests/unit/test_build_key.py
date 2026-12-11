@@ -9,7 +9,7 @@ import pytest
 
 from pytexmk.base.version import __version__
 from pytexmk.core.engine import build_key, build_options
-from pytexmk.core.plan import BuildPlan
+from pytexmk.core.shared.plan import BuildPlan
 
 BASE = {
     "engine": "XeLaTeX",
@@ -86,7 +86,7 @@ def test_build_options_carry_version_and_all_knobs():
 def test_auto_shell_escape_reuses_recorded_value(tmp_path, monkeypatch, make_plan):
     """源未变时 auto 不应再全量扫描 .tex；直接复用上次落盘值。"""
     from pytexmk.core import delivery
-    from pytexmk.core.state import BuildState
+    from pytexmk.core.shared.state import BuildState
 
     BuildState(tmp_path, "main").save_round(
         round_no=1, fingerprint="f", dims={}, shell_escape=False
@@ -109,6 +109,6 @@ def test_auto_shell_escape_reuses_recorded_value(tmp_path, monkeypatch, make_pla
     def _boom(_sources):
         raise AssertionError("源未变时不应扫描 .tex")
 
-    monkeypatch.setattr("pytexmk.core.runner.detect_shell_escape", _boom)
+    monkeypatch.setattr("pytexmk.core.engine.runner.detect_shell_escape", _boom)
     key = delivery.current_build_key(make_plan(state))
     assert key.startswith("sha256:")

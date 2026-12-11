@@ -26,9 +26,9 @@ from ..base.messages import (
 )
 from ..base.timing import time_count
 from ..core import delivery
-from ..core.context import ContextResolver
-from ..core.state import discard_build_state
-from ..core.subprojects import discover_subprojects, has_magic
+from ..core.project.context import ContextResolver
+from ..core.project.subprojects import discover_subprojects, has_magic
+from ..core.shared.state import discard_build_state
 from ..io.file_ops import iter_matched_files
 from ..io.layout import OUT_SUFFIXES
 from .state import WorkflowState

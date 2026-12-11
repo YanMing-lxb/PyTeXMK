@@ -5,8 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...base.i18n import set_language
-from .. import indextools as det_indextools
-from ..signals import (
+from ..shared.signals import (
     BIB2GLS_AUX_PATTERN,
     BIB2GLS_BCF_PATTERN,
     BIBER_BIB_PATTERN,
@@ -16,6 +15,7 @@ from ..signals import (
     BIBTEX_STYLE_PATTERN,
     read_file_content,
 )
+from ..tools import indextools as det_indextools
 from .collect import locate_build_file, resolve_data_file
 from .em import (
     EM_FIGURE_SUFFIXES,

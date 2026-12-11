@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from pytexmk.core import reports as report_export
-from pytexmk.core.diagnostics import generate_report_from_latest_log
+from pytexmk.core.reporting import reports as report_export
+from pytexmk.core.reporting.diagnostics import generate_report_from_latest_log
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -108,6 +108,8 @@ def test_generate_report_requires_readable_log(tmp_path):
     path, reason = generate_report_from_latest_log(tmp_path / "Auxiliary", "main")
     assert path is None
     assert "main.log" in reason
+    # 0.6.5 的 run_pipeline 会先写一份空报告；读取方必须清掉，不能留下误导性 JSON。
+    assert not (tmp_path / "Auxiliary" / "main.pytexmk-report.json").exists()
 
 
 def test_cli_r_generates_json_and_markdown(tmp_path):

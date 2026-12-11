@@ -3,8 +3,8 @@
 import logging
 from pathlib import Path
 
-from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
-from ..signals import LogFacts
+from ..shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from ..shared.signals import LogFacts
 from .bib import DetectorBibMixin
 from .cache_aux import DetectorAuxSnapshotMixin, DetectorCacheMixin
 from .index import DetectorIndexMixin

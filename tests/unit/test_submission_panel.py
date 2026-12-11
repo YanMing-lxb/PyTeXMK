@@ -7,7 +7,7 @@ import pytest
 
 from pytexmk.cli import build as cli_build
 from pytexmk.cli import pack as cli_pack
-from pytexmk.core.diagnostics import LogSummary
+from pytexmk.core.reporting.diagnostics import LogSummary
 from pytexmk.core.submission import MissingFlsError
 
 

@@ -17,7 +17,7 @@
 Author       : 焱铭
 Date         : 2026-10-17 23:20:00 +0800
 Github       : https://github.com/YanMing-lxb/
-FilePath     : /PyTeXMK/src/pytexmk/aux_repair.py
+FilePath     : /PyTeXMK/src/pytexmk/core/delivery/integrity.py
 Description  :
  -----------------------------------------------------------------------
 模块职责边界（架构 FR-A3）：负责【编译前辅助文件健康检查与自愈】。

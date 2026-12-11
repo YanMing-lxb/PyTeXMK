@@ -12,11 +12,11 @@ from pytexmk.base.errors import PyTeXMKError
 from pytexmk.cli import cli_watch, workflow
 from pytexmk.cli.state import RunContext, WorkflowState
 from pytexmk.core import delivery
-from pytexmk.core.context import AmbiguousProjectError, ContextResolver
-from pytexmk.core.deps import iter_source_files
-from pytexmk.core.detector import BibEngine, CompilationDetector
-from pytexmk.core.preflight import check_project
-from pytexmk.core.state import BuildState
+from pytexmk.core.detection import BibEngine, CompilationDetector
+from pytexmk.core.project.context import AmbiguousProjectError, ContextResolver
+from pytexmk.core.project.preflight import check_project
+from pytexmk.core.shared.deps import iter_source_files
+from pytexmk.core.shared.state import BuildState
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.process import MySubProcess, SubprocessFailedError
 

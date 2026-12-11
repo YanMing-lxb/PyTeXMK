@@ -76,28 +76,31 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("cli/workflow.py", "_handle_readonly", "cli.inspect"): (
         "cli-dispatch", "解释子命令按 -e 分派",
     ),
-    ("core/delivery_reuse.py", "current_build_key", "base.version"): (
+    ("core/delivery/delivery_reuse.py", "current_build_key", "base.version"): (
         "cycle-break", "构建键延迟读取版本，避免交付模块导入期耦合",
     ),
-    ("core/delivery_reuse.py", "current_build_key", "core.runner"): (
+    ("core/delivery/delivery_reuse.py", "current_build_key", "core.engine.runner"): (
         "cycle-break", "延迟导入命令指纹函数并保留测试替换点",
     ),
-    ("core/diagnostics.py", "_run_pipeline", "pytexlogs"): (
+    ("core/reporting/diagnostics.py", "_run_pipeline", "pytexlogs"): (
         "optional", "诊断管线依赖可选 pytexlogs",
     ),
-    ("core/diagnostics.py", "_version_string", "base.version"): (
+    ("core/reporting/diagnostics.py", "_project_config_kwargs", "pytexlogs"): (
+        "optional", "项目配置注入依赖可选 pytexlogs 的配置入口",
+    ),
+    ("core/reporting/diagnostics.py", "_version_string", "base.version"): (
         "optional", "版本元数据失败时回退 unknown",
     ),
-    ("core/diagnostics.py", "_severity", "pytexlogs"): (
+    ("core/reporting/diagnostics.py", "_severity", "pytexlogs"): (
         "optional", "等级顺序由可选 pytexlogs 统一维护",
     ),
-    ("core/diagnostics.py", "_entry_hint", "pytexlogs"): (
+    ("core/reporting/diagnostics.py", "_entry_hint", "pytexlogs"): (
         "optional", "修复建议由可选 pytexlogs 提供",
     ),
-    ("core/diagnostics.py", "parsed_logs", "pytexlogs"): (
-        "optional", "日志条目模型来自可选 pytexlogs",
+    ("core/reporting/reports.py", "_load_report", "pytexlogs"): (
+        "optional", "报告回读依赖可选 pytexlogs 的 load_report",
     ),
-    ("core/reports.py", "_hint_for", "pytexlogs"): (
+    ("core/reporting/reports.py", "_hint_for", "pytexlogs"): (
         "optional", "报告建议由可选 pytexlogs 提供",
     ),
     ("core/submission/collect.py", "pdf_summary", "pypdf"): (
@@ -115,13 +118,13 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("core/submission/verify.py", "_run_validation_build", "core"): (
         "cycle-break", "验证器延迟导入编译引擎",
     ),
-    ("core/submission/verify.py", "_validation_plan", "core.plan"): (
+    ("core/submission/verify.py", "_validation_plan", "core.shared.plan"): (
         "cycle-break", "验证器延迟构造 BuildPlan",
     ),
     ("core/submission/verify.py", "_load_validation_evidence", "contextlib"): (
         "platform", "只在汇总验证日志时切换工作目录",
     ),
-    ("core/submission/verify.py", "_load_validation_evidence", "core.diagnostics"): (
+    ("core/submission/verify.py", "_load_validation_evidence", "core.reporting.diagnostics"): (
         "cycle-break", "验证器延迟分析复编摘要",
     ),
     ("io/pdf.py", "_inspect_pdf_uncached", "pypdf"): (

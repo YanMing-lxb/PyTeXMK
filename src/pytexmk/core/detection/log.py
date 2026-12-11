@@ -6,8 +6,7 @@ from pathlib import Path
 
 from pytexmk.base.i18n import set_language
 
-from ..indextools import INDEX_REGISTRY
-from ..signals import (
+from ..shared.signals import (
     BIBER_PATTERN,
     BIBTEX_PATTERN,
     PERMANENT_PATTERN_TOKENS,
@@ -20,6 +19,7 @@ from ..signals import (
     extract_loaded_packages,
     stable_digest,
 )
+from ..tools.indextools import INDEX_REGISTRY
 
 _ = set_language("detection")
 

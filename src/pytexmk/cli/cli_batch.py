@@ -25,7 +25,7 @@ from ..base.messages import (
     print_message,
     suppressed_output,
 )
-from ..core.subprojects import has_magic
+from ..core.project.subprojects import has_magic
 from .batch_command import BatchResult, build_child_argv, make_child_args
 from .batch_io import tail_output
 from .batch_worker import BatchWorkerPool, run_child

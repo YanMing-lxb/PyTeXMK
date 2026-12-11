@@ -97,7 +97,7 @@ def test_postprocess_falls_back_when_file_uri_import_fails(tmp_path, monkeypatch
 
 
 def _latex_state(tmp_path):
-    from pytexmk.core.plan import DEFAULT_INDEX_OPTIONS
+    from pytexmk.core.shared.plan import DEFAULT_INDEX_OPTIONS
 
     return SimpleNamespace(
         context=SimpleNamespace(),

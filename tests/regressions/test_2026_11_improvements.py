@@ -3,9 +3,9 @@
 import zipfile
 from pathlib import Path
 
+from pytexmk.core.engine.runner import CompileLaTeX, detect_shell_escape
 from pytexmk.core.project import MainFileOperation
-from pytexmk.core.runner import CompileLaTeX, detect_shell_escape
-from pytexmk.core.state import BuildState
+from pytexmk.core.shared.state import BuildState
 from pytexmk.core.submission import EmValidation, build_pack, scan_compat
 from pytexmk.io.pdf import TMP_SUFFIX, PdfFileOperation
 
@@ -32,7 +32,7 @@ def test_native_biber_reads_control_file_from_auxdir(tmp_path, monkeypatch):
     实际写在 ``Auxiliary/``；biber 找不到控制文件，真实 MiKTeX 端到端会以
     退出码 5 失败。这里只验证命令构造，避免测试依赖本机 biber。
     """
-    from pytexmk.core.detector import BibEngine
+    from pytexmk.core.detection import BibEngine
 
     model = CompileLaTeX(
         project_name="main",
@@ -216,7 +216,7 @@ def test_build_state_stores_build_key(tmp_path):
 
 
 def test_source_snapshot_includes_image_via_fls(tmp_path, monkeypatch):
-    from pytexmk.core.deps import iter_source_files
+    from pytexmk.core.shared.deps import iter_source_files
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.tex").write_text("\\documentclass{article}", encoding="utf-8")
@@ -231,7 +231,7 @@ def test_source_snapshot_includes_image_via_fls(tmp_path, monkeypatch):
 
 def test_source_fallback_excludes_main_output_pdf(tmp_path, monkeypatch):
     """没有 .fls 时，根目录的 main.pdf 是输出而非输入，必须排除。"""
-    from pytexmk.core.deps import iter_source_files
+    from pytexmk.core.shared.deps import iter_source_files
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.tex").write_text("\\documentclass{article}", encoding="utf-8")

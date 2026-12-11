@@ -1,7 +1,7 @@
 """运行时长统计口径：重复工具累加与明细键。"""
 
 from pytexmk.cli import timing_view
-from pytexmk.core.compilation_loop import accumulate_tool_time
+from pytexmk.core.engine.compilation_loop import accumulate_tool_time
 
 
 def test_repeated_tool_time_is_accumulated_not_overwritten():

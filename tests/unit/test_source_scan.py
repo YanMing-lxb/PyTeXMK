@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from pytexmk.core.deps import fls_inputs, iter_tex_sources
+from pytexmk.core.shared.deps import fls_inputs, iter_tex_sources
 
 
 def test_fls_inputs_dedupes_spellings_and_drops_outputs(tmp_path, monkeypatch):

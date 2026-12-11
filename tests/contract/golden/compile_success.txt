@@ -13,8 +13,8 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXX| 1 次 XeLaTeX 编译 |XXXXXXXXXXXXXXXXXXXXXXXXXXXX
 ==============================================================================
 
 运行命令: xelatex -shell-escape -recorder -file-line-error -halt-on-error
-          -synctex=1 -interaction=nonstopmode -output-directory=Auxiliary
-          -jobname=main main.tex
+          -max-print-line=10000 -synctex=1 -interaction=nonstopmode
+          -output-directory=Auxiliary -jobname=main main.tex
 正在XeLaTeX…
 [√] 运行 XeLaTeX 成功 (耗时: <T>s)
 ------------------------------------------------------------------------------
@@ -29,8 +29,8 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXX| 2 次 XeLaTeX 编译 |XXXXXXXXXXXXXXXXXXXXXXXXXXXX
 ==============================================================================
 
 运行命令: xelatex -shell-escape -recorder -file-line-error -halt-on-error
-          -synctex=1 -interaction=nonstopmode -output-directory=Auxiliary
-          -jobname=main main.tex
+          -max-print-line=10000 -synctex=1 -interaction=nonstopmode
+          -output-directory=Auxiliary -jobname=main main.tex
 正在XeLaTeX…
 [√] 运行 XeLaTeX 成功 (耗时: <T>s)
 ------------------------------------------------------------------------------

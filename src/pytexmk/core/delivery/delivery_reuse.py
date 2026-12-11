@@ -6,12 +6,12 @@ from pathlib import Path
 from pytexmk.io import layout
 from pytexmk.io.pdf import inspect_pdf
 
+from ..shared.build_key import DEFAULT_MAX_EXTRA_COMPILATIONS, build_key
+from ..shared.deps import iter_source_files as _iter_source_files
+from ..shared.deps import iter_tex_sources
+from ..shared.plan import BuildPlan
+from ..shared.state import BuildState, digest_file
 from .delivery_naming import find_synctex_sidecar, jobname
-from .deps import iter_source_files as _iter_source_files
-from .deps import iter_tex_sources
-from .engine import DEFAULT_MAX_EXTRA_COMPILATIONS, build_key
-from .plan import BuildPlan
-from .state import BuildState, digest_file
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,8 +137,8 @@ def current_build_key(plan: BuildPlan) -> str:
     from pytexmk.base.version import __version__
 
     # 延迟导入：与旧实现保持一致，调用方（含测试）仍可替换
-    # ``pytexmk.core.runner`` 上的这三个函数。
-    from .runner import detect_shell_escape, effective_interaction, normalize_shell_escape_flag
+    # ``pytexmk.core.engine.runner`` 上的这三个函数。
+    from ..engine.runner import detect_shell_escape, effective_interaction, normalize_shell_escape_flag
 
     name = jobname(plan)
     if str(plan.shell_escape).lower() == "auto":

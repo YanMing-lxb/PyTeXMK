@@ -7,7 +7,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..diagnostics import LogSummary
+from ..reporting.diagnostics import LogSummary
 
 
 @dataclass

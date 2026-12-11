@@ -11,12 +11,13 @@ import pytest
 
 from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
-from pytexmk.core import delivery, delivery_archive
-from pytexmk.core.compilation_loop import persist_build_state
-from pytexmk.core.deps import tool_input_files
-from pytexmk.core.diagnostics import LogSummary, analyze_summary
-from pytexmk.core.preflight import check_project
-from pytexmk.core.state import BuildState
+from pytexmk.core import delivery
+from pytexmk.core.delivery import delivery_archive
+from pytexmk.core.engine.compilation_loop import persist_build_state
+from pytexmk.core.project.preflight import check_project
+from pytexmk.core.reporting.diagnostics import LogSummary, analyze_summary
+from pytexmk.core.shared.deps import tool_input_files
+from pytexmk.core.shared.state import BuildState
 from pytexmk.core.submission import EmValidation
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.pdf import PdfFileOperation, inspect_pdf
@@ -612,7 +613,7 @@ def test_explicit_file_alias_beats_config_default(tmp_path):
 
 
 def test_shell_escape_off_flag_is_distribution_specific():
-    from pytexmk.core.runner import shell_escape_off_flag
+    from pytexmk.core.engine.runner import shell_escape_off_flag
 
     assert shell_escape_off_flag() in {"--disable-write18", "-no-shell-escape"}
 

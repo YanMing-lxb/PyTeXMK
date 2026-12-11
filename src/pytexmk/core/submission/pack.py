@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from ..shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from .em import EM_PRESET
 from .em_pack import EmPackBuilder
 from .model import PackResult

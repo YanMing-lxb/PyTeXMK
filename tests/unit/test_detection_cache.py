@@ -7,7 +7,7 @@
 """
 
 import pytexmk.core.detection.cache_aux as detection
-from pytexmk.core.detector import CompilationDetector, LogFacts
+from pytexmk.core.detection import CompilationDetector, LogFacts
 
 AUX = r"""\relax
 \@writefile{toc}{\contentsline {section}{A}{1}}

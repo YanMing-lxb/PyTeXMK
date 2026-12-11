@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pytexmk.io import layout
 
-from .plan import BuildPlan
+from ..shared.plan import BuildPlan
 
 #: 命名索引（imakeidx）的产物后缀：主干不是 jobname，静态 aux_files 覆盖不到
 NAMED_INDEX_SUFFIXES = layout.NAMED_INDEX_SUFFIXES

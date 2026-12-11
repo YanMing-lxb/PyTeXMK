@@ -1,6 +1,6 @@
 # PyTeXMK 架构设计文档
 
-> 当前基线：**2026-12-11**，`src/pytexmk` 共 **102** 个 Python 文件（含 `__init__.py` 与
+> 当前基线：**2026-12-11**，`src/pytexmk` 共 **111** 个 Python 文件（含 `__init__.py` 与
 > 数据/语言包占位）。本文描述 **1.2.18 重构后** 的五层结构与 import 纪律，不再是
 > v1.2.5 的历史快照。模块行数以当前源码为准；行为契约以 `tests/contract/` 为准。
 
@@ -21,15 +21,19 @@
 └───────────────────────────┬──────────────────────────────────┘
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
-│ L3  core/      编译计划、收敛引擎、检测、交付、诊断、投稿包   │
-│     plan  engine  compilation_loop  runner  detector  signals │
-│     external_tools  latex_command  delivery  diagnostics      │
-│     reports  preflight  project  context  deps  indextools    │
-│     integrity  draft  draft_lifecycle  state  subprojects     │
-│     detection/{facade,bib,index,log,cache_aux}                │
-│     submission/{model,compat,collect,verify,verify_log,em_scan│
-│       em_rewrite,em_artifacts,em_guide,em_pack,pack,          │
-│       pack_builder}                                           │
+│ L3  core/      core 内按域分子包，根目录只留 __init__（S25–S30）       │
+│     shared/{plan,build_key,signals,deps,state}                        │
+│     project/{project,context,preflight,draft,draft_lifecycle,         │
+│       subprojects,subproject_scan,subproject_merge}                   │
+│     tools/{external_tools,indextools,xindy}                           │
+│     detection/{facade,bib,index,log,cache_aux}                        │
+│     engine/{engine,compilation_loop,convergence,runner,latex_command} │
+│     delivery/{delivery,delivery_archive,delivery_naming,               │
+│       delivery_reuse,integrity}                                       │
+│     reporting/{diagnostics,reports}                                   │
+│     submission/{model,compat,collect,verify,verify_log,em_scan        │
+│       em_rewrite,em_artifacts,em_guide,em_pack,pack,                  │
+│       pack_builder}                                                   │
 └───────────────────────────┬──────────────────────────────────┘
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
@@ -79,8 +83,8 @@
 
 | 契约 | 位置 | 作用 |
 |---|---|---|
-| `BuildPlan` | `core/plan.py` | 一次编译的完整输入（项目名、引擎、落点、开关、索引配置、`force_rebuild`）。CLI 只负责组装，core 只读计划。 |
-| `BuildOutcome` | `core/engine.py` | 一次收敛编译的**事实结果**：`runtime`（计时键值）、`stop_reason`、`rounds`。不参与判定；`build_key` / `fingerprint` / `dims` / `converged` / `sources` / `diagnostics` 等完整轮次信息由 `BuildState` 持久化。 |
+| `BuildPlan` | `core/shared/plan.py` | 一次编译的完整输入（项目名、引擎、落点、开关、索引配置、`force_rebuild`）。CLI 只负责组装，core 只读计划。 |
+| `BuildOutcome` | `core/engine/` | 一次收敛编译的**事实结果**：`runtime`（计时键值）、`stop_reason`、`rounds`。不参与判定；`build_key` / `fingerprint` / `dims` / `converged` / `sources` / `diagnostics` 等完整轮次信息由 `BuildState` 持久化。 |
 | `PyTeXMKError` | `base/exit.py` | core 表达“以某退出码结束”的唯一异常；CLI 边界统一捕获并调用 `exit_pytexmk(code)`。 |
 
 `IndexOptions` 随 `BuildPlan` 传递，不再有模块级 `_INDEX_OPTIONS` / `configure_index()`。
@@ -95,14 +99,14 @@
 行数为当前文件行数（`wc -l` 口径）；只列有运行时职责的模块，`__init__.py` 占位与
 `data/`、`locale/` 资源不计入职责表。
 
-### 3.1 CLI（L4，24 个功能模块）
+### 3.1 CLI（L4，27 个功能模块）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
 | `cli/__main__.py` | 148 | 进程入口：UTF-8 硬兜底、`--version` 快速路径、`--batch-worker` 分派、`KeyboardInterrupt` 收口 |
 | `cli/cli_args.py` | 228 | `CustomArgumentParser` / `CustomHelpFormatter` / `parse_args` |
 | `cli/argparse_groups.py` | 268 | 按职责注册 argparse 参数，保持分组、顺序与帮助文案 |
-| `cli/workflow.py` | 133 | 唯一分派层：早退出 → `-ap` → watch → 清理 → 报告 → explain → 编译 |
+| `cli/workflow.py` | 168 | 唯一分派层：早退出 → `-ap` → watch → 清理 → 报告 → explain → 编译 |
 | `cli/bootstrap.py` | 410 | 子项目解析、进入工作根、主文件/魔法注释扫描、配置与命令行合并 |
 | `cli/build.py` | 404 | 编译计划组装、预检、编译执行、产物归档、收尾 |
 | `cli/clean.py` | 302 | `-c/-C/-ca/-Ca` 四条清理路径与完成面板 |
@@ -127,40 +131,79 @@
 | `cli/selection_view.py` | 36 | 主文件选择结果的终端展示 |
 | `cli/display_paths.py` | 11 | 统一的项目根相对路径显示 |
 
-### 3.2 core（L3，46 个功能模块）
+### 3.2 core（L3，45 个功能模块，按域分子包）
+
+core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨域公开面，
+域内实现可以继续拆模块，但跨域只经公开名（见 §5.3）。
+
+#### shared（跨域契约，被 3 个以上域复用）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
-| `core/plan.py` | 94 | `BuildPlan` / `BuildPaths` / `IndexOptions` |
-| `core/engine.py` | 135 | `run(plan) -> BuildOutcome` 主编译入口 |
-| `core/compilation_loop.py` | 436 | 首轮、额外轮次、检测、工具调度与构建基线落盘 |
-| `core/convergence.py` | 56 | 可推进维度、额外轮次与停止原因的纯策略判断 |
-| `core/runner.py` | 207 | `CompileLaTeX` 单次执行与命令调度 |
-| `core/external_tools.py` | 272 | BibTeX/Biber、索引、PythonTeX 与 XDV 转换 |
-| `core/latex_command.py` | 136 | LaTeX 命令行参数构造（不执行子进程） |
-| `core/detector.py` | 25 | `CompilationDetector` 公开门面 |
-| `core/detection/` | 792 | 检测五拆：`facade` 59 / `bib` 166 / `index` 66 / `log` 272 / `cache_aux` 224（两个 mixin；构造由 facade 持有，另 `__init__` 5） |
-| `core/signals.py` | 272 | 日志正则表、信号分类事实、辅助文件读取/归一化 |
-| `core/delivery.py` | 50 | 交付公开入口 facade |
-| `core/delivery_archive.py` | 331 | 产物捕获/发布/归档、校验与基线记账 |
-| `core/delivery_reuse.py` | 173 | 源、参数、产物与诊断四重复用判定 |
-| `core/delivery_naming.py` | 62 | 交付路径命名与目标定位 |
-| `core/diagnostics.py` | 430 | pytexlogs 诊断分析（只返回结构化结果） |
-| `core/reports.py` | 219 | `-r` 报告数据组装与 Markdown 导出 |
-| `core/preflight.py` | 384 | 编译前静态检查 |
-| `core/project.py` | 224 | 主文件判定、魔法注释、草稿改写入口 |
-| `core/context.py` | 331 | 子项目上下文解析与三类项目异常 |
-| `core/deps.py` | 334 | `.fls` 依赖收集、源文件枚举与文献依赖 |
-| `core/indextools.py` | 334 | 索引触发/发现/命令构造注册表 |
-| `core/integrity.py` | 180 | 辅助文件截断修复 |
-| `core/draft.py` | 47 | `\documentclass` 草稿选项纯文本规则 |
-| `core/draft_lifecycle.py` | 135 | 草稿改写记录、崩溃标记与恢复 |
-| `core/state.py` | 319 | `BuildState` 产物基线、源快照与收敛标记 |
-| `core/subprojects.py` | 22 | 子项目公开入口 facade |
-| `core/subproject_scan.py` | 347 | 主 `.tex` 扫描、标签分配与条目构造 |
-| `core/subproject_merge.py` | 213 | 手写条目合并与 `[subprojects]` 写回 |
+| `core/shared/plan.py` | 94 | `BuildPlan` / `BuildPaths` / `IndexOptions` |
+| `core/shared/build_key.py` | 18 | `build_key` 纯函数与 `DEFAULT_MAX_EXTRA_COMPILATIONS` |
+| `core/shared/signals.py` | 272 | 日志正则表、信号分类事实、辅助文件读取/归一化 |
+| `core/shared/deps.py` | 334 | `.fls` 依赖收集、源文件枚举与文献依赖 |
+| `core/shared/state.py` | 319 | `BuildState` 产物基线、源快照与收敛标记 |
+
+#### project（项目身份）
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
+| `core/project/project.py` | 224 | 主文件判定、魔法注释、草稿改写入口 |
+| `core/project/context.py` | 331 | 子项目上下文解析与三类项目异常 |
+| `core/project/preflight.py` | 384 | 编译前静态检查 |
+| `core/project/draft.py` | 47 | `\documentclass` 草稿选项纯文本规则 |
+| `core/project/draft_lifecycle.py` | 135 | 草稿改写记录、崩溃标记与恢复 |
+| `core/project/subprojects.py` | 22 | 子项目公开入口 facade |
+| `core/project/subproject_scan.py` | 347 | 主 `.tex` 扫描、标签分配与条目构造 |
+| `core/project/subproject_merge.py` | 213 | 手写条目合并与 `[subprojects]` 写回 |
+
+#### tools（外部工具调度）
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
+| `core/tools/external_tools.py` | 272 | BibTeX/Biber、索引、PythonTeX 与 XDV 转换 |
+| `core/tools/indextools.py` | 344 | 索引触发/发现/命令构造注册表 |
+| `core/tools/xindy.py` | 111 | xindy 命令识别与 Windows 启动失败兜底 |
+
+#### detection（编译状态检测）
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
+| `core/detection/` | 809 | 检测五拆：`facade` 59 / `bib` 166 / `index` 66 / `log` 272 / `cache_aux` 224（两个 mixin；构造由 facade 持有，另 `__init__` 22） |
+
+#### engine（编译收敛）
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
+| `core/engine/engine.py` | 132 | `run(plan) -> BuildOutcome` 主编译入口 |
+| `core/engine/compilation_loop.py` | 429 | 首轮、额外轮次、检测、工具调度与构建基线落盘 |
+| `core/engine/convergence.py` | 56 | 可推进维度、额外轮次与停止原因的纯策略判断 |
+| `core/engine/runner.py` | 207 | `CompileLaTeX` 单次执行与命令调度 |
+| `core/engine/latex_command.py` | 136 | LaTeX 命令行参数构造（不执行子进程） |
+
+#### delivery（交付归档）
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
+| `core/delivery/delivery_archive.py` | 331 | 产物捕获/发布/归档、校验与基线记账 |
+| `core/delivery/delivery_reuse.py` | 173 | 源、参数、产物与诊断四重复用判定 |
+| `core/delivery/delivery_naming.py` | 62 | 交付路径命名与目标定位 |
+| `core/delivery/integrity.py` | 180 | 辅助文件截断修复 |
+
+#### reporting（诊断与报告）
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
+| `core/reporting/diagnostics.py` | 418 | pytexlogs 0.6.5 诊断分析（只返回结构化结果） |
+| `core/reporting/reports.py` | 226 | `-r` 报告数据组装与 Markdown 导出 |
+
+#### submission（投稿包，内部单向链不变）
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
 | `core/submission/` | 2644 | 投稿包十三文件：`model` 108 / `collect` 215 / `compat` 199 / `verify` 253 / `verify_log` 272 / `em` 56 / `em_scan` 258 / `em_rewrite` 70 / `em_artifacts` 298 / `em_guide` 68 / `em_pack` 350 / `pack` 128 / `pack_builder` 369（另 `__init__` 31） |
-| `core/xindy.py` | 111 | xindy 命令识别与 Windows 启动失败兜底 |
 
 ### 3.3 config（L2）
 
@@ -231,7 +274,7 @@
 `DetectorCacheMixin` 与 `DetectorAuxSnapshotMixin`；`_run_workflow`、
 `EmPackBuilder._publish`、`CompileLaTeX.__init__`、`SubprocessStreamMixin._drain_stream`
 四个 80–92 行函数均拆到不超过 43 行的阶段函数或 helper。S24 又把
-`compilation_loop` 的收敛策略抽到 `core/convergence.py`，并把投稿包面板拆到
+`compilation_loop` 的收敛策略抽到 `core/engine/convergence.py`，并把投稿包面板拆到
 `cli/pack_view.py` / `cli/pack_issues.py`，为后续功能留出模块余量。当前四段均为 0；
 `make quality` 此后作为回归哨兵，新增或改动一旦超过软目标，应在同一批内处理，不进入
 硬闸 allowlist。
@@ -260,7 +303,7 @@
 ### 5.3 同层协作也只走公开符号
 
 同层/同一子包内的复用同样不得 import 下划线私有名；需要跨模块复用的规则，
-在来源模块改为公开名（例如 `core.signals.read_file_content`、
+在来源模块改为公开名（例如 `core.shared.signals.read_file_content`、
 `core.submission.verify.validation_warning_items`）。
 
 函数内 import 只允许四类，且必须在 `tests/architecture/test_import_budget.py`
@@ -282,7 +325,8 @@ uv run ruff check --config pyproject.toml src tests
 ```
 
 `tests/architecture/test_layering.py` 检查向上依赖、core/io 的终端 UI 依赖、
-跨层/同层私有导入与运行期 import 环；`test_import_budget.py` 检查函数内
+跨层/同层私有导入与运行期 import 环；`test_core_subpackages.py` 检查 core 八个域子包
+的根目录薄门面、依赖方向、域图无环与跨域公开符号；`test_import_budget.py` 检查函数内
 import 是否全部落在分类白名单内；`test_module_size.py` 检查 750 行上限；
 `test_definition_size.py` 检查类 ≤400 行 / 方法数 ≤25、函数 ≤120 行，尺寸
 allowlist 已清空，历史超限定义不再保留豁免。
@@ -294,7 +338,7 @@ allowlist 已清空，历史超限定义不再保留豁免。
 1. **先基座后上层**：S1 base → S2 io → S3 config → S4 core 项目域 → S5 编译核心 →
    S6 交付/错误传播 → S7 诊断/投稿包 → S8 CLI → S9 减法与文档。
 2. **双上帝模块拆除**：`submission.py` 2119 行拆为 7 文件；`cli_compile.py` 1084 行
-   拆为 `build/clean/pack`；`cli_workflow.py` 只留 130 行分派。
+   拆为 `build/clean/pack`；`cli/workflow.py` 只留 168 行分派。
 3. **`BuildPlan` 单一计划源**：复用判定与真正编译读同一份计划，避免两套字段拼装漂移。
 4. **错误传播**：core 抛 `PyTeXMKError`，CLI 边界统一 `exit_pytexmk`；原有
    `except SystemExit` 路径不变。
@@ -309,6 +353,10 @@ allowlist 已清空，历史超限定义不再保留豁免。
    或 `__getattr__` 兼容层。
 9. **UI 边界显式化（S12/S13）**：core/io 通过 `base.output.OutputPort` 描述输出；
    diagnostics 只返回纯文本块，计时表、诊断、PDF 与子进程输出由 CLI 展示层渲染。
+10. **core 分域子包（S25–S30，方案 A）**：保留五层技术分层，在 `core/` 内按功能域拆
+    `shared/project/tools/detection/engine/delivery/reporting/submission` 八个子包；
+    共享契约先抽 `shared`，域间单向依赖（`DOMAIN_RANK`），门面只导出公开名。
+    不提升为顶层功能包，不改 `BuildState` 落盘格式、命令行语义与退出码契约。
 
 ---
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...base.i18n import set_language
-from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from ..shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from .collect import (
     engine_mismatch_warning,
     fls_files,

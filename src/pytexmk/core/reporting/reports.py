@@ -8,7 +8,6 @@
   警告并决定退出码 ``9``。
 """
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,17 +45,20 @@ class ReportExportResult:
         return self.error is None and self.md_path is not None and self.json_path is not None
 
 
-def _iter_json_entries(data: dict) -> list[dict]:
-    """从 JSON 报告里取出全部条目（附加所属工具名）。"""
-    rows: list[dict] = []
-    for tool in data.get("tool_results") or []:
-        tool_name = str(tool.get("tool_name") or "")
-        for entry in tool.get("entries") or []:
-            if not isinstance(entry, dict):
-                continue
-            item = dict(entry)
-            item["_tool"] = tool_name
-            rows.append(item)
+def _load_report(json_path: Path):
+    """用 0.6.5 的 ``load_report`` 读取 JSON，保留 rule_id 等结构化字段。"""
+    from pytexlogs import load_report
+
+    return load_report(json_path)
+
+
+def _iter_report_entries(report) -> list[tuple[str, object]]:
+    """从 0.6.5 报告模型中取出 ``(工具名, ReportEntry)``。"""
+    rows: list[tuple[str, object]] = []
+    for tool in getattr(report, "tool_results", []) or []:
+        tool_name = str(getattr(tool, "tool_name", "") or "")
+        for entry in getattr(tool, "entries", []) or []:
+            rows.append((tool_name, entry))
     return rows
 
 
@@ -87,35 +89,36 @@ def _md_text(value: object) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _hint_for(entry: dict, *, jobname: str, root_file: str) -> object | None:
+def _hint_for(entry, *, tool_name: str, jobname: str, root_file: str) -> object | None:
     try:
-        from pytexlogs import LogEntry, hint_for_entry, level_from_value
+        from pytexlogs import hint_for_entry
 
         return hint_for_entry(
-            LogEntry(
-                level=level_from_value(str(entry.get("level") or "info")),
-                file=str(entry.get("file") or ""),
-                line=int(entry.get("line") or 0),
-                text=" ".join(str(entry.get("text") or "").split()),
-            ),
+            entry,
             jobname=jobname,
             root_file=root_file or None,
             language=hint_language(),
-            tool_name=entry.get("_tool") or None,
+            tool_name=tool_name or None,
         )
     except Exception:
         return None
 
 
-def _entry_block(entry: dict, *, jobname: str, root_file: str) -> list[str]:
-    """一条条目 → Markdown 小节（位置、正文、可选建议与命令）。"""
-    file_name = str(entry.get("file") or root_file or jobname)
-    line = int(entry.get("line") or 0)
+def _entry_block(
+    entry,
+    *,
+    tool_name: str,
+    jobname: str,
+    root_file: str,
+) -> list[str]:
+    """一条 0.6.5 ``ReportEntry`` → Markdown 小节（位置、正文、可选建议与命令）。"""
+    file_name = str(getattr(entry, "file", "") or root_file or jobname)
+    line = int(getattr(entry, "line", 0) or 0)
     location = f"{file_name}:{line}" if line else file_name
-    text = _md_text(entry.get("text") or "")
+    text = _md_text(getattr(entry, "text", "") or "")
     lines = [f"**{_md_code(location)}** — {text}", ""]
 
-    hint = _hint_for(entry, jobname=jobname, root_file=root_file)
+    hint = _hint_for(entry, tool_name=tool_name, jobname=jobname, root_file=root_file)
     if hint is not None and getattr(hint, "text", None):
         lines.append(f"> **建议**：{_md_text(hint.text)}")
         commands = list(getattr(hint, "commands", ()) or ())
@@ -135,23 +138,20 @@ def write_markdown_report_from_json(json_path: str | Path, md_path: str | Path) 
     """
     json_file = Path(json_path)
     md_file = Path(md_path)
-    with json_file.open(encoding="utf-8") as handle:
-        data = json.load(handle)
-    if not isinstance(data, dict):
-        raise TypeError(f"报告顶层必须是 JSON object，实际是 {type(data).__name__}")
+    report = _load_report(json_file)
 
-    jobname = str(data.get("jobname") or json_file.stem)
-    root_file = str(data.get("root_file") or f"{jobname}.tex")
-    generated_at = str(data.get("generated_at") or "-")
-    auxdir = str(data.get("auxdir") or "-")
-    pytexmk_version = str(data.get("pytexmk_version") or "unknown")
-    schema_version = data.get("schema_version")
+    jobname = str(getattr(report, "jobname", "") or json_file.stem)
+    root_file = str(getattr(report, "root_file", "") or f"{jobname}.tex")
+    generated_at = str(getattr(report, "generated_at", "") or "-")
+    auxdir = str(getattr(report, "auxdir", "") or "-")
+    pytexmk_version = str(getattr(report, "pytexmk_version", "") or "unknown")
+    schema_version = getattr(report, "schema_version", None)
 
-    entries = _iter_json_entries(data)
-    grouped: dict[str, list[dict]] = {}
-    for entry in entries:
-        level = str(entry.get("level") or "info")
-        grouped.setdefault(level, []).append(entry)
+    entries = _iter_report_entries(report)
+    grouped: dict[str, list[tuple[str, object]]] = {}
+    for tool_name, entry in entries:
+        level = str(getattr(entry, "level", "") or "info")
+        grouped.setdefault(level, []).append((tool_name, entry))
 
     total = len(entries)
     lines = [
@@ -185,14 +185,21 @@ def write_markdown_report_from_json(json_path: str | Path, md_path: str | Path) 
     for level in sorted(grouped, key=_level_key):
         label = _LEVEL_LABEL.get(level, level)
         lines.extend([f"## {label}（{len(grouped[level])}）", ""])
-        for entry in sorted(
+        for tool_name, entry in sorted(
             grouped[level],
             key=lambda item: (
-                str(item.get("file") or ""),
-                int(item.get("line") or 0),
+                str(getattr(item[1], "file", "") or ""),
+                int(getattr(item[1], "line", 0) or 0),
             ),
         ):
-            lines.extend(_entry_block(entry, jobname=jobname, root_file=root_file))
+            lines.extend(
+                _entry_block(
+                    entry,
+                    tool_name=tool_name,
+                    jobname=jobname,
+                    root_file=root_file,
+                )
+            )
 
     atomic_write_text(md_file, "\n".join(lines).rstrip() + "\n")
     return md_file

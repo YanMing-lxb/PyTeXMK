@@ -1,7 +1,7 @@
 """根 `.pytexmkrc` 的 `[subprojects]` 段文本层：保注释的 TOML 子集解析与渲染。
 
 只做「字符串 -> 结构 -> 字符串」，不含合并策略、不碰文件系统写入；
-策略（保留手写别名、淘汰失效路径）与写盘在 `core/subprojects.py`。
+策略（保留手写别名、淘汰失效路径）与写盘在 `core/project/subprojects.py`。
 常量与函数对外公开，供 core 层调用。
 """
 

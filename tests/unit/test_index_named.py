@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 from pytexmk.cli.build import _collect_named_index_aux
 from pytexmk.core import delivery
-from pytexmk.core.detector import CompilationDetector
-from pytexmk.core.plan import BuildPlan
+from pytexmk.core.detection import CompilationDetector
+from pytexmk.core.shared.plan import BuildPlan
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 AUX = "Auxiliary"
@@ -78,6 +78,18 @@ def test_named_imakeidx_is_discovered(tmp_path, monkeypatch):
     assert [c[0] for c in commands] == ["makeidx (author)", "makeidx"]
 
 
+def test_named_imakeidx_triggers_without_default_index(tmp_path, monkeypatch):
+    """只有 ``\\makeindex[name=author]``、没有默认 ``\\makeindex`` 时也要触发。"""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / AUX).mkdir()
+    (tmp_path / AUX / "main.aux").write_text("", encoding="utf-8")
+    (tmp_path / AUX / "author.idx").write_text("\\indexentry{beta}{1}\n", encoding="utf-8")
+
+    commands = _detector().index_judgment({})
+    assert [c[1] for c in commands] == ["makeindex author.idx"]
+    assert [c[0] for c in commands] == ["makeidx (author)"]
+
+
 def test_named_imakeidx_rerun_only_when_its_idx_changes(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / AUX).mkdir()
@@ -99,9 +111,13 @@ def test_named_idx_in_cwd_is_ignored_in_favour_of_auxdir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / AUX).mkdir()
     (tmp_path / AUX / "main.aux").write_text("", encoding="utf-8")
-    (tmp_path / "author.idx").write_text("\\indexentry{old}{1}\n", encoding="utf-8")
-    (tmp_path / AUX / "author.idx").write_text("\\indexentry{new}{1}\n", encoding="utf-8")
-    (tmp_path / AUX / "author.ind").write_text("new 1\n", encoding="utf-8")
+    (tmp_path / "author.idx").write_text(
+        "\\indexentry{old}{1}\n", encoding="utf-8", newline="\n"
+    )
+    (tmp_path / AUX / "author.idx").write_text(
+        "\\indexentry{new}{1}\n", encoding="utf-8", newline="\n"
+    )
+    (tmp_path / AUX / "author.ind").write_text("new 1\n", encoding="utf-8", newline="\n")
 
     snapshot = {"author.idx": "\\indexentry{new}{1}\n"}
     assert _detector().index_judgment(snapshot) == []

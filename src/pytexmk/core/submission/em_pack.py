@@ -8,8 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ...base.i18n import set_language
-from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
-from ..signals import read_file_content
+from ..shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from ..shared.signals import read_file_content
 from .collect import (
     engine_mismatch_warning,
     locate_build_file,

@@ -7,7 +7,7 @@
 
 import pytest
 
-from pytexmk.core.context import (
+from pytexmk.core.project.context import (
     ContextResolver,
     ProjectNotFoundError,
     SubprojectNoMainError,

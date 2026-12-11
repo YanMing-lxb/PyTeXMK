@@ -2,10 +2,10 @@
 
 模块职责边界（五层架构 core 层）：
     1. ``run(plan)`` 的参数归一化、编译模型组装与草稿模式自愈。
-    2. 收敛循环实现已下沉到 ``core.compilation_loop.CompilationLoop``。
+    2. 收敛循环实现已下沉到 ``core.engine.compilation_loop.CompilationLoop``。
   调用依赖关系拓扑：
     cli.cli_compile 组装 ``BuildPlan`` 后调用 ``run(plan)``；
-    core.runner.CompileLaTeX 执行真实子进程，core.detector 负责六维检测。
+    core.engine.runner.CompileLaTeX 执行真实子进程，core.detection 负责六维检测。
 """
 
 from dataclasses import replace
@@ -14,15 +14,15 @@ from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.base.timing import ordinal
 from pytexmk.core.project import MainFileOperation
 
+from ..shared.build_key import DEFAULT_MAX_EXTRA_COMPILATIONS, build_key
+from ..shared.deps import iter_tex_sources
+from ..shared.plan import BuildPlan
 from .compilation_loop import (
     BuildOutcome,
     CompilationLoop,
-    build_key,
     build_options,
 )
 from .convergence import ACTIONABLE_DIMS
-from .deps import iter_tex_sources
-from .plan import BuildPlan
 from .runner import (
     CompileLaTeX,
     detect_shell_escape,
@@ -31,9 +31,6 @@ from .runner import (
 
 MFO = MainFileOperation()  # 实例化 MainFileOperation 类
 
-#: 额外编译轮次的安全上限默认值。每轮编译都通过 ``RUN(max_extra=...)``
-#: 解析成局部值传进编译主体，不在模块级保存可变状态。
-DEFAULT_MAX_EXTRA_COMPILATIONS = 8
 
 __all__ = [
     "ACTIONABLE_DIMS",

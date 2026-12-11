@@ -3,13 +3,13 @@
 import re
 from pathlib import Path
 
-from pytexmk.core.indextools import (
+from pytexmk.core.project.preflight import check_project
+from pytexmk.core.shared.plan import IndexOptions
+from pytexmk.core.tools.indextools import (
     IndexSpec,
     _index_glossaries_cmd_builder_v2,
     _nomencl_cmd_builder,
 )
-from pytexmk.core.plan import IndexOptions
-from pytexmk.core.preflight import check_project
 from pytexmk.io.file_ops import FileMoveRemoveManager
 
 

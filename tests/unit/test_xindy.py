@@ -5,13 +5,13 @@ from pathlib import Path
 import pytest
 
 from pytexmk.base.errors import EXIT_COMPILE_FAILED, PyTeXMKError
-from pytexmk.core import external_tools as compile_module
-from pytexmk.core import xindy as xindy_module
-from pytexmk.core.runner import (
+from pytexmk.core.engine.runner import (
     CompileLaTeX,
     absolutize_xindy_tokens,
     is_xindy_command,
 )
+from pytexmk.core.tools import external_tools as compile_module
+from pytexmk.core.tools import xindy as xindy_module
 from pytexmk.io.process import SubprocessFailedError
 
 BASE_TOKENS = [

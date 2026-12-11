@@ -14,8 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytexmk.core import delivery, delivery_reuse
-from pytexmk.core.state import BuildState
+from pytexmk.core import delivery
+from pytexmk.core.delivery import delivery_reuse
+from pytexmk.core.shared.state import BuildState
 from pytexmk.io import pdf as pdf_tools
 
 

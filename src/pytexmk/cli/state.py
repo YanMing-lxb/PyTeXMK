@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..core.diagnostics import LogSummary
-from ..core.plan import IndexOptions
 from ..core.project import MainFileOperation
+from ..core.reporting.diagnostics import LogSummary
+from ..core.shared.plan import IndexOptions
 from ..io.file_ops import FileMoveRemoveManager
 from ..io.layout import AUX_SUFFIXES, OUT_SUFFIXES, SYNCTEX_SUFFIXES
 from ..io.pdf import PdfFileOperation

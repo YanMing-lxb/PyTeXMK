@@ -16,7 +16,7 @@ from pytexmk.cli import build as cli_build
 from pytexmk.cli.cli_args import build_parser
 from pytexmk.cli.output import RichOutput
 from pytexmk.core import delivery
-from pytexmk.core.runner import CompileLaTeX
+from pytexmk.core.engine.runner import CompileLaTeX
 from pytexmk.io.command import (
     format_command,
     shorten_command,

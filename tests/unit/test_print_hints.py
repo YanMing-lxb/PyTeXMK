@@ -1,19 +1,33 @@
 """打印信息审计整改的回归：可执行命令串、--fail-on 分级、doctor 配置检查。"""
 
-from types import SimpleNamespace
+from pytexlogs import ParsedPipelineReport, PipelineMeta, ReportEntry, ToolResultReport
 
 from pytexmk.cli import diagnostics_view
 from pytexmk.config import ConfigParser
-from pytexmk.core import diagnostics
-from pytexmk.core.diagnostics import LogSummary
+from pytexmk.core.reporting import diagnostics
+from pytexmk.core.reporting.diagnostics import LogSummary
 
 
 def _entry(level, text, *, file="main.tex", line=1):
-    return SimpleNamespace(level=level, text=text, file=file, line=line)
+    return ReportEntry(level=level, text=text, file=file, line=line)
 
 
 def _report(*entries):
-    return SimpleNamespace(tool_results=[SimpleNamespace(entries=list(entries))])
+    return ParsedPipelineReport(
+        jobname="main",
+        root_file="main.tex",
+        pipeline=PipelineMeta(log_available=True, diagnostics_complete=True, outcome="ok"),
+        tool_results=[
+            ToolResultReport(
+                tool_name="xelatex",
+                category="compile",
+                importance="high",
+                entries=list(entries),
+            )
+        ]
+        if entries
+        else [],
+    )
 
 
 # ------------------------------------------------------- 可执行的 PyTeXLogs 命令

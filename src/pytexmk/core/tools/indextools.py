@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .plan import IndexOptions
+from ..shared.plan import IndexOptions
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,6 +274,16 @@ def _discover_index_stems(auxdir: Path | str) -> list[str]:
     return sorted(stems)
 
 
+def _makeidx_trigger(proj: str, _aux_content: str, auxdir: Path) -> bool:
+    """makeidx / imakeidx：只要存在任意 ``*.idx`` 就触发。
+
+    不能只查 ``<jobname>.idx``：imakeidx 只写 ``\\makeindex[name=author]``
+    而不写默认 ``\\makeindex`` 时，磁盘上只有 ``author.idx``，旧 trigger
+    会让整条 makeidx 规则静默跳过。
+    """
+    return bool(_discover_index_stems(auxdir))
+
+
 def _makeidx_discover(proj: str, _aux_content: str, _log_content: str, auxdir: Path) -> list[IndexSpec]:
     """makeidx / imakeidx：每个 ``*.idx`` 一套 spec（命名索引各自一个主干）。"""
     stems = _discover_index_stems(auxdir)
@@ -327,7 +337,7 @@ INDEX_REGISTRY: tuple[IndexRule, ...] = (
     ),
     IndexRule(
         name="makeidx",
-        trigger=_make_extension_trigger([".idx"]),
+        trigger=_makeidx_trigger,
         discover=_makeidx_discover,
         cmd_builder=_makeidx_cmd_builder,
     ),

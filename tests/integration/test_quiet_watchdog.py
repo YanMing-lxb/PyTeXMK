@@ -19,7 +19,7 @@ import pytest
 
 from pytexmk.base import console as ui_theme
 from pytexmk.cli.output import RichOutput
-from pytexmk.core.runner import CompileLaTeX, effective_interaction
+from pytexmk.core.engine.runner import CompileLaTeX, effective_interaction
 from pytexmk.io import process as subprocess_runner
 from pytexmk.io import process_stream
 

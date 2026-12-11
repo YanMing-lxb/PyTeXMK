@@ -11,7 +11,7 @@ from pytexmk.base.output import OutputPort
 from pytexmk.io.env import is_dir_writable
 from pytexmk.io.process import MySubProcess, SubprocessFailedError
 
-from .signals import BibEngine
+from ..shared.signals import BibEngine
 from .xindy import (
     XINDY_LAUNCHER_LOG_MARKERS,
     absolutize_xindy_tokens,

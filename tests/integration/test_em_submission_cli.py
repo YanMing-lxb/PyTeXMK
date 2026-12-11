@@ -80,14 +80,12 @@ def test_em_cli_nomencl_trio_packaged(tmp_path, run_cli):
 def test_em_cli_validation_failure_nonzero_and_no_published_zip(tmp_path, run_cli):
     """首次验证失败：非零退出、诊断日志可读、目录下没有发布 ZIP。"""
     project = _copy_fixture(tmp_path, "em_broken")
+    # 外部依赖留在工程目录外：原工程可编译出 .fls，但投稿包按规则不会收录它，
+    # 解包验证复编时必然缺文件，从而稳定走到“验证失败不发布 ZIP”的真实分支。
+    (tmp_path / "outside.tex").write_text("outside content\n", encoding="utf-8")
     result = run_cli(project, "-f", "-sp", "-p", timeout=180)
 
-    # B1 硬前置：原始工程必须先编译出 .fls，打包阶段才会进入解包验证。
-    # 本机预编译未产出清单时，该真实引擎场景跳过；验证失败不发布 ZIP 的
-    # 契约已由单元测试（注入返回 ok=False 的存根验证器）覆盖。
-    if not (project / "Auxiliary" / "main.fls").exists():
-        pytest.skip("原始工程在本机未能预编译出 .fls，未进入解包验证阶段")
-
+    assert (project / "Auxiliary" / "main.fls").exists(), "原工程必须先编译出 .fls"
     assert result.returncode != 0, "验证失败必须反映到命令退出状态"
 
     submit = project / "Submission"
@@ -97,4 +95,4 @@ def test_em_cli_validation_failure_nonzero_and_no_published_zip(tmp_path, run_cl
     logs = list(submit.glob("*.log")) if submit.exists() else []
     assert logs, "失败必须写出可读的诊断日志"
     log_text = logs[0].read_text(encoding="utf-8", errors="replace")
-    assert "未通过" in log_text or "missing-chapter" in log_text
+    assert "未通过" in log_text or "outside.tex" in log_text or "not found" in log_text

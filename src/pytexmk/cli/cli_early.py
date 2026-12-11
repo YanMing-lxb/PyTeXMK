@@ -9,7 +9,7 @@ from ..base.i18n import set_language
 from ..base.messages import panel_kv, panel_rule, print_message
 from ..config import ConfigParser
 from ..config.rc import load_existing_entries
-from ..core.subprojects import (
+from ..core.project.subprojects import (
     discover_subprojects,
     merge_entries,
     write_subprojects_to_rc,

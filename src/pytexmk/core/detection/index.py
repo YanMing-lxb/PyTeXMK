@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pytexmk.base.i18n import set_language
 
-from ..indextools import INDEX_REGISTRY
+from ..tools.indextools import INDEX_REGISTRY
 
 _ = set_language("detection")
 

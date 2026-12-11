@@ -12,8 +12,8 @@ from ...io.layout import (
     AUX_SUFFIXES,
     OUT_SUFFIXES,
 )
-from ..plan import DEFAULT_INDEX_OPTIONS, IndexOptions
-from ..signals import UNDEFINED_REF_PATTERN
+from ..shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
+from ..shared.signals import UNDEFINED_REF_PATTERN
 from .collect import locate_build_file, pdf_summary, read_rounds
 from .model import EmValidation
 
@@ -58,7 +58,7 @@ def _validation_plan(
     max_extra: int,
     index: IndexOptions,
 ):
-    from ..plan import BuildPlan
+    from ..shared.plan import BuildPlan
 
     out_files = [f"{project_name}{suffix}" for suffix in OUT_SUFFIXES]
     aux_files = [f"{project_name}{suffix}" for suffix in AUX_SUFFIXES]
@@ -112,7 +112,7 @@ def _load_validation_evidence(
     """读取日志与诊断摘要，填充引用/文献/缺失文件与告警统计。"""
     import contextlib
 
-    from ..diagnostics import analyze_summary
+    from ..reporting.diagnostics import analyze_summary
 
     aux_dir = unpacked / "Auxiliary"
     validation.rounds = read_rounds(aux_dir)

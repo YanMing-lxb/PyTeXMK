@@ -12,9 +12,9 @@ from ..base.messages import (
 from ..base.timing import time_count
 from ..core import delivery
 from ..core import engine as build_engine
-from ..core.integrity import repair_auxiliary_files
-from ..core.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
-from ..core.preflight import check_project, format_report
+from ..core.delivery.integrity import repair_auxiliary_files
+from ..core.project.preflight import check_project, format_report
+from ..core.shared.plan import DEFAULT_INDEX_OPTIONS, BuildPlan
 from .diagnostics_view import (
     render_warning_block,
     report_failure,

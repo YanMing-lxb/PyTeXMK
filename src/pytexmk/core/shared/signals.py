@@ -18,18 +18,18 @@ Author       : 焱铭
 Date         : 2024-02-29 15:43:26 +0800
 LastEditTime : 2025-05-15 18:37:17 +0800
 Github       : https://github.com/YanMing-lxb/
-FilePath     : /PyTeXMK/src/pytexmk/core/signals.py
+FilePath     : /PyTeXMK/src/pytexmk/core/shared/signals.py
 Description  :
  -----------------------------------------------------------------------
 模块职责边界（五层架构 core 层）：【日志信号分类、正则表与辅助文件读取原语】。
   具体职责：
     1. 6 维编译状态检测的布尔/次数计算：bib / idx / toc / aux / out / log。
     2. 辅助文件快照读取 prepare_LaTeX_output_files / prepare_aux_out_snapshots。
-    3. 索引规则本身（trigger/discover/cmd_builder）在 ``core.indextools``。
+    3. 索引规则本身（trigger/discover/cmd_builder）在 ``core.tools.indextools``。
   调用依赖关系拓扑：
-    core.detector.CompilationDetector 单向依赖本模块；本模块不 import 检测器。
+    core.detection.CompilationDetector 单向依赖本模块；本模块不 import 检测器。
   下游依赖：
-    core.indextools / io.paths / base.messages / base.i18n
+    core.tools.indextools / io.paths / base.messages / base.i18n
 """
 
 import hashlib

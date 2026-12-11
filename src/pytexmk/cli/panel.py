@@ -13,7 +13,7 @@ from rich.text import Text
 from ..base.console import console, presenter
 from ..base.i18n import set_language
 from ..base.messages import panel_kv, panel_rule, phase_header, print_message
-from ..core.subprojects import SubprojectEntry, scan_settings
+from ..core.project.subprojects import SubprojectEntry, scan_settings
 
 _ = set_language("cli_workflow")
 _subproject = set_language("subproject")
