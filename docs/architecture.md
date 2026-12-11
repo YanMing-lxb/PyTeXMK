@@ -1,6 +1,6 @@
 # PyTeXMK 架构设计文档
 
-> 当前基线：**2026-12-11**，`src/pytexmk` 共 **91** 个 Python 文件（含 `__init__.py` 与
+> 当前基线：**2026-12-11**，`src/pytexmk` 共 **102** 个 Python 文件（含 `__init__.py` 与
 > 数据/语言包占位）。本文描述 **1.2.18 重构后** 的五层结构与 import 纪律，不再是
 > v1.2.5 的历史快照。模块行数以当前源码为准；行为契约以 `tests/contract/` 为准。
 
@@ -114,7 +114,7 @@
 | `cli/timing_view.py` | 205 | 耗时统计表、双列统计表与运行总时长 |
 | `cli/pdf_view.py` | 67 | PDF 修复结果的终端展示 |
 
-### 3.2 core（L3，35 个功能模块）
+### 3.2 core（L3，44 个功能模块）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
@@ -134,7 +134,9 @@
 | `core/integrity.py` | 180 | 辅助文件截断修复 |
 | `core/draft.py` | 47 | `\documentclass` 草稿选项纯文本规则 |
 | `core/state.py` | 319 | `BuildState` 构建基线持久化 |
-| `core/subprojects.py` | 526 | 子项目发现、标签、写回 |
+| `core/subprojects.py` | 22 | 子项目公开入口 facade |
+| `core/subproject_scan.py` | 347 | 主 `.tex` 扫描、标签分配与条目构造 |
+| `core/subproject_merge.py` | 193 | 手写条目合并与 `[subprojects]` 写回 |
 | `core/submission/` | 2230 | 投稿包六拆：`model` 106 / `collect` 215 / `compat` 188 / `verify` 434 / `em` 599 / `pack` 657 / `__init__` 31 |
 
 ### 3.3 config（L2）
