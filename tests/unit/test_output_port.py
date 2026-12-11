@@ -1,7 +1,8 @@
 """输出端口的语义测试：core 只描述要显示什么，不负责 Rich 排版。"""
 
 from pytexmk.base.output import NULL_OUTPUT
-from pytexmk.core.project import MainFileOperation
+from pytexmk.cli.selection_view import report
+from pytexmk.core.project import MainFileOperation, MainFileSelection
 
 
 class RecordingOutput:
@@ -34,14 +35,27 @@ class RecordingOutput:
 def test_main_file_selection_is_reported_as_structured_segments():
     output = RecordingOutput()
 
-    name = MainFileOperation().get_main_file(
-        "main", "main", ["main"], {}, output=output
-    )
+    selection = MainFileOperation().get_main_file("main", "main", ["main"], {})
+    report(selection, output=output)
 
-    assert name == "main"
+    assert selection == MainFileSelection("main", "args")
     assert output.segment_lines == [
         [("通过命令行命令指定待编译主文件为: ", "plain"), ("main", "bold cyan")]
     ]
+
+
+def test_main_file_selection_view_preserves_all_sources():
+    cases = [
+        (MainFileSelection("main", "args"), "", "main"),
+        (MainFileSelection("main", "single"), "", "main.tex"),
+        (MainFileSelection("main", "magic_root"), "", "main.tex"),
+        (MainFileSelection("main", "default_name"), "fallback", "main.tex"),
+    ]
+    for selection, default_file, value in cases:
+        output = RecordingOutput()
+        report(selection, default_file=default_file, output=output)
+        assert output.segment_lines[0][0][1] == "plain"
+        assert output.segment_lines[0][1] == (value, "bold cyan")
 
 
 def test_null_output_accepts_every_port_call():

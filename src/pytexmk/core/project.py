@@ -1,17 +1,27 @@
 import logging
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from pytexmk.base.errors import EXIT_ERROR, PyTeXMKError
 from pytexmk.base.i18n import set_language
-from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.io.file_ops import atomic_write_text
 
 from .draft import add_draft_option, remove_draft_option
 from .subprojects import has_magic
 
 _ = set_language("tex_project")
+
+
+@dataclass(frozen=True, slots=True)
+class MainFileSelection:
+    """主文件选择结果：只表达事实，不携带终端样式。"""
+
+    project_name: str
+    source: Literal["args", "single", "magic_root", "default_name"]
+
 
 #: 匹配 ``\documentclass[opts]{class}``（跳过被注释掉的行首命令）。
 #: 开/关草稿模式共用同一个模式与同一个替换函数，避免两处正则漂移。
@@ -155,30 +165,17 @@ class MainFileOperation:
         args_document: str,
         main_files_in_root: list[str],
         all_magic_comments: dict[str, dict[str, str]],
-        *,
-        output: OutputPort | None = None,
-    ) -> str:
-        out = output or NULL_OUTPUT
+    ) -> MainFileSelection:
         project_name = ""
         current_path = Path.cwd()
 
         if args_document:
             project_name = args_document
             project_name = self.check_project_name(main_files_in_root, project_name, ".tex")
-            out.segments(
-                [(_("通过命令行命令指定待编译主文件为: "), "plain"), (project_name, "bold cyan")]
-            )
-            return project_name
+            return MainFileSelection(project_name, "args")
 
         if len(main_files_in_root) == 1:
-            project_name = main_files_in_root[0]
-            out.segments(
-                [
-                    (_("通过根目录下唯一主文件指定待编译主文件为: "), "plain"),
-                    (f"{project_name}.tex", "bold cyan"),
-                ]
-            )
-            return project_name
+            return MainFileSelection(main_files_in_root[0], "single")
 
         if "root" in all_magic_comments:
             self.logger.info(_("魔法注释 % !TEX root 在当前根目录下主文件中有被定义"))
@@ -187,14 +184,7 @@ class MainFileOperation:
                 self.logger.info(_("魔法注释 % !TEX root 只存在于: ") + f"{file_path}.tex")
                 check_file = self.check_project_name(main_files_in_root, root_value, ".tex")
                 if file_path == check_file:
-                    project_name = check_file
-                    out.segments(
-                        [
-                            (_("通过魔法注释 % !TEX root 指定待编译主文件为: "), "plain"),
-                            (f"{project_name}.tex", "bold cyan"),
-                        ]
-                    )
-                    return project_name
+                    return MainFileSelection(check_file, "magic_root")
                 else:
                     self.logger.warning(
                         _("魔法注释 % !TEX root 指定的文件名与当前文件名不同, 无法确定主文件: ")
@@ -209,18 +199,7 @@ class MainFileOperation:
             self.logger.info(_("无法根据魔法注释判断出待编译主文件, 尝试根据默认主文件名指定待编译主文件"))
             for file in main_files_in_root:
                 if file == default_file:
-                    project_name = file
-                    out.segments(
-                        [
-                            (
-                                _('通过默认文件名 "%(args)s.tex" 指定待编译主文件为: ')
-                                % {"args": default_file},
-                                "plain",
-                            ),
-                            (f"{project_name}.tex", "bold cyan"),
-                        ]
-                    )
-                    return project_name
+                    return MainFileSelection(file, "default_name")
                 else:
                     self.logger.info(_('当前根目录下不存在名为 "%(args)s.tex" 的文件') % {"args": default_file})
 
@@ -235,7 +214,7 @@ class MainFileOperation:
             self.logger.warning(_("当前根目录是: ") + str(current_path))
             raise PyTeXMKError(EXIT_ERROR)
 
-        return project_name
+        return MainFileSelection(project_name, "default_name")
 
     def draft_model(
         self,

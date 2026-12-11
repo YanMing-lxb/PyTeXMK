@@ -14,6 +14,7 @@ from ..base.exit import (
 from ..base.i18n import set_language
 from ..config import ConfigParser
 from ..core.project import standardize_name
+from .selection_view import report as report_selection
 from .state import (
     MAGIC_COMMENT_KEYS,
     PREVIEW_AFTER_COMPILE,
@@ -139,14 +140,19 @@ def _apply_quiet_mode(state: WorkflowState, args) -> None:
 
 def resolve_target(args, state: WorkflowState, *, output=None) -> None:
     """决定本次要处理的目标：待编译的主文件名。"""
-    state.project.project_name = state.tools.mfo.get_main_file(
+    selection = state.tools.mfo.get_main_file(
         state.project.default_file,
         args.document,
         state.project.main_files_in_root,
         state.project.all_magic_comments,
+    )
+    state.project.project_name = selection.project_name
+    state.project.output_name = selection.project_name
+    report_selection(
+        selection,
+        default_file=state.project.default_file,
         output=output,
     )
-    state.project.output_name = state.project.project_name
 
 
 def resolve_clean_target(args, state: WorkflowState) -> None:
