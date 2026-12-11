@@ -104,9 +104,12 @@
 | `cli/argparse_groups.py` | 268 | 按职责注册 argparse 参数，保持分组、顺序与帮助文案 |
 | `cli/workflow.py` | 133 | 唯一分派层：早退出 → `-ap` → watch → 清理 → 报告 → explain → 编译 |
 | `cli/bootstrap.py` | 410 | 子项目解析、进入工作根、主文件/魔法注释扫描、配置与命令行合并 |
-| `cli/build.py` | 403 | 编译计划组装、预检、编译执行、产物归档、收尾 |
+| `cli/build.py` | 404 | 编译计划组装、预检、编译执行、产物归档、收尾 |
 | `cli/clean.py` | 302 | `-c/-C/-ca/-Ca` 四条清理路径与完成面板 |
-| `cli/pack.py` | 443 | `-sp` 投稿包编排、验证摘要与失败面板 |
+| `cli/pack.py` | 91 | `-sp` 投稿包编排：参数、验证调度与公开入口 |
+| `cli/pack_state.py` | 21 | 投稿包编排与展示层共享的 `SubmissionContext` |
+| `cli/pack_view.py` | 266 | 投稿包成功/失败/缺 `.fls` 面板与产物摘要 |
+| `cli/pack_issues.py` | 95 | 兼容性问题压缩、告警与扫描解析块 |
 | `cli/panel.py` | 229 | `CuratedPanel` 三阶段实时面板与子项目清单 |
 | `cli/state.py` | 154 | `WorkflowState` 六组合对象与后缀常量 |
 | `cli/cli_batch.py` | 330 | `-ap` 串行/并发调度与结果汇总 |
@@ -115,7 +118,7 @@
 | `cli/batch_worker.py` | 294 | worker 进程池与 `--batch-worker` 常驻子进程协议 |
 | `cli/cli_watch.py` | 314 | `--watch` / `-ap -w` 快照轮询与去抖 |
 | `cli/cli_early.py` | 134 | `-i/-iu/-ls/--show-config` 早退出子命令 |
-| `cli/cli_report.py` | 68 | `-r` 从最近日志生成 JSON + Markdown 报告 |
+| `cli/cli_report.py` | 76 | `-r` 从最近日志生成 JSON + Markdown 报告 |
 | `cli/inspect.py` | 109 | `-sc` 配置展示与 `-e` 编译解释 |
 | `cli/output.py` | 79 | `OutputPort` 的 Rich 适配器 |
 | `cli/diagnostics_view.py` | 243 | 结构化诊断结果到终端文本的落位 |
@@ -124,25 +127,26 @@
 | `cli/selection_view.py` | 36 | 主文件选择结果的终端展示 |
 | `cli/display_paths.py` | 11 | 统一的项目根相对路径显示 |
 
-### 3.2 core（L3，45 个功能模块）
+### 3.2 core（L3，46 个功能模块）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
 | `core/plan.py` | 94 | `BuildPlan` / `BuildPaths` / `IndexOptions` |
 | `core/engine.py` | 135 | `run(plan) -> BuildOutcome` 主编译入口 |
-| `core/compilation_loop.py` | 486 | 首轮、额外轮次、检测、工具调度与构建基线落盘 |
+| `core/compilation_loop.py` | 436 | 首轮、额外轮次、检测、工具调度与构建基线落盘 |
+| `core/convergence.py` | 56 | 可推进维度、额外轮次与停止原因的纯策略判断 |
 | `core/runner.py` | 207 | `CompileLaTeX` 单次执行与命令调度 |
 | `core/external_tools.py` | 272 | BibTeX/Biber、索引、PythonTeX 与 XDV 转换 |
 | `core/latex_command.py` | 136 | LaTeX 命令行参数构造（不执行子进程） |
 | `core/detector.py` | 25 | `CompilationDetector` 公开门面 |
-| `core/detection/` | 789 | 检测五拆：`facade` 17 / `bib` 166 / `index` 66 / `log` 272 / `cache_aux` 263（缓存与辅助快照两个 mixin；另 `__init__` 5） |
+| `core/detection/` | 792 | 检测五拆：`facade` 59 / `bib` 166 / `index` 66 / `log` 272 / `cache_aux` 224（两个 mixin；构造由 facade 持有，另 `__init__` 5） |
 | `core/signals.py` | 272 | 日志正则表、信号分类事实、辅助文件读取/归一化 |
 | `core/delivery.py` | 50 | 交付公开入口 facade |
 | `core/delivery_archive.py` | 331 | 产物捕获/发布/归档、校验与基线记账 |
 | `core/delivery_reuse.py` | 173 | 源、参数、产物与诊断四重复用判定 |
 | `core/delivery_naming.py` | 62 | 交付路径命名与目标定位 |
 | `core/diagnostics.py` | 430 | pytexlogs 诊断分析（只返回结构化结果） |
-| `core/reports.py` | 227 | `-r` 报告数据组装与 Markdown 导出 |
+| `core/reports.py` | 219 | `-r` 报告数据组装与 Markdown 导出 |
 | `core/preflight.py` | 384 | 编译前静态检查 |
 | `core/project.py` | 224 | 主文件判定、魔法注释、草稿改写入口 |
 | `core/context.py` | 331 | 子项目上下文解析与三类项目异常 |
@@ -226,8 +230,11 @@
 恒为 0。S22g 记录的 5 项债务已在 S23 清零：`DetectorCacheAuxMixin` 拆为
 `DetectorCacheMixin` 与 `DetectorAuxSnapshotMixin`；`_run_workflow`、
 `EmPackBuilder._publish`、`CompileLaTeX.__init__`、`SubprocessStreamMixin._drain_stream`
-四个 80–92 行函数均拆到不超过 43 行的阶段函数或 helper。当前四段均为 0；`make quality`
-此后作为回归哨兵，新增或改动一旦超过软目标，应在同一批内处理，不进入硬闸 allowlist。
+四个 80–92 行函数均拆到不超过 43 行的阶段函数或 helper。S24 又把
+`compilation_loop` 的收敛策略抽到 `core/convergence.py`，并把投稿包面板拆到
+`cli/pack_view.py` / `cli/pack_issues.py`，为后续功能留出模块余量。当前四段均为 0；
+`make quality` 此后作为回归哨兵，新增或改动一旦超过软目标，应在同一批内处理，不进入
+硬闸 allowlist。
 
 ---
 
@@ -242,6 +249,7 @@
 
 - 不 import `argparse`、`rich`；
 - 不 import `base.console` / `base.messages`（用户可见输出走 `base.output.OutputPort`）；
+- 不直接调用 `print` 或访问 `sys.stderr`，终端写入只由 CLI 边界负责；
 - 不调用 `sys.exit`（用 `raise PyTeXMKError(code)`，由 CLI 边界收口）。
 
 `OutputPort` 只定义语义（`message` / `line` / `command` / `separator` /
