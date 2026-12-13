@@ -203,11 +203,11 @@ wheels = [
 
 [[package]]
 name = "pytexlogs"
-version = "0.6.5"
+version = "0.6.7"
 source = { registry = "https://pypi.org/simple/" }
-sdist = { url = "https://files.pythonhosted.org/packages/12/7d/2de7b6ce40d05de3186f548fe9c7e6ac79714a0f9d7680d6ea30e77e50a7/pytexlogs-0.6.5.tar.gz", hash = "sha256:cd4846f5039c30ce26aebfff4d009380ae64bea110b60fce21f1ce858d6fd6e5", size = 314459, upload-time = "2026-12-11T10:28:06.899Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/98/9a0c4a4a5ab30175369690826bf5313a17a20a8266dc48cc64d576f111f1/pytexlogs-0.6.7.tar.gz", hash = "sha256:a487d45f4d64c312df77aa81d05b63e715faf1c635364059bc187a178ebb6832", size = 370360, upload-time = "2026-12-13T13:42:48.357Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/13/1c/ccab9be5d008c5d6592872c97138edbc532fa4c9c2897ae32ca79b8160e0/pytexlogs-0.6.5-py3-none-any.whl", hash = "sha256:770171fcba515214e0ceb482150b5875fe8953d86539bac10887c4a254b5affd", size = 224915, upload-time = "2026-12-11T10:28:04.866Z" },
+    { url = "https://files.pythonhosted.org/packages/44/b1/4cb4c123f4043896d9b01974a56778bdf5c9304d1de21cd7876fcd037fb2/pytexlogs-0.6.7-py3-none-any.whl", hash = "sha256:b3469be50d2736f1822f47b1bd85a2dc2a6365590f5e95a3673773c3ad832c27", size = 244770, upload-time = "2026-12-13T13:42:46.973Z" },
 ]
 
 [[package]]
@@ -246,7 +246,7 @@ requires-dist = [
     { name = "pyinstaller", marker = "extra == 'dev'", specifier = ">=6.22.3" },
     { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.2.0" },
-    { name = "pytexlogs", specifier = ">=0.6.5", index = "https://pypi.org/simple/" },
+    { name = "pytexlogs", specifier = ">=0.6.7", index = "https://pypi.org/simple/" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "rich-argparse", specifier = ">=1.8.0" },
 ]
