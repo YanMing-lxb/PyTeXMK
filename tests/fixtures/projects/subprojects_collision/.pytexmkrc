@@ -1,0 +1,13 @@
+default_file = "main"
+compiled_program = "PdfLaTeX"
+quiet_mode = true
+
+[folder]
+auxdir = "./.aux/"
+outdir = "./.build/"
+
+[project_scan]
+depth = 3
+
+[build]
+interaction = "batchmode"
