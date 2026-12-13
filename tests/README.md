@@ -7,14 +7,17 @@
 | --- | --- | --- | --- |
 | `unit/` | 56 | 纯函数/类、文件搬移、指纹、参数拼装 | 秒级 |
 | `cli/` | 10 | 参数解析、分派、日志/报告解析 | 秒级 |
-| `integration/` | 8 | 真实子进程、完整 CLI、报告导出、验证失败矩阵 | 约 10 秒 |
+| `integration/` | 9 | 真实子进程、完整 CLI、报告导出、验证失败矩阵、真实 TeX 场景 | 约 70 秒（含 TeX 约 18 秒） |
 | `regressions/` | 8 | 按修复轮次归档的跨模块回归 | 秒级 |
 | `contract/` | 5 | CLI/产物/配置/投稿包公共契约 | 秒级 |
 | `architecture/` | 6 | 分层、尺寸、公开 API 与 import 预算 | 约 10 秒 |
 
-当前共 93 个文件、994 条用例（991 passed / 3 skipped）。**每个文件测什么、什么时候该改，见
+当前共 94 个文件、1004 条用例（1001 passed / 3 skipped）。**每个文件测什么、什么时候该改，见
 [`docs/测试索引与修改指南.md`](../docs/测试索引与修改指南.md)**——新增/删除/改名
 测试文件时必须在同一次改动里更新那份索引。
+
+真实编译用例单独打 `latex` 标记：本机装了 TeX 会正常跑，缺引擎/工具则按夹具的
+`expect.toml` 自动 skip，所以同一个全量命令在 CI 与本地都能过。
 
 ## 运行
 
@@ -27,6 +30,9 @@ python -m pytest -q -m "unit or cli"
 
 # 只跑端到端
 python -m pytest -q -m integration
+
+# 只跑真实 TeX 场景（需要本机有 pdflatex/xelatex 等；缺工具自动 skip）
+python -m pytest -q -m latex
 
 # 单个文件 / 单条用例
 python -m pytest -q tests/unit/test_compile_engine.py
@@ -53,6 +59,9 @@ import mismatch）。
 - `run_cli`：在指定项目目录里跑 `python -m pytexmk`，自动带 `PYTHONPATH=<repo>/src`，
   返回 `CompletedProcess`。
 - `make_parser`：把用户 rc 路径指向临时目录，避免读到真实的 `~/.pytexmkrc`。
+- `project_factory`：把 `tests/fixtures/projects/<场景>/` 复制到 `tmp_path` 再交给 CLI；
+  传 `relocate="报告 草稿"` 可在含中文与空格的目录里跑同一份夹具。
+- `repo_residue_guard`（会话级 autouse）：整轮测试结束时比对仓库文件树，出现新文件即失败。
 
 ## 写用例的硬要求
 

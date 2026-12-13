@@ -28,6 +28,25 @@
 
 # CHANGELOG
 
+## 未发布 - 2026-12-14
+
+> 测试夹具与残留治理。CLI 行为、配置格式与编译产物零变更；变化都在 `tests/`、`tools/quality/` 与 CI。
+
+### 🧪 测试基础设施
+
+- **手工样例收拢**：原先散在 `tests/` 根的 18 个 `.tex` 与配套 `.bib` 迁到 `tests/manual/<场景>/`，每个场景自带 `.pytexmkrc`，把 `outdir`/`auxdir` 关进本地 `.build/`、`.aux/`；仓库根的 `.pytexmkrc` 与空 `Auxiliary/` 一并清除。手工跑样例不再往 `tests/` 根写产物。
+- **真实编译场景矩阵**：新增 `tests/fixtures/projects/` 十个夹具（嵌套 `\input`/`\include` 与多 `\graphicspath`、BibTeX、`thebibliography`、biblatex+biber、makeidx、glossaries、子项目同名叶子、CRLF、非 ASCII 与含空格路径、draft 往返），每个夹具用 `expect.toml` 声明所需工具、预期产物、禁用日志与源文件不变；`tests/integration/test_latex_scenarios.py` 以 `latex` 标记驱动，缺引擎/工具自动 skip。
+- **夹具只读**：新增 `project_factory`，夹具先复制到 `tmp_path` 再交给 CLI，源目录断言零新增。
+
+### 🛡️ 残留门禁
+
+- `tests/conftest.py` 新增会话级 `repo_residue_guard`：整轮测试前后比对仓库文件树，出现新文件直接失败并点名。
+- 新增 `tools/quality/check_repo_residue.py`：静态扫描 `Build/`、`Auxiliary/`、`Submission/`、`_minted-*` 与散落的 `.pytexmkrc`、`.aux/.log/.bbl` 等，接入 `make verify` 与 CI 单测步之后。
+
+### 📊 基线
+
+- 94 个测试文件、1004 条用例：**1001 passed / 3 skipped**（3 条仍为平台性跳过：大小写不敏感文件系统、符号链接权限）。全量约 74 秒，其中真实 TeX 场景约 18 秒；`-m latex` 可单独跑。
+
 ## v1.2.19 - 2026-12-13
 
 > 合并 2026-12-04 至 12-13 的改动。重点：PyTeXLogs 0.6.6/0.6.7 全量接入、`cli → core → config → io → base` 五层重构与软目标清零、一轮缺陷审查（A/B/P0–P2）与提交前收口。CLI 参数、配置格式、编译产物与退出码保持不变；`-r` 报告文件名与 JSON 键随 PyTeXLogs 0.6.7 对齐。
