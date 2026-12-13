@@ -1,0 +1,14 @@
+# 手工样例配置：构建产物只落在本目录内，绝不写回仓库
+default_file = "thebibliography-test"
+compiled_program = "XeLaTeX"
+quiet_mode = true
+
+[folder]
+auxdir = "./.aux/"
+outdir = "./.build/"
+
+[pdf]
+pdf_preview_status = false
+
+[build]
+interaction = "batchmode"

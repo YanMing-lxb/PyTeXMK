@@ -67,6 +67,53 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+#: 仓库树快照要跳过的目录：版本库、虚拟环境、各类工具缓存与本地产物目录。
+#: 这些目录里的文件由工具自己管理，不算“测试往仓库里写文件”。
+_TREE_SCAN_SKIP_DIRS = {
+    ".git",
+    ".venv",
+    ".vscode",
+    ".bench",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    "__pycache__",
+    "dist",
+    "node_modules",
+    "pytexmk.egg-info",
+}
+
+
+def _snapshot_repo_tree(root: Path) -> set[str]:
+    """列出仓库里的文件相对路径（跳过工具缓存目录）。"""
+    found: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [name for name in dirnames if name not in _TREE_SCAN_SKIP_DIRS]
+        for name in filenames:
+            full = Path(dirpath, name)
+            found.add(full.relative_to(root).as_posix())
+    return found
+
+
+@pytest.fixture(scope="session", autouse=True)
+def repo_residue_guard(repo_root):
+    """整轮测试前后比对仓库文件树：出现新文件即失败。
+
+    测试只允许写 ``tmp_path``；任何用例把 ``.aux``/``Build/``/``.pytexmkrc``
+    之类落到仓库里，都会在会话结束时作为“新增文件”被点名，而不是留到下次
+    手工发现。缓存目录（``__pycache__``/``.pytest_cache`` 等）不计入。
+    """
+    before = _snapshot_repo_tree(repo_root)
+    yield
+    added = sorted(_snapshot_repo_tree(repo_root) - before)
+    if added:
+        pytest.fail(
+            "测试在仓库内留下了文件（应全部写入 tmp_path）：\n"
+            + "\n".join(f"  {path}" for path in added),
+            pytrace=False,
+        )
+
+
 @pytest.fixture(scope="session")
 def isolated_home(tmp_path_factory) -> Path:
     """空假家目录：子进程读不到真实 ``~/.pytexmkrc``，避免本机配置（如编译后预览）干扰测试。"""

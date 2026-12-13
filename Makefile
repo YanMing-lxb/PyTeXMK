@@ -167,6 +167,7 @@ verify:
 	@uv run ruff check --config pyproject.toml src tools tests
 	@uv run python -m compileall -q src/pytexmk
 	@uv run python -m pytest -q
+	@uv run python ./tools/quality/check_repo_residue.py
 	@uv run python ./tools/quality/check_doc_counts.py
 
 # 注意：winget 发布不提供本地/Make 入口。

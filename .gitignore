@@ -484,3 +484,13 @@ Auxiliary/
 
 # 本地打包的平台发布 zip（由 CI 生成并上传 Release，不入库）
 pytexmk-*-*-*.zip
+
+# 手工 LaTeX 样例：配置需要入库（上面 `*.pytexmkrc` 的统一忽略在此处开口），
+# 构建产物只留在各自目录里，不得出现在仓库根或 tests/ 根。
+!tests/manual/*/.pytexmkrc
+tests/manual/**/.build/
+tests/manual/**/.aux/
+tests/manual/**/Build/
+tests/manual/**/Auxiliary/
+tests/manual/**/Submission/
+tests/manual/**/magic-out/

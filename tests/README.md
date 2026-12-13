@@ -67,6 +67,11 @@ import mismatch）。
 5. **回归用例按日期/轮次命名**，放在 `regressions/`，一条用例对应一个曾经的故障。
 6. **更新索引**：新增/删除/改名文件，改的是哪条契约，都要写回
    `docs/测试索引与修改指南.md`，否则下次功能变动会找不到该改的用例。
+7. **只写 `tmp_path`**：任何用例（含 CLI 子进程）都必须在临时目录里编译，仓库根与
+   `tests/` 只读。真实编译的夹具用 `project_factory` 复制到 `tmp_path` 再跑；
+   会话级 `repo_residue_guard` 会在整轮测试结束时比对仓库文件树，新增文件即判失败。
+   手工样例放 `tests/manual/`（各自 `.pytexmkrc` 把产物关在本地），由
+   `tools/quality/check_repo_residue.py` 与 `make verify` 兜底扫描。
 
 ## 盲区与守护
 
