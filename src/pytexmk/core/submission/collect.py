@@ -1,7 +1,5 @@
 """投稿包依赖收集：.fls 解析、硬前置校验、PDF/轮数/陈旧源码等事实采集。"""
 
-import json
-import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -10,6 +8,7 @@ from ...io.layout import (
     FLS_IGNORED_SUFFIXES,
     SUBMISSION_EXCLUDED_DIRS,
 )
+from ...io.pdf import inspect_pdf
 from ...io.texfiles import iter_fls_inputs
 
 _ = set_language("submission")
@@ -91,40 +90,27 @@ def require_fls(root: Path, auxdir: Path, build_name: str, main_source: Path) ->
     return fls
 
 
-pdf_summary_cache: dict[tuple[str, int, int], tuple[int | None, int | None]] = {}
-
-
 def pdf_summary(pdf: Path | None) -> tuple[int | None, int | None]:
-    if pdf is None or not pdf.exists():
-        return None, None
-    try:
-        stat = pdf.stat()
-        identity = (str(pdf.resolve()), stat.st_mtime_ns, stat.st_size)
-    except OSError:
-        return None, None
-    cached = pdf_summary_cache.get(identity)
-    if cached is not None:
-        return cached
-    size = stat.st_size
-    pages: int | None = None
-    try:
-        from pypdf import PdfReader
+    """PDF 页数与体积的展示口径（投影 :func:`pytexmk.io.pdf.inspect_pdf`）。
 
-        pages = len(PdfReader(str(pdf)).pages)
-    except Exception:
-        pages = None
-    summary = (pages, size)
-    pdf_summary_cache[identity] = summary
-    return summary
+    页数解析与缓存统一由 io 层承担（键含纳秒 mtime，文件一改就重算，容量也有
+    上限）；本层只做展示投影：缺失/不可读 → ``(None, None)``，其余沿用检查结果
+    （无法解析或头部不是 ``%PDF`` 时页数为 ``None``，体积仍可展示）。
+    """
+    if pdf is None:
+        return None, None
+    status = inspect_pdf(pdf)
+    if status.reason == "missing":
+        return None, None
+    return status.pages, status.size
 
 
 def read_rounds(auxdir: Path) -> int | None:
     """从共享状态文件读上一次构建的轮数；缺失/损坏时返回 None。"""
-    try:
-        state = json.loads((auxdir / ".pytexmk_refcache.json").read_text(encoding="utf-8"))
-        return (state.get("pytexmk") or {}).get("build", {}).get("round")
-    except Exception:
-        return None
+    from pytexlogs import ProjectStateStore
+
+    build = ProjectStateStore(auxdir).get_section("pytexmk", "build")
+    return build.get("round")
 
 
 def stale_sources(pdf: Path, sources: Iterable[Path], root: Path) -> list[str]:
@@ -148,30 +134,22 @@ def stale_sources(pdf: Path, sources: Iterable[Path], root: Path) -> list[str]:
     return sorted(set(stale))
 
 
-_ENGINE_BANNER_RE = re.compile(r"This is\s+(XeTeX|pdfTeX|LuaTeX)\b", re.IGNORECASE)
-
-
-_ENGINE_BANNER_CANON = {
-    "xetex": "XeLaTeX",
-    "pdftex": "PdfLaTeX",
-    "luatex": "LuaLaTeX",
-}
-
-
 def _infer_engine_from_log(log_path: Path | None) -> str | None:
-    """从原始构建 ``.log`` 首段 banner 推断引擎；识别不出 / 无日志返回 ``None``。"""
+    """从原始构建 ``.log`` 头部推断引擎展示名；识别不出 / 无日志返回 ``None``。
+
+    引擎嗅探由库 ``sniff_tex_engine`` 完成（返回 registry step 名）；老式 DVI
+    ``latex`` 与常规 LaTeX 引擎不可比，按识别不出处理。
+    """
     if log_path is None or not log_path.exists():
         return None
-    try:
-        head = "".join(
-            log_path.read_text(encoding="utf-8", errors="replace").splitlines()[:20]
-        )
-    except OSError:
+    from pytexlogs import sniff_tex_engine
+
+    from ..project import standardize_name
+
+    step = sniff_tex_engine(log_path)
+    if step in (None, "latex"):
         return None
-    match = _ENGINE_BANNER_RE.search(head)
-    if not match:
-        return None
-    return _ENGINE_BANNER_CANON.get(match.group(1).lower())
+    return standardize_name(step)
 
 
 def engine_mismatch_warning(

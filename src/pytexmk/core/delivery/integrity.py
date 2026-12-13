@@ -110,22 +110,9 @@ def _decode_for_check(path: Path) -> str | None:
     return None
 
 
-def find_truncated_aux_files(dirs: list[Path], project_name: str | None = None) -> list[Path]:
-    """返回检测到的截断辅助文件列表（不修改磁盘）。
-
-    判定规则（满足任一即视为截断）：
-
-    1. 花括号不配平 —— 这是最可靠的信号。完整的辅助文件里每条命令都闭合，
-       被中途打断时最后一条命令通常只剩左半边，例如
-       ``\\@writefile{toc}{\\contentsline {section}``。
-    2. 文件大小正好是 4 KiB 的整数倍、却又不以换行结尾 —— 操作系统缓冲区
-       恰好写满一块时被终止，这种文件可能"看起来配平"但结尾仍在半句中间。
-
-    空文件不在此列：``.spl`` 等文件本来就允许为空。
-    """
-    truncated: list[Path] = []
+def _iter_checked_files(dirs: list[Path], project_name: str | None):
+    """产出待检查的 ``(路径, 文本, 字节大小)``；读不了的文件直接跳过。"""
     seen: set[Path] = set()
-
     for folder in dirs:
         base = Path(folder)
         if not base.is_dir():
@@ -149,12 +136,47 @@ def find_truncated_aux_files(dirs: list[Path], project_name: str | None = None) 
                 text = _decode_for_check(path)
                 if text is None:
                     continue
-                if _brace_balance(text) != 0:
-                    truncated.append(path)
-                    continue
-                if size % _BUFFER_BOUNDARY == 0 and not text.endswith(("\n", "\r")):
-                    truncated.append(path)
-    return truncated
+                yield path, text, size
+
+
+def _is_truncated(text: str) -> bool:
+    """花括号不配平 = 确定截断。"""
+    return _brace_balance(text) != 0
+
+
+def _is_boundary_suspect(text: str, size: int) -> bool:
+    """括号配平、大小落在缓冲区边界且无尾换行：只提示，不删除。"""
+    return (
+        _brace_balance(text) == 0
+        and size % _BUFFER_BOUNDARY == 0
+        and not text.endswith(("\n", "\r"))
+    )
+
+
+def find_truncated_aux_files(dirs: list[Path], project_name: str | None = None) -> list[Path]:
+    """返回**确定**被截断的辅助文件列表（不修改磁盘）。
+
+    判定只认花括号不配平：完整的辅助文件里每条命令都闭合，被中途打断时最后
+    一条命令通常只剩左半边，例如 ``\\@writefile{toc}{\\contentsline {section}``。
+
+    文件大小正好是 4 KiB 整数倍又不以换行结尾的，只作为“可疑”输出给
+    :func:`find_boundary_suspects`，不再直接判截断：恰好写满缓冲区的合法
+    ``.toc`` / ``.bbl`` 也可能没有尾换行，误删等于删掉作者内容。
+    """
+    return [
+        path
+        for path, text, _size in _iter_checked_files(dirs, project_name)
+        if _is_truncated(text)
+    ]
+
+
+def find_boundary_suspects(dirs: list[Path], project_name: str | None = None) -> list[Path]:
+    """返回“大小落在缓冲区边界且无尾换行”的文件：只提示，不删除。"""
+    return [
+        path
+        for path, text, size in _iter_checked_files(dirs, project_name)
+        if _is_boundary_suspect(text, size)
+    ]
 
 
 def repair_auxiliary_files(
@@ -165,16 +187,30 @@ def repair_auxiliary_files(
     """删除截断的辅助文件，返回被删除的路径列表。
 
     删除是安全的：这些文件本来就是 LaTeX 的中间产物，下一次编译会完整重建。
-    保留一个"被删除"的返回值，供调用方打印提示并计入日志。
+    边界可疑但括号配平的文件不删，只提示用户先备份再观察——它可能只是恰好
+    写满缓冲区，贸然删除会丢掉合法的目录/文献内容。
     """
     log = logger or logging.getLogger(__name__)
     repaired: list[Path] = []
-    for path in find_truncated_aux_files(dirs, project_name):
-        try:
-            path.unlink()
-        except OSError as exc:
-            log.error(_("删除损坏的辅助文件失败: %(path)s --> %(err)s") % {"path": str(path), "err": str(exc)})
-            continue
-        log.warning(_("检测到被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建: %(path)s") % {"path": str(path)})
-        repaired.append(path)
+    for path, text, size in _iter_checked_files(dirs, project_name):
+        if _is_truncated(text):
+            try:
+                path.unlink()
+            except OSError as exc:
+                log.error(
+                    _("删除损坏的辅助文件失败: %(path)s --> %(err)s")
+                    % {"path": str(path), "err": str(exc)}
+                )
+                continue
+            log.warning(
+                _("检测到被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建: %(path)s")
+                % {"path": str(path)}
+            )
+            repaired.append(path)
+        elif _is_boundary_suspect(text, size):
+            log.warning(
+                _("辅助文件大小落在缓冲区边界且没有结尾换行，可能是被中断的写入；"
+                  "为免误删合法内容，本次不自动删除，请确认后手动处理: %(path)s")
+                % {"path": str(path)}
+            )
     return repaired

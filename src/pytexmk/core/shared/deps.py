@@ -17,20 +17,79 @@ import re
 import stat
 from pathlib import Path
 
-from ...io.layout import DEPENDENCY_SUFFIXES, GENERATED_DIRS
+from ...io.layout import (
+    DEPENDENCY_SUFFIXES,
+    EXCLUDED_DIRS,
+    GENERATED_DIRS,
+    SUBMISSION_EXCLUDED_DIRS,
+)
 from ...io.paths import PathContext, file_key, stat_or_none
 from ...io.texfiles import iter_fls_records
 from .signals import BIBTEX_STYLE_PATTERN
 
-#: 源快照要跳过的目录（产物副本所在处，不是源）
-EXCLUDED_SOURCE_DIRS = GENERATED_DIRS
+#: 源快照要跳过的目录（产物副本、虚拟环境、第三方依赖都不是本项目源）
+EXCLUDED_SOURCE_DIRS = frozenset(EXCLUDED_DIRS | GENERATED_DIRS)
 #: 依赖快照要覆盖的源/资源后缀（定义见 pytexmk.layout）
 SOURCE_SUFFIXES = DEPENDENCY_SUFFIXES
+
+#: 子项目标记：目录里有它，就表示"与当前项目并列的另一个独立项目"。
+SUBPROJECT_MARKER = ".pytexmkrc"
+
+
+def is_subproject_dir(directory: str | Path) -> bool:
+    """目录是否带独立 ``.pytexmkrc``（= 另一个项目，不属于当前编译单元）。
+
+    ``iter_tex_sources``、``scan_tool_inputs``、``_fallback_source_files`` 与
+    投稿包补入必须共用这一个判定：任何一处漏掉，兄弟子项目的 ``.bib`` /
+    图片/宏包都会混进当前项目的依赖快照（触发无谓重编）或投稿包（误告警）。
+    """
+    try:
+        return (Path(directory) / SUBPROJECT_MARKER).is_file()
+    except OSError:
+        return False
+
 
 #: 外部文献/索引工具真正读取的输入后缀。`.fls` 不一定记录它们
 #: （实测 MiKTeX 的 recorder 会漏掉 bib），必须单独纳入依赖快照，
 #: 否则“只改 references.bib”永远触发不了重编。
 TOOL_INPUT_SUFFIXES = frozenset({".bib", ".bst", ".ist", ".xdy"})
+
+
+def walk_project_tree(
+    root: str | Path = ".",
+    *,
+    suffixes: frozenset[str] | None = None,
+    exclude_submission: bool = False,
+):
+    """按项目边界遍历文件；所有“扫整棵树”的入口共用这一份剪枝规则。
+
+    剪枝发生在 ``dirnames`` 阶段，隐藏目录、产物目录和带独立
+    ``.pytexmkrc`` 的兄弟子项目都不会被下降。``suffixes`` 为 ``None`` 时
+    产出全部文件；否则只产出后缀命中的文件（大小写不敏感，与旧
+    ``rglob("*.bib")`` / ``name.lower().endswith`` 的语义一致）。
+
+    ``exclude_submission`` 额外剪掉投稿包/构建目录（``Submission``、
+    ``Build`` 等）。依赖枚举要保留这些目录里的文件作为“已经存在”的输入，
+    投稿打包则必须把它们排除，避免把自己的产物再打进去。
+    """
+    root_path = Path(root)
+    for dirpath, dirnames, filenames in os.walk(
+        root_path, topdown=True, followlinks=False
+    ):
+        base = Path(dirpath)
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if not name.startswith(".")
+            and name not in EXCLUDED_SOURCE_DIRS
+            and not (exclude_submission and name in SUBMISSION_EXCLUDED_DIRS)
+            and not is_subproject_dir(base / name)
+        ]
+        for name in filenames:
+            path = base / name
+            if suffixes is not None and path.suffix.lower() not in suffixes:
+                continue
+            yield path
 
 BIBDATA_RE = re.compile(r"\\bibdata\{([^}]*)\}")
 BCF_DATASOURCE_RE = re.compile(r"<bcf:datasource[^>]*>([^<]+)</bcf:datasource>", re.IGNORECASE)
@@ -130,19 +189,11 @@ def tool_input_files(project_name: str, auxdir: str, jobname: str) -> list[Path]
 def scan_tool_inputs() -> list[Path]:
     """没有可信解析结果时的兜底：扫描项目内常见的工具输入文件。
 
-    用 ``os.walk`` 而不是 ``rglob("*")``：目录项在下降前就被剪掉
-    （隐藏目录/输出目录），不必先枚举整棵树再按 ``parts`` 过滤。
+    用 ``walk_project_tree`` 而不是 ``rglob("*")``：目录项在下降前就被剪掉
+    （隐藏目录/输出目录/带 ``.pytexmkrc`` 的兄弟子项目），不必先枚举整棵树
+    再按 ``parts`` 过滤。
     """
-    root = Path.cwd()
-    found: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
-        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in EXCLUDED_SOURCE_DIRS]
-        base = Path(dirpath)
-        for name in filenames:
-            path = base / name
-            if path.suffix.lower() in TOOL_INPUT_SUFFIXES:
-                found.append(path)
-    return found
+    return list(walk_project_tree(Path.cwd(), suffixes=TOOL_INPUT_SUFFIXES))
 
 
 def fls_inputs(project_name: str, auxdir: str) -> list[Path]:
@@ -206,24 +257,14 @@ def _fallback_source_files(project_name: str, stem: str, seen: set[tuple[str, ..
     # 主输出 PDF 也是 .pdf，但它不是“输入依赖”；只按路径身份排除根目录的
     # <jobname>.pdf，不能按后缀把 \includegraphics 引用的 PDF 图片一并跳过。
     output_pdf_names = {f"{project_name}.pdf", f"{stem}.pdf"}
-    for dirpath, dirnames, filenames in os.walk(cwd, topdown=True, followlinks=False):
-        dirnames[:] = [
-            name
-            for name in dirnames
-            if not name.startswith(".") and name not in EXCLUDED_SOURCE_DIRS
-        ]
-        base = Path(dirpath)
-        for name in filenames:
-            path = base / name
-            if path.suffix.lower() not in SOURCE_SUFFIXES:
-                continue
-            if base == cwd and name in output_pdf_names:
-                continue
-            key = file_key(path)
-            if key in seen:
-                continue
-            seen.add(key)
-            yield path
+    for path in walk_project_tree(cwd, suffixes=SOURCE_SUFFIXES):
+        if path.parent == cwd and path.name in output_pdf_names:
+            continue
+        key = file_key(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        yield path
 
 
 def iter_source_files(project_name: str, auxdir: str | None = None, fls_name: str | None = None):
@@ -291,26 +332,16 @@ def iter_tex_sources(project_name: str):
         seen.add(file_key(main_tex))
         yield main_tex
 
-    for dirpath, dirnames, filenames in os.walk(".", topdown=True, followlinks=False):
-        base = Path(dirpath)
-        dirnames[:] = [
-            name
-            for name in dirnames
-            if not name.startswith(".")
-            and name not in EXCLUDED_SOURCE_DIRS
-            and not (base / name / ".pytexmkrc").exists()
-        ]
-        for name in filenames:
-            # ``normcase`` 在 Windows 折叠大小写、在 POSIX 原样返回：正好等于
-            # 旧 ``rglob("*.tex")`` 的平台语义（Windows 大小写不敏感、POSIX 敏感）
-            if not os.path.normcase(name).endswith(".tex"):
-                continue
-            path = base / name
-            key = file_key(path)
-            if key in seen:
-                continue
-            seen.add(key)
-            yield path
+    for path in walk_project_tree("."):
+        # ``normcase`` 在 Windows 折叠大小写、在 POSIX 原样返回：正好等于
+        # 旧 ``rglob("*.tex")`` 的平台语义（Windows 大小写不敏感、POSIX 敏感）
+        if not os.path.normcase(path.name).endswith(".tex"):
+            continue
+        key = file_key(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        yield path
 
 
 def belongs_to_subproject(directory: Path, stop: Path, ctx: PathContext | None = None) -> bool:
@@ -328,7 +359,7 @@ def belongs_to_subproject(directory: Path, stop: Path, ctx: PathContext | None =
     current = ctx.real_dir(directory)
     stop_real = ctx.root_real
     while current != stop_real and stop_real in current.parents:
-        if (current / ".pytexmkrc").exists():
+        if is_subproject_dir(current):
             return True
         current = current.parent
     return False

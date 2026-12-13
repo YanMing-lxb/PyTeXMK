@@ -45,7 +45,7 @@ class ExternalToolRunner:
         outdir: str | Path,
         jobname: str,
         output: OutputPort,
-        on_subprocess_failure: Callable[[], None],
+        on_subprocess_failure: Callable[..., None],
         logger: logging.Logger,
     ):
         self._msp = msp_getter
@@ -73,7 +73,7 @@ class ExternalToolRunner:
             "error",
         )
         if tail:
-            self.output.line(tail, "muted")
+            self.output.stream_line(tail, "muted")
         raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
     def compile_bib(self, bib_engine):
@@ -103,8 +103,9 @@ class ExternalToolRunner:
 
         try:
             self._msp().run_command(command, self.out_files, self.aux_files, bib_engine)
-        except SubprocessFailedError:
-            self.on_subprocess_failure()
+        except SubprocessFailedError as exc:
+            step = "biber" if bib_engine == BibEngine.BIBER else "bibtex"
+            self.on_subprocess_failure(step, exc)
 
     def compile_bib2gls(self):
         """glossaries-extra + bib2gls：索引条目由 bib2gls 生成。
@@ -120,8 +121,8 @@ class ExternalToolRunner:
         command.append(self.jobname)
         try:
             self._msp().run_command(command, self.out_files, self.aux_files, "bib2gls")
-        except SubprocessFailedError:
-            self.on_subprocess_failure()
+        except SubprocessFailedError as exc:
+            self.on_subprocess_failure("bib2gls", exc)
 
     def pythontex_code_path(self) -> Path | None:
         """返回本轮 LaTeX 生成的 ``.pytxcode``；原生构建优先找 auxdir。"""
@@ -159,8 +160,8 @@ class ExternalToolRunner:
                 "pythontex",
                 cwd=cwd,
             )
-        except SubprocessFailedError:
-            self.on_subprocess_failure()
+        except SubprocessFailedError as exc:
+            self.on_subprocess_failure("pythontex", exc)
 
     def compile_index(self, cmd):
         # 用 posix=False 分词：POSIX 规则会把 Windows 路径里的反斜杠当转义符，
@@ -186,10 +187,15 @@ class ExternalToolRunner:
                 cwd=run_cwd, log_hint=False,
             )
         except SubprocessFailedError as exc:
-            output = f"{exc.stdout or ''}{exc.stderr or ''}"
+            # makeindex/xindy/bib2gls 的真原因经常只写在 stderr（样式文件找不到、
+            # xindy 启动失败等）；只取 stdout 会让失败面板只剩空行。两段之间补
+            # 换行，避免 stdout 没有尾换行时与 stderr 粘成一行。
+            output = "\n".join(
+                part.rstrip("\n") for part in (exc.stdout, exc.stderr) if part
+            )
             if self._retry_xindy(tokens, base_dir, output):
                 return
-            self._on_index_failure(cmd[0], exc.stdout or "")
+            self._on_index_failure(cmd[0], output)
 
     def _retry_xindy(self, tokens: list[str], base_dir: Path, output: str) -> bool:
         """xindy 启动阶段失败时换形态/换目录重试。
@@ -254,8 +260,8 @@ class ExternalToolRunner:
             command.insert(1, "-q")
         try:
             self._msp().run_command(command, self.out_files, self.aux_files, "dvipdfmx")
-        except SubprocessFailedError:
-            self.on_subprocess_failure()
+        except SubprocessFailedError as exc:
+            self.on_subprocess_failure("dvipdfmx", exc)
 
     def verify_pdf_exists(self) -> bool:
         """编译结束后确认 PDF 真的产出。

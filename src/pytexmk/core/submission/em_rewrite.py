@@ -62,7 +62,11 @@ def em_rewrite_tex(
                     continue
             new_parts.append(token)
         old = match.group(0)
-        new = old.replace(match.group("arg"), ", ".join(new_parts))
+        arg_start, arg_end = match.span("arg")
+        relative_start = arg_start - match.start()
+        relative_end = arg_end - match.start()
+        # 只替换参数跨度：`\input{input}` 里的命令名不能跟着被替换。
+        new = old[:relative_start] + ", ".join(new_parts) + old[relative_end:]
         pieces.append(text[cursor:match.start()])
         pieces.append(new)
         cursor = match.end()

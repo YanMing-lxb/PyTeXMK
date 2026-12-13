@@ -7,7 +7,7 @@
 代码，重启后的"第 1 轮"就没有任何基线可比，只能靠多编译一轮重新观察——
 这正是"确认轮"无法省略的根因之一。
 
-本模块把基线落到**共享状态文件** ``<auxdir>/.pytexmk_refcache.json`` 的
+本模块把基线落到**共享状态文件** ``<auxdir>/.pytexlogs-state.json`` 的
 ``pytexmk.build`` 命名空间里。文件本身由 ``pytexlogs.ProjectStateStore``
 统一读写，PyTeXMK 不自己碰 JSON，因此不会和``pytexlogs.refs``互相覆盖。
 
@@ -84,6 +84,10 @@ class BuildState:
         self.project_name = project_name
         self._store = ProjectStateStore(self.auxdir, project_name)
 
+    def _build_section(self) -> dict[str, Any]:
+        """读取 ``pytexmk.build`` 段；缺失/类型异常时返回空字典。"""
+        return self._store.get_section("pytexmk", "build")
+
     # ------------------------------------------------------------ 产物基线
 
     def _artifact_path(self, suffix: str) -> Path:
@@ -108,7 +112,7 @@ class BuildState:
 
     def load_baseline(self) -> ArtifactBaseline:
         """读取**上一轮**落盘的产物基线。"""
-        build = self._store.get_build()
+        build = self._build_section()
         hashes = build.get("artifacts")
         if not isinstance(hashes, dict):
             return ArtifactBaseline({}, "")
@@ -167,7 +171,7 @@ class BuildState:
             payload["diagnostics"] = diagnostics
         if shell_escape is not None:
             payload["shell_escape"] = bool(shell_escape)
-        return self._store.update_build(**payload)
+        return self._store.update_section("pytexmk", "build", **payload)
 
     # ------------------------------------------------------------ 源快照
 
@@ -190,7 +194,7 @@ class BuildState:
 
     def sources_unchanged(self, tex_files: Iterable[str | Path]) -> bool:
         """源文件是否与上次落盘的快照完全一致。"""
-        previous = self._store.get_build().get("sources")
+        previous = self._build_section().get("sources")
         if not isinstance(previous, dict) or not previous:
             return False
         current = self.source_snapshot(tex_files)
@@ -208,11 +212,11 @@ class BuildState:
 
     def was_converged(self) -> bool:
         """上次是否判定为收敛。"""
-        return bool(self._store.get_build().get("converged"))
+        return bool(self._build_section().get("converged"))
 
     def last_stop_reason(self) -> str:
         """上次停止的原因标识。"""
-        return str(self._store.get_build().get("stop_reason") or "")
+        return str(self._build_section().get("stop_reason") or "")
 
     def build_key(self) -> str:
         """上次构建的参数指纹（编译器/交互模式/shell-escape/目录等）。
@@ -220,16 +224,16 @@ class BuildState:
         参数变了就必须重新编译：换 ``pdflatex`` 为 ``xelatex`` 得到的 PDF
         与上次基线完全不可比，不能因为"源文件没动"就跳过。
         """
-        return str(self._store.get_build().get("build_key") or "")
+        return str(self._build_section().get("build_key") or "")
 
     def shell_escape_record(self) -> bool | None:
         """上次实际生效的 shell-escape 值；旧状态或未记录时返回 None。"""
-        value = self._store.get_build().get("shell_escape")
+        value = self._build_section().get("shell_escape")
         return value if isinstance(value, bool) else None
 
     def diagnostics_record(self) -> dict[str, Any]:
         """上次落盘的诊断可用性记录（``available`` / ``digest`` / ``size``）。"""
-        record = self._store.get_build().get("diagnostics")
+        record = self._build_section().get("diagnostics")
         return record if isinstance(record, dict) else {}
 
     def record_outputs(self, pdf: Path | None, synctex: Path | None) -> bool:
@@ -248,7 +252,7 @@ class BuildState:
             "pdf_stat": _stat_record(pdf),
             "synctex_stat": _stat_record(synctex),
         }
-        return self._store.update_build(output_artifacts=payload)
+        return self._store.update_section("pytexmk", "build", output_artifacts=payload)
 
     def output_stat_matches(self, which: str, path: Path) -> bool:
         """记录里的 ``<which>_stat`` 是否与磁盘现状一致。
@@ -267,7 +271,7 @@ class BuildState:
 
     def output_record(self) -> dict[str, Any]:
         """上次记录的 outdir 产物摘要。"""
-        record = self._store.get_build().get("output_artifacts")
+        record = self._build_section().get("output_artifacts")
         return record if isinstance(record, dict) else {}
 
     def log_path(self) -> Path:

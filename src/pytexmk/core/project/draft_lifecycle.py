@@ -30,18 +30,23 @@ class DraftManager:
         file_path = Path(f"{project_name}.tex")
         self.marker = marker
         try:
-            marker.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_text(marker, f"{file_path.resolve()}\n")
-        except OSError as exc:
-            self.logger.warning(_("写入草稿标记失败，崩溃后可能无法自动恢复: ") + str(exc))
-        try:
             with file_path.open("r", encoding="utf-8", newline="") as handle:
                 content = handle.read()
             modified_content = add_draft_option(content)
             if modified_content == content:
                 self.logger.info(_("未匹配到内容, 文件未修改."))
                 return
+            # 标记只在这份源码确实需要改写时写入。作者原本就带 draft 时不能再留
+            # 标记，否则下次非草稿编译会把作者的 draft 当成 PyTeXMK 留下的，删掉。
+            try:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write_text(marker, f"{file_path.resolve()}\n")
+            except OSError as exc:
+                self.logger.warning(_("写入草稿标记失败，崩溃后可能无法自动恢复: ") + str(exc))
             self.modified.add(str(file_path))
+            if not self._atexit_registered:
+                atexit.register(self.restore)
+                self._atexit_registered = True
             atomic_write_text(file_path, modified_content)
             self.logger.info(_("启用草稿模式"))
             file_size = file_path.stat().st_size / 1024**2
@@ -49,9 +54,6 @@ class DraftManager:
                 _("处理文件: %(args)s, 文件大小: %(size).3f MB")
                 % {"args": file_path.name, "size": file_size}
             )
-            if not self._atexit_registered:
-                atexit.register(self.restore)
-                self._atexit_registered = True
         except FileNotFoundError:
             self.logger.error(_("文件未找到: ") + file_path.name)
         except PermissionError:
@@ -66,7 +68,34 @@ class DraftManager:
         except Exception as e:
             self.logger.error(_("草稿模式正则匹配出错: ") + str(e))
 
-    def recover(self, auxdir: str | Path = ".") -> None:
+    def _recoverable_source(
+        self, file_path: Path, marker: Path, project_name: str | None
+    ) -> bool:
+        """判断标记中的源码是否仍属于当前项目。
+
+        旧标记只有一行绝对路径。项目移动/复制后，旧路径可能指向另一个项目，
+        ``recover`` 绝不能继续改写它；优先用 ``project_name`` 精确匹配当前项目
+        根或 auxdir 的父目录，兼容旧的纯路径标记。
+        """
+        try:
+            resolved = file_path.resolve()
+        except OSError:
+            return False
+        if resolved.suffix.lower() != ".tex":
+            return False
+
+        marker_parent = marker.parent.resolve()
+        cwd = Path.cwd().resolve()
+        roots = [cwd]
+        if marker_parent != cwd:
+            roots.append(marker_parent.parent)
+
+        if project_name:
+            expected = {(root / f"{project_name}.tex").resolve() for root in roots}
+            return resolved in expected
+        return any(resolved.is_relative_to(root) for root in roots)
+
+    def recover(self, auxdir: str | Path = ".", project_name: str | None = None) -> None:
         marker = Path(auxdir) / ".pytexmk-draft"
         if not marker.is_file():
             return
@@ -79,6 +108,10 @@ class DraftManager:
             marker.unlink(missing_ok=True)
             return
         file_path = Path(name)
+        if not self._recoverable_source(file_path, marker, project_name):
+            self.logger.warning(_("草稿标记指向项目外文件，已忽略: ") + str(file_path))
+            marker.unlink(missing_ok=True)
+            return
         if self._strip_file(file_path):
             marker.unlink(missing_ok=True)
 

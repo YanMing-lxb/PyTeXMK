@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...base.i18n import set_language
+from ..shared.deps import walk_project_tree
 from ..shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
 from .collect import (
     engine_mismatch_warning,
@@ -164,27 +165,36 @@ class SubmissionStager:
         self.sanitized.extend(f"{relative}: {note}" for note in notes)
 
     def stage_bib(self, referenced: Iterable[Path], warnings: list[str]) -> None:
-        """补入被当前主稿引用的 ``.bib``；未引用的数据库告警后排除出包。"""
+        """补入被当前主稿引用的 ``.bib``；未引用的数据库告警后排除出包。
+
+        用 ``walk_project_tree`` 而不是 ``rglob("*.bib")``：带 ``.pytexmkrc``
+        的兄弟子项目是另一个稿件，它的数据库既不该入包，也不该被当成"未引用"
+        反复告警。
+        """
         seen = set(self.staged)
         referenced_resolved = {path.resolve() for path in referenced}
-        for bib in sorted(self.root.rglob("*.bib")):
+        for bib in walk_project_tree(
+            self.root,
+            suffixes=frozenset({".bib"}),
+            exclude_submission=True,
+        ):
             try:
                 relative = bib.relative_to(self.root)
             except ValueError:
                 continue
             if is_excluded_submission_path(relative):
                 continue
-            name = relative.as_posix()
-            if name in seen:
+            entry = relative.as_posix()
+            if entry in seen:
                 continue
             if bib.resolve() not in referenced_resolved:
-                warnings.append(_("未被当前主稿引用，未打入投稿包: ") + name)
+                warnings.append(_("未被当前主稿引用，未打入投稿包: ") + entry)
                 continue
             target = self.staging / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             bib.copy(target, preserve_metadata=True)
-            self.staged.append(name)
-            seen.add(name)
+            self.staged.append(entry)
+            seen.add(entry)
 
 
 class PackBuilder:

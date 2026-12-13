@@ -116,8 +116,12 @@ def _detect_xindy_language(log_content: str) -> str:
         return "simplified-chinese"
 
     # polyglossia: "Package polyglossia Info: ... Setting default language to English."
+    # 语言名可能是多词（Brazilian Portuguese）、带连字符（simplified-chinese）
+    # 或带变音符（Français，含分解写法 e + U+0301）；用 Unicode 字母而不是
+    # [A-Za-z]，否则会静默退回 english。组合用变音符 U+0300–U+036F 单独放行。
     m = re.search(
-        r"Setting default language to ([A-Za-z]+(?: [A-Za-z]+)*)\.",
+        r"Setting default language to "
+        r"([^\W\d_][\w\u0300-\u036f-]*(?: [\w\u0300-\u036f-]+)*)\.",
         log_content,
         re.IGNORECASE,
     )
@@ -125,12 +129,21 @@ def _detect_xindy_language(log_content: str) -> str:
         return m.group(1).split()[0].lower()
 
     # babel: "Package babel Info: Using the language definitions for `english'."
+    # 先认 babel 的完整提示语，避免日志里其它 "for `...'" 文本（宏包说明、
+    # 用户 \typeout）冒充语言名；只有旧版 babel 没有这句提示时才退回宽匹配。
     matches = list(
         re.finditer(
-            r"for `([A-Za-z]+)'",
+            r"Using the language definitions? for `([^']+)'",
             log_content,
         )
     )
+    if not matches:
+        matches = list(
+            re.finditer(
+                r"for `([^\W\d_][\w\u0300-\u036f-]*)'",
+                log_content,
+            )
+        )
     if matches:
         # babel 可能加载多语言，取最后一次（通常是主语言）
         return matches[-1].group(1).lower()

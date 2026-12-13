@@ -11,6 +11,7 @@ from pytexmk.config.rc import (
     BARE_KEY_RE,
 )
 from pytexmk.io.layout import EXCLUDED_DIRS, GENERATED_DIRS
+from pytexmk.io.texfiles import mask_tex_noncode
 
 _ = set_language("subproject")
 logger = logging.getLogger(__name__)
@@ -52,12 +53,15 @@ def _read_header(tex: Path) -> tuple[Path | None, bool]:
     except OSError:
         return None, False
 
-    is_main = b"\\documentclass" in raw or b"\\begin{document}" in raw
     magic: Path | None = None
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         text = raw.decode("utf-8", errors="replace")
+    # 注释里的 \documentclass / \begin{document} 不能让一个普通章节文件
+    # 被误识别成子项目主文件；掩码后再做结构判定。
+    masked = mask_tex_noncode(text)
+    is_main = "\\documentclass" in masked or "\\begin{document}" in masked
     for line_no, line in enumerate(text.splitlines(), start=1):
         if line_no > 50:
             break
@@ -98,10 +102,8 @@ class SubprojectEntry:
 
 
 def has_magic(tex: Path) -> bool:
-    """字节级判定某 .tex 是否为主文件：前 16KB 内命中 \\documentclass 或 \\begin{document}。
-
-    实践中 \\documentclass 不会出现在注释里，故无需跳过注释/空行。
-    任何读取错误（OSError / UnicodeDecodeError / 空文件）均返回 False，不抛异常。
+    """判定某 .tex 是否为主文件：前 16KB 的**非注释/非 verbatim** 区域命中
+    ``\\documentclass`` 或 ``\\begin{document}``。
     """
     _magic, is_main = _read_header(tex)
     return is_main

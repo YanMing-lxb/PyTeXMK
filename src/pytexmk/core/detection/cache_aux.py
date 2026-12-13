@@ -152,7 +152,7 @@ class DetectorAuxSnapshotMixin:
         main_aux_content = self._cached_text(main_aux_path)
         cite_counter[file_name] = self._citations(main_aux_path)
 
-        for match in re.finditer(r"\\@input\{(.*.aux)\}", main_aux_content):
+        for match in re.finditer(r"\\@input\{([^{}]*\.aux)\}", main_aux_content):
             file_name = match.groups()[0]
             try:
                 counter = self._citations(self._resolve_aux_include(file_name))

@@ -163,10 +163,8 @@ def _diagnostic_validation(validation: EmValidation) -> list[str]:
     lines.append(_("- 候选 ZIP 本机编译验证未通过；已保留上次成功的 ZIP。"))
     if validation.error:
         lines.append(f"{_('- 错误')}: {validation.error}")
-    if validation.undefined_refs:
-        lines.append(f"{_('- 未定义交叉引用')}: {', '.join(validation.undefined_refs)}")
-    if validation.undefined_citations:
-        lines.append(f"{_('- 未定义文献引用')}: {', '.join(validation.undefined_citations)}")
+    for label, names in validation_warning_items(validation):
+        lines.append(f"- {label}: {', '.join(names)}")
     if validation.missing_files:
         lines.append(f"{_('- 缺失文件')}: {', '.join(validation.missing_files)}")
     return lines
@@ -221,10 +219,8 @@ def _em_failure_lines(result: PackResult, validation: EmValidation) -> list[str]
         lines.append(f"{_('- 上次成功包指南')}: {result.notes_path}")
     if validation.error:
         lines.append(f"{_('- 错误')}: {validation.error}")
-    if validation.undefined_refs:
-        lines.append(f"{_('- 未定义交叉引用')}: {', '.join(validation.undefined_refs)}")
-    if validation.undefined_citations:
-        lines.append(f"{_('- 未定义文献引用')}: {', '.join(validation.undefined_citations)}")
+    for label, names in validation_warning_items(validation):
+        lines.append(f"- {label}: {', '.join(names)}")
     if validation.missing_files:
         lines.append(f"{_('- 缺失文件')}: {', '.join(validation.missing_files)}")
     return lines

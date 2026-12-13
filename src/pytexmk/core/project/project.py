@@ -61,7 +61,9 @@ class MainFileOperation:
             )
             raise PyTeXMKError(EXIT_ERROR)
 
-        if base_name in main_files:
+        if base_name in main_files and path_obj.parent == Path("."):
+            # 只允许不带目录的裸 stem 回退；`missing/main` 这类带目录的路径
+            # 必须真实存在，否则会把根目录同名主文件当成用户指定的文件。
             return base_name
 
         # 带子目录的相对路径：允许直接命中文件本身；目录不得被当成主文件
@@ -217,7 +219,7 @@ class MainFileOperation:
         if enabled:
             self.drafts.enable(project_name, auxdir)
         else:
-            self.drafts.recover(auxdir)
+            self.drafts.recover(auxdir, project_name)
 
     def restore_draft(self) -> None:
         """在当前源文件内容上摘除 ``draft`` 选项（可重复调用）。"""

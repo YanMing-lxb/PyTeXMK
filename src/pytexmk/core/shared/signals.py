@@ -88,10 +88,12 @@ BIB2GLS_AUX_PATTERN = re.compile(r"\\glsxtr@record")
 BIB2GLS_BCF_PATTERN = re.compile(r"<bcf:glossary", re.IGNORECASE)
 
 # 三种引用命令：Biber / BibTeX / thebibliography
+# 键组内允许逗号（BibTeX 的 ``\citation{a,b}`` 是两条引用），统一切开后计数，
+# 避免"同一批引用被写成一行还是多行"影响稳定性判定。
 _CITE_PATTERNS = (
-    re.compile(r"\\abx@aux@cite{.*?}\{(.*)\}"),  # Biber
-    re.compile(r"\\citation\{(.*)\}"),  # BibTeX
-    re.compile(r"\\bibcite\{(.*?)\}"),  # thebibliography
+    re.compile(r"\\abx@aux@cite\{[^{}]*\}\{([^{}]*)\}"),  # Biber
+    re.compile(r"\\citation\{([^{}]*)\}"),  # BibTeX
+    re.compile(r"\\bibcite\{([^{}]*)\}"),  # thebibliography
 )
 
 # 三条“永久信号”预编译后同时用于 rerun 检测与 residual_warnings，
@@ -142,6 +144,11 @@ RERUN_LOG_PATTERNS: list[tuple[str | None, re.Pattern[str]]] = [
 # 签名不仅记录“命中了哪类警告”，还记录“具体是哪个引用键未解析”，
 # 使跨轮差分能识别警告集合的实质变化，而不是仅凭“存在与否”判断。
 UNDEFINED_REF_PATTERN = re.compile(r"LaTeX Warning: (?:Reference|Citation) `([^']+)'")
+
+#: 单类未定义键：签名差分继续用上面的合并正则（保持跨轮签名稳定），
+#: 但**展示与计数**必须分开，否则文献键会被算进“未定义的交叉引用”。
+UNDEFINED_REFERENCE_ONLY = re.compile(r"LaTeX Warning: Reference `([^']+)'")
+UNDEFINED_CITATION_ONLY = re.compile(r"LaTeX Warning: Citation `([^']+)'")
 
 # ── 永久性信号分类 ──────────────────────────────────────────────────────
 # 只取决于源文件、再编译也消不掉的信号。它们只能靠改源码解决，绝不能拿来
@@ -212,11 +219,18 @@ def stable_digest(content: str) -> bytes:
 
 
 def count_citations_content(aux_content: str) -> dict[str, int]:
-    """统计一段 ``.aux`` 文本里各引用键的出现次数（纯函数，便于缓存复用）。"""
+    """统计一段 ``.aux`` 文本里各引用键的出现次数（纯函数，便于缓存复用）。
+
+    BibTeX 会把同一次 ``\\cite`` 的多条键写成 ``\\citation{a,b}``；按逗号切开
+    逐个计数，避免"合并写一行"和"分成多行"被当成不同的引用集合。
+    """
     counter: dict[str, int] = defaultdict(int)
     for pattern in _CITE_PATTERNS:
         for match in pattern.finditer(aux_content):
-            counter[match.group(1)] += 1
+            for key in match.group(1).split(","):
+                name = key.strip()
+                if name:
+                    counter[name] += 1
     return counter
 
 

@@ -7,11 +7,36 @@
 
 import re
 
-#: 匹配 ``\\documentclass[opts]{class}``（跳过被注释掉的行首命令）。
-#: 开/关草稿模式共用同一个模式与同一个替换函数，避免两处正则漂移。
+from ...io.texfiles import mask_tex_noncode
+
+#: 匹配 ``\\documentclass[opts]{class}``。正则只在**非代码掩码**上运行，
+#: 因此注释、verbatim 等区域不会命中；开/关草稿模式共用同一模式与替换函数。
 DOCUMENTCLASS_RE = re.compile(
-    r"(?<!%)(?<!% )(?<!%  )\\documentclass(?:\[(?P<opts>[^\]]*)\])?\{(?P<class>[^\}]*)\}"
+    r"\\documentclass(?:\[(?P<opts>[^\]]*)\])?\{(?P<class>[^\}]*)\}"
 )
+
+
+def _rewrite_documentclass(text: str, *, enable_draft: bool) -> str:
+    """只改写真实导言区里的 ``\\documentclass``。
+
+    直接在原文上使用正则无法可靠处理「% 后有任意空白」的注释、verbatim 环境
+    和 ``\\verb``；这里复用 ``mask_tex_noncode`` 生成等长掩码，在掩码上定位
+    命令，再按原始跨度回填替换结果。
+    """
+    masked = mask_tex_noncode(text)
+    pieces: list[str] = []
+    cursor = 0
+    for match in DOCUMENTCLASS_RE.finditer(masked):
+        options = documentclass_options(match["opts"] or "", enable_draft)
+        opts = f"[{options}]" if options else ""
+        replacement = f"\\documentclass{opts}{{{match['class']}}}"
+        pieces.append(text[cursor : match.start()])
+        pieces.append(replacement)
+        cursor = match.end()
+    if not pieces:
+        return text
+    pieces.append(text[cursor:])
+    return "".join(pieces)
 
 
 def documentclass_options(options: str, enable_draft: bool) -> str:
@@ -27,21 +52,9 @@ def documentclass_options(options: str, enable_draft: bool) -> str:
 
 def add_draft_option(text: str) -> str:
     """给每个 ``\\documentclass`` 补上 ``draft``；已存在则不重复添加。"""
-
-    def _sub(match: re.Match[str]) -> str:
-        options = documentclass_options(match["opts"] or "", True)
-        opts = f"[{options}]" if options else ""
-        return f"\\documentclass{opts}{{{match['class']}}}"
-
-    return DOCUMENTCLASS_RE.sub(_sub, text)
+    return _rewrite_documentclass(text, enable_draft=True)
 
 
 def remove_draft_option(text: str) -> str:
     """摘除 ``\\documentclass`` 里的 ``draft``；其余选项与顺序保持不变。"""
-
-    def _sub(match: re.Match[str]) -> str:
-        options = documentclass_options(match["opts"] or "", False)
-        opts = f"[{options}]" if options else ""
-        return f"\\documentclass{opts}{{{match['class']}}}"
-
-    return DOCUMENTCLASS_RE.sub(_sub, text)
+    return _rewrite_documentclass(text, enable_draft=False)

@@ -14,6 +14,7 @@ from ..shared.signals import (
     RERUN_MULTIPLY_DEFINED_LABELS,
     RERUN_UNDEFINED_CITATION,
     UNDEFINED_REF_PATTERN,
+    UNDEFINED_REFERENCE_ONLY,
     DetectionResult,
     LogFacts,
     extract_loaded_packages,
@@ -82,7 +83,9 @@ class DetectorLogMixin:
     def _residual_messages(log_content: str) -> list[str]:
         """“再编译也消不掉”的提示文案；只读同一份日志文本。"""
         messages: list[str] = []
-        undefined_refs = sorted({m.group(1) for m in UNDEFINED_REF_PATTERN.finditer(log_content)})
+        # 只数 Reference 键：Citation 键的提示由下一行的“未定义文献引用”单独给出，
+        # 用合并正则会把文献条数算进交叉引用计数。
+        undefined_refs = sorted({m.group(1) for m in UNDEFINED_REFERENCE_ONLY.finditer(log_content)})
         if undefined_refs:
             preview = ", ".join(undefined_refs[:5])
             if len(undefined_refs) > 5:
@@ -170,7 +173,7 @@ class DetectorLogMixin:
         """计算"本轮可推进状态"指纹，用于判断再编译一次是否可能改变任何东西。
 
         只纳入真正会驱动重编译的产物：.aux/.out/.toc 的归一化内容、
-        各索引系统的输入文件、.log 警告签名、.bbl 的存在性与时间戳。
+        各索引系统的输入文件、.log 警告签名、.bbl 的内容摘要。
         两轮指纹相同 ⇒ 再跑一次 LaTeX 也不会产生任何差异，循环应当收敛。
 
         与逐维 dims 判断相比，指纹是"整体是否原地踏步"的最终裁判：
@@ -186,9 +189,12 @@ class DetectorLogMixin:
             digest.update(item.encode("utf-8"))
         bbl_path = self._bib_output_path()
         if bbl_path is not None:
+            # 只看文件大小会把“内容变了但字节数相同”的 .bbl 判成未变，导致
+            # 提前收敛。用内容摘要，与 .aux/.toc 等产物同一口径。
+            digest.update(b"bbl:")
             try:
-                digest.update(f"bbl:{bbl_path.stat().st_size}".encode())
-            except OSError:
+                digest.update(stable_digest(self._cached_text(bbl_path)))
+            except (OSError, UnicodeError):
                 digest.update(b"bbl:?")
         return digest.hexdigest()
 

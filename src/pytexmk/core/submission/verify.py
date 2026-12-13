@@ -1,7 +1,9 @@
 """候选投稿包的本机编译验证：解包、编译、汇总阻断级与告警级结论。"""
 
+import os
 import re
 import shutil
+import tempfile
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -13,7 +15,7 @@ from ...io.layout import (
     OUT_SUFFIXES,
 )
 from ..shared.plan import DEFAULT_INDEX_OPTIONS, IndexOptions
-from ..shared.signals import UNDEFINED_REF_PATTERN
+from ..shared.signals import UNDEFINED_CITATION_ONLY, UNDEFINED_REFERENCE_ONLY
 from .collect import locate_build_file, pdf_summary, read_rounds
 from .model import EmValidation
 
@@ -23,15 +25,32 @@ _ = set_language("submission")
 _MISSING_FILE_RE = re.compile(r"! LaTeX Error: File `([^']+)' not found")
 
 
-_NO_FILE_RE = re.compile(r"No file ([^\s.]+\.\w+)\.")
+# 文件名里允许出现点（``chap-1.rev.tex``）；只要求以空白分隔、以句点收尾。
+_NO_FILE_RE = re.compile(r"No file ([^\s]+\.\w+)\.")
 
 
 _MIKTEX_MARKERS = ("initexmf", "miktex-pdflatex", "miktex-xetex", "miktex-lualatex")
+
+#: 一次进程内反复出包时，同一条 PATH 下的引擎探测结果不会变化。键里带
+#: PATH 指纹，用户切换 TeX 发行版/新增 bin 目录后自动失效；同一 PATH 下
+#: 原地升级工具版本不失效（版本只用于报告展示，不参与决策）。
+_PROBE_CACHE: dict[tuple[str, str], tuple[str, str]] = {}
+_PROBE_CACHE_LIMIT = 16
+
+
+def _reset_probe_cache() -> None:
+    """清空引擎探测缓存（测试与显式刷新用）。"""
+    _PROBE_CACHE.clear()
 
 
 def _probe_engine(engine: str) -> tuple[str, str]:
     """探测引擎版本首行与 TeX 发行版；探测失败返回占位文案，不阻断打包。"""
     import subprocess
+
+    key = (engine.lower(), os.environ.get("PATH", ""))
+    cached = _PROBE_CACHE.get(key)
+    if cached is not None:
+        return cached
 
     binary = engine.lower()
     distribution = "MiKTeX" if any(shutil.which(marker) for marker in _MIKTEX_MARKERS) else _("TeX Live / 其他")
@@ -43,7 +62,11 @@ def _probe_engine(engine: str) -> tuple[str, str]:
         version = first[0] if first else _("未知")
     except (OSError, subprocess.TimeoutExpired):
         version = _("未找到引擎")
-    return version, distribution
+    result = (version, distribution)
+    _PROBE_CACHE[key] = result
+    if len(_PROBE_CACHE) > _PROBE_CACHE_LIMIT:
+        _PROBE_CACHE.pop(next(iter(_PROBE_CACHE)))
+    return result
 
 
 
@@ -103,6 +126,26 @@ def _run_validation_build(plan, unpacked: Path, validation: EmValidation, on_rou
         validation.error = f"{type(exc).__name__}: {exc}"
 
 
+def missing_files_from_log(log_content: str) -> list[str]:
+    """从 ``.log`` 提取缺失文件（``File `x' not found`` 与 ``No file x.``）。"""
+    return sorted(
+        {m.group(1) for m in _MISSING_FILE_RE.finditer(log_content)}
+        | {m.group(1) for m in _NO_FILE_RE.finditer(log_content)}
+    )
+
+
+def undefined_keys_from_log(log_content: str) -> tuple[list[str], list[str]]:
+    """分别抽取未定义交叉引用与未定义文献键。
+
+    库的合并正则（``UNDEFINED_REF_PATTERN``）只用于日志签名差分；展示层若也用它
+    取 ``undefined_refs``，缺失的文献键就会同时出现在“未定义引用”与“未定义文献”
+    两行，按引用数统计也会偏大。
+    """
+    refs = sorted({m.group(1) for m in UNDEFINED_REFERENCE_ONLY.finditer(log_content)})
+    citations = sorted({m.group(1) for m in UNDEFINED_CITATION_ONLY.finditer(log_content)})
+    return refs, citations
+
+
 def _load_validation_evidence(
     validation: EmValidation,
     unpacked: Path,
@@ -122,16 +165,10 @@ def _load_validation_evidence(
         if log_path and log_path.exists()
         else ""
     )
-    validation.undefined_refs = sorted(
-        {m.group(1) for m in UNDEFINED_REF_PATTERN.finditer(log_content)}
+    validation.undefined_refs, validation.undefined_citations = undefined_keys_from_log(
+        log_content
     )
-    validation.undefined_citations = sorted(
-        {m.group(1) for m in re.finditer(r"LaTeX Warning: Citation `([^']+)'", log_content)}
-    )
-    validation.missing_files = sorted(
-        {m.group(1) for m in _MISSING_FILE_RE.finditer(log_content)}
-        | {m.group(1) for m in _NO_FILE_RE.finditer(log_content)}
-    )
+    validation.missing_files = missing_files_from_log(log_content)
 
     with contextlib.chdir(unpacked):
         summary = analyze_summary(
@@ -209,6 +246,35 @@ def _default_em_validator(
     return validation
 
 
+def _prepare_unpack_dir(unpack_parent: Path) -> tuple[Path, Path | None]:
+    """准备本次验证的解包目录，返回 ``(目录, 需要收尾的 fallback)``。
+
+    正常路径复用 ``verify/``，保留现场便于排查；若旧目录被占用无法清空，
+    则改用系统临时目录，并把它交给调用方在验证结束后删除。fallback 不放在
+    项目目录里，避免极端锁定场景在用户仓库里累积 ``verify-*``。
+    """
+    unpacked = unpack_parent / "verify"
+    # 同一父目录可能被多次验证复用（库调用、重跑打包）：先清空再解包。
+    # 只 extractall 覆盖写会留下上一轮独有的文件（PDF/aux/日志），
+    # 让"本次验证没产出 PDF"或"引用了过期 log"的判定读到旧证据。
+    # 兼容 verify 位置被普通文件/链接占用的异常现场，避免 rmtree 直接抛错。
+    if unpacked.is_symlink() or unpacked.is_file():
+        unpacked.unlink(missing_ok=True)
+    elif unpacked.is_dir():
+        shutil.rmtree(unpacked, ignore_errors=True)
+    unpacked.mkdir(parents=True, exist_ok=True)
+    # Windows 上上一轮的 PDF 可能正被阅读器占用，rmtree(ignore_errors=True)
+    # 会留下残骸；此时绝不能继续往旧目录里解包，否则又会读到过期 PDF/日志。
+    try:
+        leftovers = any(unpacked.iterdir())
+    except OSError:
+        leftovers = True
+    if leftovers:
+        fallback = Path(tempfile.mkdtemp(prefix="pytexmk-verify-"))
+        return fallback, fallback
+    return unpacked, None
+
+
 def run_validation(
     validator,
     candidate_zip: Path,
@@ -227,27 +293,45 @@ def run_validation(
     """解包候选 ZIP 并用本机引擎编译验证一次；``validator`` 缺省走默认验证器。"""
     if on_validation_start is not None:
         on_validation_start()
-    unpacked = unpack_parent / "verify"
-    unpacked.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(candidate_zip) as zf:
-        zf.extractall(unpacked)
-    if not (unpacked / f"{project_name}.tex").exists():
-        return EmValidation(ok=False, engine=engine, error=_("主入口缺失: ") + f"{project_name}.tex")
-    options = {
-        "shell_escape": shell_escape,
-        "interaction": interaction,
-        "extra_args": extra_args,
-        "max_extra": max_extra,
-    }
-    if validator is not None:
-        return validator(unpacked, project_name, engine, **options)
-    return _default_em_validator(
-        unpacked,
-        project_name,
-        engine,
-        index=index,
-        on_validation_round=on_validation_round,
-        **options,
-    )
+    unpacked, fallback = _prepare_unpack_dir(unpack_parent)
+    try:
+        try:
+            with zipfile.ZipFile(candidate_zip) as zf:
+                zf.extractall(unpacked)
+        except (zipfile.BadZipFile, OSError) as exc:
+            # 候选包由本进程刚写出；走到这里通常是磁盘/杀毒软件截断，或
+            # 调用方传入了损坏路径。报告成验证失败，而不是让打包流程崩掉。
+            return EmValidation(
+                ok=False,
+                engine=engine,
+                error=f"{type(exc).__name__}: {exc}",
+            )
+        if not (unpacked / f"{project_name}.tex").exists():
+            return EmValidation(
+                ok=False,
+                engine=engine,
+                error=_("主入口缺失: ") + f"{project_name}.tex",
+            )
+        options = {
+            "shell_escape": shell_escape,
+            "interaction": interaction,
+            "extra_args": extra_args,
+            "max_extra": max_extra,
+        }
+        if validator is not None:
+            return validator(unpacked, project_name, engine, **options)
+        return _default_em_validator(
+            unpacked,
+            project_name,
+            engine,
+            index=index,
+            on_validation_round=on_validation_round,
+            **options,
+        )
+    finally:
+        # 结果对象不持有解包路径；fallback 用完即删。删除失败只可能是文件仍被
+        # 占用，留给系统临时目录清理，不影响本次验证结果。
+        if fallback is not None:
+            shutil.rmtree(fallback, ignore_errors=True)
 
 
