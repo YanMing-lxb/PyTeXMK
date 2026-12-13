@@ -478,6 +478,9 @@ build/winget*/
 pytest-of-lixue/
 Auxiliary/
 .tmp/
+# winget 清单本地叠加产物（CI 生成、不入库；模板见 tools/winget/templates）
+.winget-out/
+.tmp-winget*/
 
 # 本地打包的平台发布 zip（由 CI 生成并上传 Release，不入库）
 pytexmk-*-*-*.zip

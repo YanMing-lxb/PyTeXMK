@@ -2,11 +2,13 @@
 
 本文档记录 PyTeXMK 向 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) 仓库发布 winget 清单的完整流程、权限配置、审核说明与常见问题排查。
 
+当前采用**路径 B**：仓库内维护一份 winget 清单元数据模板，CI 先用官方 `wingetcreate` 从上游导出清单并计算安装包 SHA256，再用 `tools/winget/overlay.py` 把仓库模板叠加到导出清单上，本地 `winget validate` 全绿后克隆 fork、建分支推送，PR 由人工在浏览器打开。
+
 ---
 
 ## 主题 1：WINGET_GITHUB_TOKEN 申请步骤与权限范围
 
-自动化提 PR 流程（`.github/workflows/Release.yml` 中 `publish-to-winget` job）需要一个具有 GitHub 公开仓库读写权限的 Personal Access Token (PAT)，通过仓库 Secret `WINGET_GITHUB_TOKEN` 注入。
+`publish-to-winget` job 需要一个具有 GitHub 公开仓库读写权限的 Personal Access Token (PAT)，通过仓库 Secret `WINGET_GITHUB_TOKEN` 注入。
 
 ### 申请步骤
 
@@ -21,8 +23,8 @@
 3. **Expiration** 建议选择 **90 days**（到期前循环重新生成并更新 Secret）
 4. **Select scopes** 仅勾选：
    - ✅ `public_repo`（属于 `repo` 大类下的子项）
-   
-   > winget-pkgs 是公开仓库，自动化流程仅需要：fork 仓库权限 + 在 fork 中创建分支 + 提交 commit + 向上游提 PR 的权限，`public_repo` 恰好覆盖这一范围，无需更广泛的 `repo` 全权限。
+
+   > winget-pkgs 是公开仓库，路径 B 流程仅需要：fork 仓库权限 + 在 fork 中创建分支 + 提交 commit 的权限，`public_repo` 恰好覆盖这一范围，无需更广泛的 `repo` 全权限。
 5. 点击 **Generate token**
 6. **立即复制生成的 token**（离开页面后不可再次查看，若丢失需重新生成）
 
@@ -34,7 +36,7 @@
 4. **Repository access** 选择 **Only select repositories** → 添加 `microsoft/winget-pkgs`（如果无法直接选上游，也可选 **Public Repositories (read-only)**，然后在 Permissions 中单独配置，通常 classic 更省事）
 5. **Permissions → Repository permissions**：
    - **Contents**：Read and write（需要提交 commit 写入 fork 的分支）
-   - **Pull requests**：Read and write（需要创建 PR、读取 PR 状态）
+   - **Pull requests**：Read and write（需要读取 PR 状态；路径 B 不在 CI 内创建 PR）
    - **Metadata**：Read-only（默认必填）
 6. 生成并复制 token
 
@@ -52,72 +54,137 @@
 - **🔴 绝对不要** 在任何 Issue 评论、PR 描述、截图、CI 日志、本地调试脚本中粘贴该 token 的明文值（即使是 "测试用临时 token" 也不行）
 - GitHub 会自动扫描公网内容中的 PAT，一旦检测到泄漏会立即 revoke 并邮件通知，但仍应主动防范
 - 若**怀疑泄漏**：立即进入 Developer settings → 对应 token 点击 **Revoke** → 重新生成 → 更新仓库 Secret
-- 日志安全：token 一律通过环境变量 `WINGET_CREATE_GITHUB_TOKEN` 注入（CI 里来自 `secrets.WINGET_GITHUB_TOKEN`），wingetcreate 从该环境变量读取，**不会出现在命令行参数/argv**，因此也不会落日志；本地执行时不要把它写进命令行历史或脚本
+- 日志安全：token 一律通过环境变量注入（CI 里来自 `secrets.WINGET_GITHUB_TOKEN`），wingetcreate 从 `WINGET_CREATE_GITHUB_TOKEN` 读取，fork 推送从 `WINGET_GITHUB_TOKEN` 读取，**不会出现在命令行参数/argv**，因此也不会落日志；本地执行时不要把它写进命令行历史或脚本
 
 ---
 
-## 主题 2：首次提交人工审核说明
+## 主题 2：仓库内清单模板与叠加脚本
 
-当 Package Identifier（`YanMing-lxb.PyTeXMK`）在 winget-pkgs 仓库中**首次出现**时，机器人会自动打上 `Needs: Review` 类标签，需要 winget-pkgs 社区维护者**人工审核**，通常耗时 **1-7 天**。
+### 目录结构
 
-### 强烈建议首次手动提交
+```
+tools/winget/
+├── overlay.py                       # 叠加脚本（仅标准库）
+└── templates/
+    ├── YanMing-lxb.PyTeXMK.yaml.tpl                       # 版本清单
+    ├── YanMing-lxb.PyTeXMK.installer.yaml.tpl              # 安装器静态字段
+    ├── YanMing-lxb.PyTeXMK.locale.en-US.yaml.tpl          # 默认语言元数据
+    └── YanMing-lxb.PyTeXMK.locale.zh-CN.yaml.tpl          # 中文语言元数据
+```
 
-首次提交流程涉及较多人机交互（机器人打标签、要求回复、可能需要补充信息），**强烈建议手动提交而非依赖自动化工作流**，便于第一时间响应审核反馈。
+### 模板与生成清单的职责划分
 
-> **发布方式说明**：winget 发布没有本地入口，`publish-to-winget` job 在 `Release.yml` 内**直接内联 wingetcreate**（不再有单独的发布脚本）。它由 CI 打 tag 时自动触发，版本号从 tag（`github.ref_name`，即 `v<version>`）推导，与 `src/pytexmk/version.py` 保持一致（`make upload` 以 `v<version>` 打 tag），无需手动指定。**首次提交时，最简单的方式是把 wingetcreate 在本地手动跑一遍**（见下），或临时对该 job 触发一次。
+| 内容 | 归属 | 说明 |
+| --- | --- | --- |
+| 描述（Description）、Tags、Moniker、文档链接、ShortDescription、Publisher 等 | **仓库模板** | 改文案直接改 `templates/` 下对应文件 |
+| 安装器静态字段：`InstallerType`、`NestedInstallerType`、`NestedInstallerFiles`、`PortableCommandAlias`、`Architecture` | **仓库模板** | 打包结构变化时才改 |
+| `PackageVersion`、`InstallerUrl`、`InstallerSha256`、`ReleaseDate` | **wingetcreate 导出** | 模板内用 `{{PLACEHOLDER}}` 占位，脚本从导出清单取值填入，**不允许在模板里写死版本/URL/哈希** |
 
-#### 手动提交步骤
+### 占位符约定
 
-**Step 1：本地手动执行 wingetcreate（推荐，响应最快）**
+模板中可用的占位符：
 
-CI 的 `publish-to-winget` job 内联的其实就这么一条 wingetcreate 命令；首次发布需要人工响应审核，所以首版由开发者在本地手动执行，得到 PR 后即时响应审核：
+- `{{PackageVersion}}`：版本号（如 `1.2.19`）
+- `{{InstallerUrl}}`：安装包下载地址
+- `{{InstallerSha256}}`：安装包 SHA256（64 位十六进制）
+- `{{ReleaseDate}}`：发布日期 `YYYY-MM-DD`；导出清单缺失时整行删除
+
+`overlay.py` 的硬校验：
+
+- 导出清单缺少版本 / URL / 哈希，或哈希不是 64 位十六进制 → 直接报错退出；
+- 输出清单中残留未解析的 `{{...}}` 占位符 → 报错退出；
+- 安装器清单若仍含 `ArchiveBinariesDependOnPath` → 报错退出（该字段是卸载 PATH 残留警告的根因，必须保持移除）；
+- 安装器清单必须含 `PortableCommandAlias: pytexmk`；locale 清单必须含 `Description:`。
+
+### 受限字段：Icons 等发布者验证字段
+
+`Icons`、`Agreements` 正文等字段属于 **Verified Publisher（已验证发布者）** 专属字段。当前 `YanMing-lxb.PyTeXMK` 尚未通过验证，**模板中不要写 `Icons`**；未验证就提交会被审核要求移除。待 Publisher-Verified 开放申请并通过后，再在模板中补图标条目（图标资产见 `imgs/pytexmk-logo.png` / `.svg`）。
+
+> 不要与 Entra ID 应用发布者验证、Authenticode 代码签名证书混淆；个人 GitHub 账号 + 源码仓库本身不足以构成 winget 的开发者身份核验。
+
+---
+
+## 主题 3：CI 发布流程
+
+`publish-to-winget` job 由 tag 推送触发（`v*`，且非 `dry_run`），依赖 `build-binary` 与 `publish-to-github-release` 完成（保证 `--urls` 指向的 windows zip 资产已上传）。
+
+### 执行步骤
+
+1. **Checkout**：拉取本仓库（需要模板与 `overlay.py`）。
+2. **Set up Python 3.15**：运行叠加脚本（仅标准库）。
+3. **Derive version and installer URL**：从 tag `v<version>` 剥离前导 `v` 得到版本号，拼出 Release zip URL。
+4. **Download wingetcreate**：从 `https://aka.ms/wingetcreate/latest` 下载官方 `wingetcreate.exe`。
+5. **Export manifests from upstream**：
+   ```
+   wingetcreate.exe update <PackageIdentifier> --version <ver> --urls <url> -o <generated>
+   ```
+   **不带 `--submit`**；wingetcreate 从上游读取既有清单、下载安装包并计算 SHA256，导出到本地目录。
+6. **Overlay repo templates**：
+   ```
+   python tools/winget/overlay.py --generated <generated> --templates tools/winget/templates --out .winget-out/<ver>
+   ```
+7. **Validate manifests**：`winget validate --manifest .winget-out/<ver>`，必须全绿。
+8. **Push manifest branch to fork**：克隆 token 所属账号的 `winget-pkgs` fork，基于 `master` 建分支 `pytexmk-<ver>`，把四份清单复制到 `manifests/y/YanMing-lxb/PyTeXMK/<ver>/`，提交并推送。日志最后打印 PR 入口：
+   ```
+   https://github.com/microsoft/winget-pkgs/compare/master...<owner>:pytexmk-<ver>
+   ```
+
+### 手动打开 PR
+
+1. 在 job 日志最后复制 compare 链接，浏览器打开；
+2. 基部分支保持 `microsoft/winget-pkgs:master`，对比分支为 fork 的 `pytexmk-<ver>`；
+3. PR 标题建议：`Update package: YanMing-lxb.PyTeXMK v<ver>`；
+4. 等待机器人校验标签与维护者审核，按评论要求修改后 force-push 到同一分支。
+
+### 边界与约束
+
+- **winget-pkgs PR 只含四份清单**：叠加脚本、模板、文档都留在 PyTeXMK 仓库，不得进入上游 PR。
+- **不要回写静态版本/URL/哈希**：这些由 wingetcreate 从 Release 资产算出；模板写死会导致哈希不一致、404 或版本错误。
+- 路径 B 与路径 A 在安装包侧风险相同：哈希匹配、AV/PUA 干净、标准用户静默安装成功、可发现 exe，这些都由打包本身决定，与清单生成方式无关。
+
+---
+
+## 主题 4：本地手动预检与首次入库兜底
+
+### 本地预检（复刻 CI 的导出 → 叠加 → 校验）
+
+```powershell
+# 1. wingetcreate 导出清单到本地目录（不 --submit）
+wingetcreate update YanMing-lxb.PyTeXMK -v <ver> -u <url> -o <generated>
+
+# 2. 叠加仓库模板
+python tools/winget/overlay.py --generated <generated> --templates tools/winget/templates --out <out>/<ver>
+
+# 3. 校验（指向版本目录，不是单个文件）
+winget validate --manifest <out>/<ver>
+```
+
+预期输出：`Manifest validation succeeded.`（中文环境为「清单验证成功。」）若失败请参考「主题 5」。
+
+### 首次入库（包尚未存在于 winget-pkgs）
+
+`wingetcreate update` 只能更新已入库的包；首次入库需手动执行 `new`（交互式向导，CI 无人值守跑不通）：
 
 ```bash
-# 首次：使用对应 Release 资产的 URL 与版本号
 WINGET_CREATE_GITHUB_TOKEN=<你的PAT> wingetcreate new \
   https://github.com/YanMing-lxb/PyTeXMK/releases/download/v<ver>/pytexmk-<ver>-windows-x64.zip \
   -v <ver> --submit --no-open
 ```
 
 - `<ver>` 与 Release 资产里的版本一致，例如 `1.3.0`
-- wingetcreate 会下载 zip → 计算 SHA256 → 生成 en-US 清单 → 校验 → 提交 PR 到 `microsoft/winget-pkgs`（自动 fork + 建分支 + 提 PR）
-- 若包**已存在于** winget-pkgs（后续更新版），改用 `update` 而非 `new`：
-  ```bash
-  WINGET_CREATE_GITHUB_TOKEN=<你的PAT> wingetcreate update YanMing-lxb.PyTeXMK \
-    -u https://github.com/YanMing-lxb/PyTeXMK/releases/download/v<ver>/pytexmk-<ver>-windows-x64.zip \
-    -v <ver> --submit --no-open
-  ```
-- Token 也可以不与命令平级写，改为设置环境变量后执行；不要写进命令行历史、脚本或日志
+- wingetcreate 会下载 zip → 计算 SHA256 → 生成清单 → 校验 → 提交 PR 到 `microsoft/winget-pkgs`（自动 fork + 建分支 + 提 PR）
+- 首次 PR 通常需维护者人工审核（1–7 天），便于第一时间响应审核反馈
 
-**Step 2：本地 winget validate 校验（可选）**
-
-wingetcreate 提交前会自动校验；若想在提交前单独预检，可以让 wingetcreate 先生成到本地目录再校验：
-
-```powershell
-# 先确认 winget 可用
-winget --version
-
-# 让 wingetcreate 生成清单到本地目录（不加 --submit），便于检查
-wingetcreate new <URL> -v <ver>
-
-# 校验清单（指向版本目录，不是单个文件）
-winget validate "manifests/y/YanMing-lxb/PyTeXMK/<ver>"
-```
-
-预期输出：`Manifest validation succeeded.` 若失败请参考「3 清单验证失败常见排查思路」。
-
-**Step 3：手动 Fork + 分支 + 提交 PR（完全自助兜底）**
-
-若希望完全不依赖 wingetcreate 自动提 PR，可手工完成：
+### 完全手工兜底（不依赖 wingetcreate 自动提 PR）
 
 1. 浏览器访问 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) → 右上角 **Fork** 到自己账号
 2. 克隆 fork 到本地：`git clone https://github.com/<你的用户名>/winget-pkgs.git`
 3. 新建分支：`git checkout -b pytexmk-<ver>`
-4. 将 wingetcreate 生成（或手动编写）的 YAML 复制到 fork 的对应路径：
+4. 将本地预检生成的四份 YAML 复制到 fork 的对应路径：
    ```
    winget-pkgs/manifests/y/YanMing-lxb/PyTeXMK/<ver>/
    ```
-   （首次提交需逐层新建 `y/` / `YanMing-lxb/` / `PyTeXMK/` / `<ver>/` 目录）
+   （首次提交需逐层新建 `y/` / `YanMing-lxb/` / `PyTeXMK/` / `<ver>` 目录）
 5. commit + push：
    ```bash
    git add manifests/y/YanMing-lxb/PyTeXMK/<ver>/
@@ -127,23 +194,11 @@ winget validate "manifests/y/YanMing-lxb/PyTeXMK/<ver>"
 6. 浏览器打开 fork 仓库 → 点击 **Compare & pull request** → 提 PR 到上游 `microsoft/winget-pkgs:master`
 7. PR 标题建议：`New package: YanMing-lxb.PyTeXMK v<ver>`
 
-### 机器人可能打的标签与应对
-
-首次 PR 期间 winget-pkgs 机器人会根据验证结果打标签，**每个标签都需要对应处理**：
-
-| 标签前缀 | 含义 | 常见应对 |
-| --- | --- | --- |
-| `Validation-*` | 自动化验证未通过（如 SHA256 不匹配、格式错误） | 按机器人评论中的具体报错修改清单，force-push 到同一分支 |
-| `Needs:*` | 维护者要求补充信息（如 `Needs: Author Feedback` 要求回复、`Needs: Internal Review` 等待内部团队核验） | 在 PR 评论区回复对应要求；若要求修改则 commit 更新 |
-| `Blocking-Issue` | 清单存在严重问题阻断合并（如 URL 404、InstallerType 非法） | 按评论指出的问题点修复后 force-push，然后回复机器人 re-trigger 验证 |
-
-> 提示：首次通过后，后续版本更新的 PR 机器人会自动验证（`Azure-Pipelines` 校验通过），通常无需人工审核即可自动合并。
-
 ---
 
-## 主题 3：清单验证失败常见排查思路
+## 主题 5：清单验证失败常见排查思路
 
-`winget validate` 或 winget-pkgs PR 的自动化流水线报错时，按以下清单逐项排查：
+`winget validate` 或 winget-pkgs PR 的自动化流水线报错时，按以下清单逐项排查。
 
 ### 1. SHA256 不匹配
 
@@ -155,8 +210,8 @@ winget validate "manifests/y/YanMing-lxb/PyTeXMK/<ver>"
   ```powershell
   Get-FileHash "pytexmk-1.3.0-windows-x64.zip" -Algorithm SHA256 | Select-Object Hash
   ```
-- 对比 `YanMing-lxb.PyTeXMK.installer.yaml` 中 `InstallerSha256` 字段
-- **根因 A**：执行 wingetcreate（CI 由 `publish-to-winget` job 内联调起）时 GitHub Release 资产尚未上传完成 → Release workflow 中 `needs: [publish-to-github-release]` 已保证时序，本地手动执行时请等待 Release 页面 Assets 列表加载稳定后再执行
+- 对比安装器清单中 `InstallerSha256` 字段
+- **根因 A**：执行 wingetcreate 时 GitHub Release 资产尚未上传完成 → Release workflow 中 `needs: [publish-to-github-release]` 已保证时序，本地手动执行时请等待 Release 页面 Assets 列表加载稳定后再执行
 - **根因 B**：Release 资产被覆盖重新上传 → 重新发布
 
 ### 2. RelativeFilePath 错误
@@ -169,20 +224,20 @@ winget validate "manifests/y/YanMing-lxb/PyTeXMK/<ver>"
   tar -tf pytexmk-1.3.0-windows-x64.zip
   ```
 - 预期顶层目录为 `pytexmk/`，内部存在 `pytexmk.exe`，即完整路径为 `pytexmk/pytexmk.exe`
-- 检查 wingetcreate 生成的清单中 `RelativeFilePath: pytexmk/pytexmk.exe` 是否与实际 zip 结构一致
-- 若 `pack_zip.py` 的 staging 目录结构有变更（如去掉顶层目录或改名为 `PyTeXMK`），需同步调整 Release 资产或提交时的清单
+- 检查清单中 `RelativeFilePath: pytexmk\pytexmk.exe` 是否与实际 zip 结构一致
+- 若 `pack_zip.py` 的 staging 目录结构有变更（如去掉顶层目录或改名为 `PyTeXMK`），需同步调整模板或打包脚本
 
-### 3. NestedInstallerType=portable 不支持 scope=machine
+### 3. NestedInstallerType=portable 的作用域限制
 
 **报错特征**：`NestedInstallerType portable does not support machine scope` / `Scope machine not allowed`
 
 **说明**：winget 中 `NestedInstallerType: portable`（便携版，解包即可用）**仅支持 user 级安装**，不支持 machine 级（所有用户）。
 
 **处理方式**：
-- 当前 manifest 默认仅声明 `Scope: user`，不会触发此报错
+- 本清单**不写 `Scope` 字段**；portable 类型清单显式写 `Scope: user` 会触发校验警告，不要添加
 - 若未来要支持机器级安装，有两条路径：
   - (a) 改用 MSI / Inno Setup / NSIS 打包 EXE，将 `InstallerType` 改为 `msi` / `exe` 并配置 `InstallerSwitches`
-  - (b) 在 manifest 中显式声明仅支持 user：保持 `Scope: user` 不变，并在 `InstallModes` 中不包含 `machine`
+  - (b) 在清单中显式声明仅支持 user，并在 `InstallModes` 中不包含 `machine`
 
 ### 4. winget validate 返回 Unknown error
 
@@ -190,19 +245,19 @@ winget validate "manifests/y/YanMing-lxb/PyTeXMK/<ver>"
 
 **排查步骤**：
 - 检查 winget 客户端版本：`winget --version`，建议 ≥ `v1.6.x`
-- 检查 manifest schema 版本：清单顶层的 `PackageIdentifier` 下方应有 `ManifestVersion: 1.6.0`（与 wingetcreate 生成的一致）
+- 检查清单 schema 版本：清单顶层应有 `ManifestVersion: 1.28.0`（与模板一致）
 - 用较新版本的 winget 客户端校验：前往 [winget-cli Releases](https://github.com/microsoft/winget-cli/releases) 升级 App Installer
 - 或使用 winget-pkgs 官方验证工具：在 [winget-pkgs PR 验证页面](https://github.com/microsoft/winget-pkgs/blob/master/doc/tools.md) 用 `SandboxTest` 环境复现
 
 ### 5. PR 创建失败 403 Forbidden
 
-**报错特征**：wingetcreate 提交时抛错 `403 Forbidden` / `Resource not accessible by integration` / `Bad credentials`
+**报错特征**：fork 分支推送或 API 调用抛错 `403 Forbidden` / `Resource not accessible by integration` / `Bad credentials`
 
 **排查步骤**：
 - 进入仓库 **Settings → Secrets and variables → Actions**，确认 `WINGET_GITHUB_TOKEN` Secret 存在
 - 确认对应 PAT **未过期**：Developer settings 中查看 Expiration
 - （Classic Token）确认已勾选 `public_repo` 权限：仅有 `read:user` 等会 fork 失败
-- （Fine-grained Token）确认 Repository Permissions 中 `Contents` 与 `Pull requests` 均为 Read and write
+- （Fine-grained Token）确认 Repository Permissions 中 `Contents` 为 Read and write
 - 可通过 `gh api` 本地快速验证 token 权限：
   ```bash
   set WINGET_GITHUB_TOKEN=<值>
@@ -215,9 +270,10 @@ winget validate "manifests/y/YanMing-lxb/PyTeXMK/<ver>"
 **用户端现象**：winget install 成功后，执行 `pytexmk` 提示 "不是内部或外部命令"
 
 **排查步骤**：
-- 检查 manifest 中 `PortableCommandAlias`：应为 `pytexmk`（与 Installer 的嵌套 portable 对应）
+- 检查清单中 `PortableCommandAlias`：应为 `pytexmk`（与安装器的嵌套 portable 对应）
 - 检查是否为 PATH 未刷新：winget 安装完成后，**新开一个终端**再运行（当前已打开的终端会话不会自动刷新 PATH 环境变量）
-- 检查实际安装位置：默认在 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\YanMing-lxb.PyTeXMK_Microsoft.Winget.Source_8wekyb3d8bbwe\`，确认其中 `pytexmk\pytexmk.exe` 存在且存在指向它的 shim
+- 检查实际安装位置：默认在 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\YanMing-lxb.PyTeXMK_Microsoft.Winget.Source_8wekyb3d8bbwe\`，确认其中 `pytexmk\pytexmk.exe` 存在，且 `%LOCALAPPDATA%\Microsoft\WinGet\Links\` 下存在指向它的 shim
+- 卸载后 PATH 残留 ownership 警告的根因是旧版清单的 `ArchiveBinariesDependOnPath: true`；该字段已从模板移除，新版不再把解压目录直接追加进 PATH
 
 ### 7. fork 未同步（`The forked repository could not be synced with the upstream commits`）
 
@@ -229,11 +285,7 @@ Submitting pull request for manifest...
 The forked repository could not be synced with the upstream commits. Sync your fork manually and try again.
 ```
 
-**原因**：`wingetcreate update --submit` 使用 `WINGET_GITHUB_TOKEN` 所属账号的
-`winget-pkgs` fork 提交 PR。该 fork 的 `master` 落后于
-`microsoft/winget-pkgs:master` 时，`wingetcreate` 会拒绝基于旧基线创建 PR。
-这不是包不存在，也不是取消入库；日志中的“首次发布：包尚未入库”是旧版
-工作流的错误兜底文案。
+**原因**：路径 B 在克隆 fork 建分支时，token 所属账号的 `winget-pkgs` fork 的 `master` 落后于 `microsoft/winget-pkgs:master`，基于旧基线创建 PR 会被拒绝。
 
 **处理**：
 
@@ -244,8 +296,20 @@ The forked repository could not be synced with the upstream commits. Sync your f
      --source microsoft/winget-pkgs --branch master
    ```
 3. 确认 fork 的 `master` 与上游一致后，重新运行失败的 `Publish to WinGet` job；
-4. **不要**执行 `wingetcreate new`。包已入库时只需重跑 `update --submit`。
+4. **不要**执行 `wingetcreate new`。包已入库时只需重跑 `update -o` 导出流程。
 
-新版 `Release.yml` 的 `release-gate` 会在发布前检查并尝试 fast-forward
-同步该 fork；如果 fork 有本地提交导致无法快进，会直接阻断发布，避免
-GitHub Release / PyPI 已经发布后才发现 winget 失败。
+`Release.yml` 的 `release-gate` 会在发布前检查并尝试 fast-forward 同步该 fork；如果 fork 有本地提交导致无法快进，会直接阻断发布，避免 GitHub Release / PyPI 已经发布后才发现 winget 失败。
+
+---
+
+## 机器人可能打的标签与应对
+
+PR 期间 winget-pkgs 机器人会根据验证结果打标签，**每个标签都需要对应处理**：
+
+| 标签前缀 | 含义 | 常见应对 |
+| --- | --- | --- |
+| `Validation-*` | 自动化验证未通过（如 SHA256 不匹配、格式错误） | 按机器人评论中的具体报错修改清单，force-push 到同一分支 |
+| `Needs:*` | 维护者要求补充信息（如 `Needs: Author Feedback` 要求回复、`Needs: Internal Review` 等待内部团队核验） | 在 PR 评论区回复对应要求；若要求修改则 commit 更新 |
+| `Blocking-Issue` | 清单存在严重问题阻断合并（如 URL 404、InstallerType 非法） | 按评论指出的问题点修复后 force-push，然后回复机器人 re-trigger 验证 |
+
+> 提示：首次通过后，后续版本更新的 PR 机器人会自动验证（`Azure-Pipelines` 校验通过），通常无需人工审核即可自动合并。

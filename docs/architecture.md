@@ -1,6 +1,6 @@
 # PyTeXMK 架构设计文档
 
-> 当前基线：**2026-12-11**，`src/pytexmk` 共 **111** 个 Python 文件（含 `__init__.py` 与
+> 当前基线：**2026-12-12**，`src/pytexmk` 共 **114** 个 Python 文件（含 `__init__.py` 与
 > 数据/语言包占位）。本文描述 **1.2.18 重构后** 的五层结构与 import 纪律，不再是
 > v1.2.5 的历史快照。模块行数以当前源码为准；行为契约以 `tests/contract/` 为准。
 
@@ -30,7 +30,7 @@
 │     engine/{engine,compilation_loop,convergence,runner,latex_command} │
 │     delivery/{delivery,delivery_archive,delivery_naming,               │
 │       delivery_reuse,integrity}                                       │
-│     reporting/{diagnostics,reports}                                   │
+│     reporting/{diagnostics,pytexlogs_config,reports}                  │
 │     submission/{model,compat,collect,verify,verify_log,em_scan        │
 │       em_rewrite,em_artifacts,em_guide,em_pack,pack,                  │
 │       pack_builder}                                                   │
@@ -43,14 +43,14 @@
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
 │ L1  io/        文件、路径、进程、PDF、TeX 文件、目录布局      │
-│     file_ops  paths  process  process_stream  command  pdf    │
-│     texfiles  layout  env                                     │
+│     file_ops  paths  process  process_stream  pipe_pump      │
+│     stream_policy  command  pdf  texfiles  layout  env        │
 └───────────────────────────┬──────────────────────────────────┘
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
 │ L0  base/      退出码、i18n、日志/控制台、消息、布局、计时、端口、版本 │
-│     exit  errors  i18n  console  messages  layout  output      │
-│     timing  version                                           │
+│     exit  errors  i18n  console  messages  terminal_layout    │
+│     output  timing  version                                   │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -107,25 +107,25 @@
 | `cli/cli_args.py` | 228 | `CustomArgumentParser` / `CustomHelpFormatter` / `parse_args` |
 | `cli/argparse_groups.py` | 268 | 按职责注册 argparse 参数，保持分组、顺序与帮助文案 |
 | `cli/workflow.py` | 168 | 唯一分派层：早退出 → `-ap` → watch → 清理 → 报告 → explain → 编译 |
-| `cli/bootstrap.py` | 410 | 子项目解析、进入工作根、主文件/魔法注释扫描、配置与命令行合并 |
-| `cli/build.py` | 404 | 编译计划组装、预检、编译执行、产物归档、收尾 |
+| `cli/bootstrap.py` | 424 | 子项目解析、进入工作根、主文件/魔法注释扫描、配置与命令行合并 |
+| `cli/build.py` | 405 | 编译计划组装、预检、编译执行、产物归档、收尾 |
 | `cli/clean.py` | 302 | `-c/-C/-ca/-Ca` 四条清理路径与完成面板 |
 | `cli/pack.py` | 91 | `-sp` 投稿包编排：参数、验证调度与公开入口 |
 | `cli/pack_state.py` | 21 | 投稿包编排与展示层共享的 `SubmissionContext` |
-| `cli/pack_view.py` | 266 | 投稿包成功/失败/缺 `.fls` 面板与产物摘要 |
+| `cli/pack_view.py` | 277 | 投稿包成功/失败/缺 `.fls` 面板与产物摘要 |
 | `cli/pack_issues.py` | 95 | 兼容性问题压缩、告警与扫描解析块 |
 | `cli/panel.py` | 229 | `CuratedPanel` 三阶段实时面板与子项目清单 |
 | `cli/state.py` | 154 | `WorkflowState` 六组合对象与后缀常量 |
 | `cli/cli_batch.py` | 330 | `-ap` 串行/并发调度与结果汇总 |
 | `cli/batch_command.py` | 99 | 批处理子进程参数复制与命令行构造 |
-| `cli/batch_io.py` | 123 | 批处理子进程尾部日志、ANSI 清理与一次性回退执行 |
-| `cli/batch_worker.py` | 294 | worker 进程池与 `--batch-worker` 常驻子进程协议 |
-| `cli/cli_watch.py` | 314 | `--watch` / `-ap -w` 快照轮询与去抖 |
+| `cli/batch_io.py` | 121 | 批处理子进程尾部日志、ANSI 清理与一次性回退执行 |
+| `cli/batch_worker.py` | 302 | worker 进程池与 `--batch-worker` 常驻子进程协议 |
+| `cli/cli_watch.py` | 322 | `--watch` / `-ap -w` 快照轮询与去抖 |
 | `cli/cli_early.py` | 134 | `-i/-iu/-ls/--show-config` 早退出子命令 |
 | `cli/cli_report.py` | 76 | `-r` 从最近日志生成 JSON + Markdown 报告 |
 | `cli/inspect.py` | 109 | `-sc` 配置展示与 `-e` 编译解释 |
 | `cli/output.py` | 79 | `OutputPort` 的 Rich 适配器 |
-| `cli/diagnostics_view.py` | 243 | 结构化诊断结果到终端文本的落位 |
+| `cli/diagnostics_view.py` | 321 | 结构化诊断结果到终端文本的落位 |
 | `cli/timing_view.py` | 205 | 耗时统计表、双列统计表与运行总时长 |
 | `cli/pdf_view.py` | 64 | PDF 修复结果的终端展示 |
 | `cli/selection_view.py` | 36 | 主文件选择结果的终端展示 |
@@ -142,29 +142,29 @@ core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨�
 |---|---:|---|
 | `core/shared/plan.py` | 94 | `BuildPlan` / `BuildPaths` / `IndexOptions` |
 | `core/shared/build_key.py` | 18 | `build_key` 纯函数与 `DEFAULT_MAX_EXTRA_COMPILATIONS` |
-| `core/shared/signals.py` | 272 | 日志正则表、信号分类事实、辅助文件读取/归一化 |
-| `core/shared/deps.py` | 334 | `.fls` 依赖收集、源文件枚举与文献依赖 |
+| `core/shared/signals.py` | 281 | 日志正则表、信号分类事实、辅助文件读取/归一化 |
+| `core/shared/deps.py` | 365 | `.fls` 依赖收集、统一项目遍历、源文件枚举与文献依赖 |
 | `core/shared/state.py` | 319 | `BuildState` 产物基线、源快照与收敛标记 |
 
 #### project（项目身份）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
-| `core/project/project.py` | 224 | 主文件判定、魔法注释、草稿改写入口 |
+| `core/project/project.py` | 226 | 主文件判定、魔法注释、草稿改写入口 |
 | `core/project/context.py` | 331 | 子项目上下文解析与三类项目异常 |
 | `core/project/preflight.py` | 384 | 编译前静态检查 |
-| `core/project/draft.py` | 47 | `\documentclass` 草稿选项纯文本规则 |
-| `core/project/draft_lifecycle.py` | 135 | 草稿改写记录、崩溃标记与恢复 |
+| `core/project/draft.py` | 60 | `\documentclass` 草稿选项纯文本规则 |
+| `core/project/draft_lifecycle.py` | 168 | 草稿改写记录、崩溃标记与恢复 |
 | `core/project/subprojects.py` | 22 | 子项目公开入口 facade |
-| `core/project/subproject_scan.py` | 347 | 主 `.tex` 扫描、标签分配与条目构造 |
+| `core/project/subproject_scan.py` | 349 | 主 `.tex` 扫描、标签分配与条目构造 |
 | `core/project/subproject_merge.py` | 213 | 手写条目合并与 `[subprojects]` 写回 |
 
 #### tools（外部工具调度）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
-| `core/tools/external_tools.py` | 272 | BibTeX/Biber、索引、PythonTeX 与 XDV 转换 |
-| `core/tools/indextools.py` | 344 | 索引触发/发现/命令构造注册表 |
+| `core/tools/external_tools.py` | 278 | BibTeX/Biber、索引、PythonTeX 与 XDV 转换；失败时上报 step/output |
+| `core/tools/indextools.py` | 357 | 索引触发/发现/命令构造注册表 |
 | `core/tools/xindy.py` | 111 | xindy 命令识别与 Windows 启动失败兜底 |
 
 #### detection（编译状态检测）
@@ -177,11 +177,12 @@ core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨�
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
-| `core/engine/engine.py` | 132 | `run(plan) -> BuildOutcome` 主编译入口 |
+| `core/engine/engine.py` | 137 | `run(plan) -> BuildOutcome` 主编译入口 |
 | `core/engine/compilation_loop.py` | 429 | 首轮、额外轮次、检测、工具调度与构建基线落盘 |
 | `core/engine/convergence.py` | 56 | 可推进维度、额外轮次与停止原因的纯策略判断 |
-| `core/engine/runner.py` | 207 | `CompileLaTeX` 单次执行与命令调度 |
-| `core/engine/latex_command.py` | 136 | LaTeX 命令行参数构造（不执行子进程） |
+| `core/engine/runner.py` | 247 | `CompileLaTeX` 单次执行、失败上下文与命令调度 |
+| `core/engine/distribution.py` | 139 | 发行版探测（MiKTeX / TeX Live）与专用参数画像表 |
+| `core/engine/latex_command.py` | 145 | LaTeX 命令行参数构造（不执行子进程，查表取发行版参数） |
 
 #### delivery（交付归档）
 
@@ -190,20 +191,21 @@ core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨�
 | `core/delivery/delivery_archive.py` | 331 | 产物捕获/发布/归档、校验与基线记账 |
 | `core/delivery/delivery_reuse.py` | 173 | 源、参数、产物与诊断四重复用判定 |
 | `core/delivery/delivery_naming.py` | 62 | 交付路径命名与目标定位 |
-| `core/delivery/integrity.py` | 180 | 辅助文件截断修复 |
+| `core/delivery/integrity.py` | 197 | 辅助文件截断修复 |
 
 #### reporting（诊断与报告）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
-| `core/reporting/diagnostics.py` | 418 | pytexlogs 0.6.5 诊断分析（只返回结构化结果） |
-| `core/reporting/reports.py` | 226 | `-r` 报告数据组装与 Markdown 导出 |
+| `core/reporting/diagnostics.py` | 459 | pytexlogs 0.6.6 诊断分析（只返回结构化结果） |
+| `core/reporting/pytexlogs_config.py` | 212 | `pytexlogs.toml` / `[tool.pytexlogs]` 配置适配；经库 `pipeline_kwargs()` / `unsupported_fields()` 归一 |
+| `core/reporting/reports.py` | 285 | `-r` 报告数据组装、构建诊断表与 Markdown 导出 |
 
 #### submission（投稿包，内部单向链不变）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
-| `core/submission/` | 2644 | 投稿包十三文件：`model` 108 / `collect` 215 / `compat` 199 / `verify` 253 / `verify_log` 272 / `em` 56 / `em_scan` 258 / `em_rewrite` 70 / `em_artifacts` 298 / `em_guide` 68 / `em_pack` 350 / `pack` 128 / `pack_builder` 369（另 `__init__` 31） |
+| `core/submission/` | 2719 | 投稿包十三文件：`model` 108 / `collect` 215 / `compat` 199 / `verify` 328 / `verify_log` 272 / `em` 56 / `em_scan` 258 / `em_rewrite` 70 / `em_artifacts` 298 / `em_guide` 68 / `em_pack` 350 / `pack` 128 / `pack_builder` 369（另 `__init__` 31） |
 
 ### 3.3 config（L2）
 
@@ -213,14 +215,16 @@ core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨�
 | `config/rc.py` | 291 | 根 `.pytexmkrc` 的 `[subprojects]` 文本层：保注释解析与渲染 |
 | `config/schema.py` | 172 | 配置键、类型与语义取值校验 |
 
-### 3.4 io（L1，9 个功能模块）
+### 3.4 io（L1，11 个功能模块）
 
 | 模块 | 行数 | 职责 |
 |---|---:|---|
-| `io/file_ops.py` | 231 | 原子替换、移动/删除、批量清理 |
+| `io/file_ops.py` | 239 | 原子替换、移动/删除、批量清理 |
 | `io/paths.py` | 141 | 应用/数据/配置目录与资源定位 |
-| `io/process.py` | 381 | 子进程执行、环境净化与失败收口 |
-| `io/process_stream.py` | 242 | 输出泵、有界等待、批量显示与截断告警 |
+| `io/process.py` | 385 | 子进程执行、环境净化与失败收口 |
+| `io/process_stream.py` | 207 | 编译输出的队列消费、有界等待、批量显示与截断告警 |
+| `io/stream_policy.py` | 144 | 有界队列与尾部缓冲的统一策略层（QueuePolicy / TailPolicy） |
+| `io/pipe_pump.py` | 73 | 文本管道读取线程的唯一实现（逐行读取、EOF 关闭与哨兵） |
 | `io/command.py` | 183 | 外部命令展示：引号、相对路径、折行与打印 |
 | `io/pdf.py` | 359 | PDF 预览、页数/校验、原地修复 |
 | `io/texfiles.py` | 300 | `.fls` INPUT 解析与 TeX 非代码掩码 |
@@ -236,7 +240,7 @@ core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨�
 | `base/i18n.py` | 182 | Babel `.mo` 运行时加载、语言选择与 `hint_language` |
 | `base/console.py` | 215 | Rich 主题、`console`、日志 handler |
 | `base/messages.py` | 336 | 横幅、面板、KV、折行等输出构件 |
-| `base/layout.py` | 11 | 终端宽度与显示列数计算（无 Rich） |
+| `base/terminal_layout.py` | 11 | 终端宽度与显示列数计算（无 Rich；与 `io/layout.py` 的文件布局无关） |
 | `base/output.py` | 67 | `OutputPort` 协议与 `NullOutput`（无 Rich） |
 | `base/timing.py` | 50 | 纯计时逻辑（`Timed` / `time_count` / `ordinal`） |
 | `base/version.py` | 46 | 版本号与应用名唯一来源 |

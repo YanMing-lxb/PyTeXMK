@@ -14,7 +14,7 @@
 
 # 这些目标是命令而非同名文件/目录；尤其 `build` 与 PyInstaller 的 build/ 目录同名，
 # 不声明 .PHONY 时 `make build` 可能被目录时间戳误判为“已是最新”。
-.PHONY: help build icon whl inswhl clean pot add-lang update mo dryrun actions quality upload
+.PHONY: help build icon whl inswhl clean pot add-lang update mo dryrun actions quality verify upload
 
 # 当前 dist 下的 wheel；inswhl 直接交给外层 uv，避免 uv run 嵌套 uv tool 时的锁冲突。
 # 注意：不能在文件顶层用 $(wildcard)，那会在 Makefile 解析期求值；`make whl inswhl`
@@ -43,6 +43,7 @@ help:
 	@echo   dryrun   触发 GitHub Actions 打包 dry_run（只构建不发布，默认跟踪结果）
 	@echo   actions  检查 CI 引用的 action 是否有新版本（ARGS=--apply 可直接更新）
 	@echo   quality  输出软目标债务报告（模块/类/函数尺寸与 C901，不阻塞）
+	@echo   verify   提交前闸门：ruff + compileall + 全量 pytest + 文档统计
 	@echo   upload   上传包至 PyPI
 	@echo   help     显示本帮助信息
 
@@ -161,6 +162,14 @@ actions:
 quality:
 	@uv run python ./tools/quality/report_soft_targets.py
 
+# 提交前闸门：任何一项失败都立刻返回非 0；文档统计由脚本而不是人眼维护。
+verify:
+	@uv run ruff check --config pyproject.toml src tools tests
+	@uv run python -m compileall -q src/pytexmk
+	@uv run python -m pytest -q
+	@uv run python ./tools/quality/check_doc_counts.py
+
 # 注意：winget 发布不提供本地/Make 入口。
-# 发布完全在 GitHub Action（Release.yml 的 publish-to-winget job）内联调用
-# 官方 wingetcreate 完成；版本号取 src/pytexmk/version.py 的 __version__。
+# 发布在 GitHub Action（Release.yml 的 publish-to-winget job）内完成：
+# wingetcreate 导出清单 → overlay.py 叠加仓库模板 → winget validate → 推 fork 分支，
+# PR 人工打开；版本号取 src/pytexmk/version.py 的 __version__。

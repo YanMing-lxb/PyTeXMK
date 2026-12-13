@@ -51,6 +51,20 @@ CLI 入口。各脚本先把 tools 根目录加入 `sys.path`，再 `from shared
 - 环境事实：编译/测试必须用 `.venv`（Python 3.15.2）；系统 Python 3.13 无法解析
   PEP 758 逗号 `except A, B:`，不要拿系统解释器跑测试或编译。
 
+### PyTeXLogs 配置契约
+
+PyTeXMK 会读取项目根或父目录的 `pytexlogs.toml` / `pyproject.toml` 里的
+`[tool.pytexlogs]`。配置到 `run_pipeline` 入参的归一全部由库
+`Config.pipeline_kwargs()` 完成（`ignore` → `ignore_specs`，`lang` →
+`language`，`width` → `summary_width`，`max_entries` →
+`summary_max_entries`）；本层不自维护字段白名单或映射表。
+
+库 `Config.unsupported_fields()` 标记的字段（`severity`、`fail_on`、`baseline`、
+`max_warnings`、`max_rule`、`max_non_error`）属于独立 CLI 的门禁策略，PyTeXMK
+不消费；配置里出现非空值时 warning 一次，避免误以为已生效。MK 显式语言优先于
+配置 `lang`。构建失败摘要最多显示 5 条错误（`MAX_FAILURE_ERRORS`），不跟随
+`max_entries`。配置非法（`ConfigError`）降级为默认行为并提示，不阻断编译。
+
 ## 代码检查（ruff）
 
 - 配置在 `[tool.ruff]`：`target-version = "py315"`，`line-length = 120`；
@@ -64,6 +78,7 @@ CLI 入口。各脚本先把 tools 根目录加入 `sys.path`，再 `from shared
 - 配置在 `[tool.pytest.ini_options]`：`testpaths = ["tests"]`，`pythonpath = ["src"]`，
   标记 `unit / cli / integration / regression`。
 - 全量：`uv run pytest -q tests`；单个用例：`uv run pytest -q tests/unit/test_x.py -k 关键词`。
+- 提交前闸门：`make verify`（ruff + compileall + 全量 pytest + `check_doc_counts.py`）。
 - 自家代码的 `DeprecationWarning` 与 `SyntaxWarning` 按配置视为失败，不要在测试里
   用 `-W ignore` 绕过。
 
@@ -98,8 +113,10 @@ CLI 入口。各脚本先把 tools 根目录加入 `sys.path`，再 `from shared
   经 `uv run --no-project` 调用（`make dryrun`）。
 - `tools/release/check_actions.py`：扫描 workflow / composite 里的 `uses:`，对比上游最新
   release；`--apply` 只升级 semver 引用，主版本浮动标签不动（`make actions`）。
-- winget 发布没有本地 / Make 入口：完全在 `Release.yml` 的 `publish-to-winget` job
-  内用官方 `wingetcreate` 完成，不要在本地脚本里重复打包。
+- winget 发布没有本地 / Make 入口：在 `Release.yml` 的 `publish-to-winget` job
+  内完成。路径 B：`wingetcreate update -o` 只导出清单并算 SHA256，`tools/winget/overlay.py`
+  把仓库模板（`tools/winget/templates`）与导出的发布字段叠加，本地 `winget validate`
+  后克隆 fork 建分支推送，PR 人工打开；不在本地脚本里重复打包。
 
 ## Makefile 目标
 

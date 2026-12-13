@@ -256,7 +256,7 @@ pytexmk -c
 | `-w`, `--watch` | 监视源文件变化并自动重编译（轮询 1s，去抖 400ms，Ctrl+C 退出）；与 `-ap` 连用时监听根项目和全部子项目，只重编发生变化的目标 |
 | `-ap`, `--all-subprojects` | 先编译根主文件，再按根配置 `[subprojects]` 顺序编译子项目。失败后继续，批次汇总后返回非零退出码；与 `-w` 连用进入全子项目监视 |
 | `--jobs N` | 仅与 `-ap` 连用：`N > 1` 时用独立子进程并发编译，默认 `1` 保持串行；并发数过高会争抢内存 |
-| `-r`, `--report` | 只读最近一次编译日志，生成 `Auxiliary/<主文件>.pytexmk-report.json` 与同名 `.md`；不触发编译 |
+| `-r`, `--report` | 只读最近一次编译日志，生成 `Auxiliary/<主文件>.pytexlogs-report.json` 与同名 `.md`；不触发编译 |
 | `-e`, `--explain` | 只打印本次编译的有效配置与决策（最终 PDF 绝对路径），不编译 |
 | `-sc`, `--show-config` | 打印合并后的完整配置（默认 < 用户 < 项目） |
 
@@ -287,8 +287,8 @@ pytexmk -x main
 pytexmk main -r
 ```
 
-`-r` 不接收参数，路径固定为 `Auxiliary/<主文件>.pytexmk-report.json`
-与 `Auxiliary/<主文件>.pytexmk-report.md`。找不到可读日志时以退出码 `1`
+`-r` 不接收参数，路径固定为 `Auxiliary/<主文件>.pytexlogs-report.json`
+与 `Auxiliary/<主文件>.pytexlogs-report.md`。找不到可读日志时以退出码 `1`
 退出；报告写盘失败时保留已生成的 JSON，并以退出码 `9` 结束。
 
 终端里的 `ERROR` / `WARNING` 长消息最多按 100 列折行（窄终端跟随终端宽度），

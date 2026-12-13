@@ -256,7 +256,7 @@ pytexmk -c
 | `-pa ARG`, `--pass-arg ARG` | Pass an extra argument to the TeX engine (repeatable, e.g. `-pa=-8bit`) |
 | `-w`, `--watch` | Watch sources and recompile automatically (1s poll, 400ms debounce, Ctrl+C to stop) |
 | `-ap`, `--all-subprojects` | Compile every `[subprojects]` entry in order, continue on failure, summarize and exit non-zero |
-| `-r`, `--report` | Read the latest log and write `Auxiliary/<main>.pytexmk-report.json` plus a matching `.md`; does not compile |
+| `-r`, `--report` | Read the latest log and write `Auxiliary/<main>.pytexlogs-report.json` plus a matching `.md`; does not compile |
 | `-e`, `--explain` | Print the effective build plan (including the absolute PDF path) and exit without compiling |
 | `-sc`, `--show-config` | Print the merged configuration (default < user < project) |
 
@@ -287,8 +287,8 @@ pytexmk main -r
 ```
 
 `-r` takes no argument and uses fixed paths:
-`Auxiliary/<main>.pytexmk-report.json` and
-`Auxiliary/<main>.pytexmk-report.md`. A missing readable log exits with `1`;
+`Auxiliary/<main>.pytexlogs-report.json` and
+`Auxiliary/<main>.pytexlogs-report.md`. A missing readable log exits with `1`;
 if the Markdown export fails, the JSON is kept and the process exits with `9`.
 
 `ERROR` / `WARNING` messages wrap at 100 columns at most (or the terminal width

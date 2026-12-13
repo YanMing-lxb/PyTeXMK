@@ -171,6 +171,10 @@ jobs:
         # 失败回显全部警告：3.15 的 DeprecationWarning 是我们的迁移哨兵
         run: uv run --no-sync pytest -q -W default
 
+      - name: Check documented test counts
+        # 文件数/收集数/模块数与 docs、tests/README 必须一致，防止基线悄悄过期
+        run: uv run --no-sync python tools/quality/check_doc_counts.py
+
       - name: Pack binary (onedir, source mode)
         run: uv run --no-sync python tools/build/pack_binary.py pack
 
