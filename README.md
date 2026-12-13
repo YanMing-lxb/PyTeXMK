@@ -231,7 +231,8 @@ pytexmk -c
 | 主文件名 | `main.tex` | 待编译的 LaTeX 主文件 |
 | 输出目录 | `Build` | 编译结果存放目录 |
 | 辅助目录 | `Auxiliary` | 辅助文件存放目录 |
-| 编译模式 | batch 模式 | 编译过程不在终端显示详细日志 |
+| 安静模式 | `quiet_mode = true` | 不回显 TeX 子进程输出；与 TeX 的 `-interaction` 互不影响 |
+| 交互模式 | `[build] interaction` 留空（按 `nonstopmode`） | 可设 `batchmode` / `nonstopmode` / `errorstopmode` |
 
 > **提示**：以上参数均可在配置文件中修改，详见 [配置文件说明](#配置文件说明)。
 >
@@ -274,6 +275,9 @@ pytexmk -c
 | `[build] shell_escape` | `"true"` | 是否允许 `\write18`（默认开启；`"auto"` 按 minted/pythontex 等判断） |
 | `[build] synctex` | `true` | 是否生成 `.synctex.gz`；关闭后编辑器无法跳转 |
 | `[build] max_extra_compilations` | `8` | 首轮之后的额外编译轮次上限 |
+| `[build] interaction` | 留空（按 `nonstopmode`） | TeX 交互级别：`batchmode` / `nonstopmode` / `errorstopmode`，与安静模式互不影响 |
+| `[index] glossaries_tool` | `makeindex` | `makeindex` 或 `makeglossaries`（多术语表建议后者） |
+| `[project_scan] depth` | `5` | `-ls` 扫描子项目的目录深度，仅根配置生效 |
 | `[preflight] enabled` | `true` | 编译前静态检查（缺 `\end{document}`、`.bib`、图片等） |
 | `[preflight] depth` | `2` | 预检扫描输入引用时的目录递归深度，范围 `1–20`；越大越完整，也越慢 |
 
@@ -289,19 +293,30 @@ pytexmk main -r
 
 `-r` 不接收参数，路径固定为 `Auxiliary/<主文件>.pytexlogs-report.json`
 与 `Auxiliary/<主文件>.pytexlogs-report.md`。找不到可读日志时以退出码 `1`
-退出；报告写盘失败时保留已生成的 JSON，并以退出码 `9` 结束。
+退出；JSON 已写入而 Markdown 转换失败时保留该 JSON，并以退出码 `9` 结束。
 
 终端里的 `ERROR` / `WARNING` 长消息最多按 100 列折行（窄终端跟随终端宽度），
 续行缩进 9 个空格与正文首列对齐，行尾不再补空格。
 
-CI 建议直接使用退出码：编译成功为 `0`，编译失败为 `5`；需要归档诊断时，
-在编译命令之后追加一次 `pytexmk -r`。
+CI 建议直接使用退出码：
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 编译 / 清理 / 打包 / 报告导出成功 |
+| `1` | 一般错误：主文件无法确定、路径不可用、`-r` 找不到可读日志 |
+| `2` | 命令行参数错误（互斥开关同时给出、未知选项、`-sp em` 位置不对等） |
+| `3` | `-s` 指定的子项目标签未命中根配置 |
+| `4` | 配置文件解析失败 |
+| `5` | LaTeX / BibTeX / 索引等子进程编译失败 |
+| `9` | `-r` 报告写盘失败 |
+
+需要归档诊断时，在编译命令之后追加一次 `pytexmk -r`。
 
 ### 投稿与兼容性
 
 | 选项 | 说明 |
 | --- | --- |
-| `-sp`, `--submission-pack` | 生成 `Submission/<项目>-submission.zip`：`.fls` 依赖 + **被当前主稿引用的 `.bib`**（既不在 `.fls`、也未被正文引用的库告警后排除） + 原样提交副本 + 说明文件；默认预设不附编译产物 `.bbl`，`em` 平铺包携带本轮 `.bbl`/`.bst` 等文献产物；同目录另写 `<项目>-submission.log` 诊断日志（不进包），`em` 包的上传指南放在 ZIP 旁 `<项目>-em-submission-notes.md`（不进包）。单独使用时**只打包、不编译**（直接用现有 `Build`/`Auxiliary`）；要连编带打用 `-f -sp`，清理后打包（`-c -sp` 等）也会先编译 |
+| `-sp`, `--submission-pack` | 生成 `Submission/<项目>-submission.zip`：`.fls` 依赖 + **被当前主稿引用的 `.bib`**（既不在 `.fls`、也未被正文引用的库告警后排除） + 原样提交副本 + 说明文件；默认预设不附编译产物 `.bbl`，`em` 平铺包携带本轮 `.bbl`/`.bst` 等文献产物；同目录另写 `<项目>-submission.log` 诊断日志（不进包），`em` 包的上传指南放在 ZIP 旁 `<项目>-em-submission-notes.md`（不进包）。单独使用时**只打包、不编译**（直接用现有 `Build`/`Auxiliary`）；要连编带打用 `-f -sp`；命令行跟 `em`（`pytexmk -sp em`）即启用平铺预设，会编译平铺副本并在本机验证 |
 
 投稿包目录与导言区处理改由 `[submission]` 段控制：
 
@@ -342,8 +357,8 @@ EM 平铺包按后缀自动归类，无需配置：主稿/章节 `.tex`、`.bib`
 
 | 选项 | 说明 |
 | --- | --- |
-| `-rp`, `--pdf-repair` | 修复损坏的 PDF 文件（如图片导致的 `invalid X X R object` 警告） |
-| `-pv`, `--pdf-preview` | 编译完成后调用浏览器或本地 PDF 阅读器预览 |
+| `-rp [PDF ...]`, `--pdf-repair` | 修复被项目真实引用的 PDF（按 `.fls` 判定范围）：不带文件名时只修被引用者，也可点名一个或多个 PDF |
+| `-pv [FILE_NAME]`, `--pdf-preview` | 编译完成后打开 PDF；给出 `FILE_NAME` 时只打开该文件（限输出目录），不触发编译 |
 
 ### 多子项目管理
 
@@ -423,7 +438,7 @@ PyTeXMK 支持在 LaTeX 主文件前 50 行使用魔法注释来自定义编译�
 1. 命令行参数明确指定 → 使用该文件
 2. 当前目录仅一个 `.tex` 文件 → 自动选中
 3. 存在 `% !TEX root` 魔法注释 → 使用注释值
-4. 检索 `\documentclass` 或 `\begin{document}`（前 200 行）→ 识别主文件
+4. 检索 `\documentclass` 或 `\begin{document}`（前 16 KB，跳过注释与 verbatim）→ 识别主文件
 5. 默认回退到 `main.tex`
 
 </details>

@@ -120,6 +120,7 @@
 - **测试替身**：四份同构 `_ok_validator` 合并为 `tests/_stubs.py` 一份，契约文件用 `partial(ok_validator, pdf_pages=1)` 保留原页数语义；`test_synctex.py` 更名为 `test_delivery_artifacts.py`，`--watch` 的 `OSError` 用例补“确实跑过一轮”的断言。
 - **覆盖补齐**：新增 `test_output_render.py`、`test_timing_view.py`、`test_pdf_view.py`、`test_cli_report.py`、`test_process_launch_errors.py`、`test_batch_io.py`，覆盖编译检测报告渲染、耗时表、PDF 修复三分支、报告失败文案、`Popen` 启动失败装配与 16 KB 回显截断。
 - **文档**：测试索引与 `tests/README.md` 的计数、通过数对齐（93 文件 / 994 用例 / 991 passed、3 skipped），补登 4 个历史漏登记文件；`architecture.md` 源码文件数与五层结构版本改为 1.2.19；README 徽标与安装示例更新到 1.2.19。
+- **文档校正**：README 的默认配置改为「安静模式 `quiet_mode` + `[build] interaction`」两行；主文件识别口径由「前 200 行」改为「前 16 KB，跳过注释与 verbatim」；`-rp`/`-pv` 按当前 `--help` 补上可选文件名与 `.fls` 范围，`-sp em` 写明可在命令行指定；新增退出码 0/1/2/3/4/5/9 对照表，`-r` 的 JSON 保留条件改为「JSON 已写入、Markdown 失败」；`-i` 模板与契约 golden 的标签消歧文案统一为「父_叶」；`docs/developer_notes.md` 标注旧 Nuitka 命令仅作历史记录。
 - **验证**：`ruff check src tests`、`compileall`、`pytest -q tests`（991 passed / 3 skipped）、`check_doc_counts.py --run` 全部通过；`--version` 仍输出 `PyTeXMK 1.2.19`。
 
 ## v1.2.18 - 2026-12-04

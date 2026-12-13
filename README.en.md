@@ -232,7 +232,8 @@ pytexmk -c
 | Main file | `main.tex` | LaTeX main file to compile |
 | Output dir | `Build` | Compilation result directory |
 | Auxiliary dir | `Auxiliary` | Auxiliary files directory |
-| Compile mode | batch mode | Silent compilation, no verbose log output in terminal |
+| Quiet mode | `quiet_mode = true` | Don't echo TeX subprocess output; independent of TeX's `-interaction` |
+| Interaction | `[build] interaction` empty (treated as `nonstopmode`) | `batchmode` / `nonstopmode` / `errorstopmode` |
 
 > **Tip**: All parameters can be customized in config files. See [Configuration File](#configuration-file).
 >
@@ -274,6 +275,9 @@ Build switches live in the config file; the CLI no longer duplicates them:
 | `[build] shell_escape` | `"true"` | Allow `\write18` (on by default; `"auto"` detects minted/pythontex/etc.) |
 | `[build] synctex` | `true` | Generate `.synctex.gz`; disabling breaks editor jumps |
 | `[build] max_extra_compilations` | `8` | Extra compilation passes after the first run |
+| `[build] interaction` | empty (treated as `nonstopmode`) | TeX interaction level: `batchmode` / `nonstopmode` / `errorstopmode`; independent of quiet mode |
+| `[index] glossaries_tool` | `makeindex` | `makeindex` or `makeglossaries` (prefer the latter for multiple glossaries) |
+| `[project_scan] depth` | `5` | Directory depth for `-ls` subproject scanning; root config only |
 | `[preflight] enabled` | `true` | Pre-compile checks (missing `\end{document}`, `.bib`, graphics, etc.) |
 
 ### CI & diagnostic reports
@@ -295,14 +299,25 @@ if the Markdown export fails, the JSON is kept and the process exits with `9`.
 when narrower); continuation lines are indented 9 spaces to align with the
 message column, with no trailing padding.
 
-For CI, use exit codes directly: `0` on success, `5` on compile failure. When you
-need an archived diagnostic, append `pytexmk -r` after the build command.
+For CI, use the exit codes directly:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Build / clean / pack / report export succeeded |
+| `1` | General error: main file undetermined, unusable path, `-r` found no readable log |
+| `2` | CLI argument error (conflicting flags, unknown option, misplaced `-sp em`, …) |
+| `3` | `-s` subproject label not found in the root config |
+| `4` | Config file parse failure |
+| `5` | LaTeX / BibTeX / index subprocess failed |
+| `9` | `-r` report write failure |
+
+To archive diagnostics, append `pytexmk -r` after the build command.
 
 ### Submission & pdflatex Compatibility
 
 | Option | Description |
 | --- | --- |
-| `-sp`, `--submission-pack` | Build `Submission/<project>-submission.zip`: `.fls` dependencies + **`.bib` files referenced by the current main manuscript** (libraries absent from `.fls` and unreferenced in the body are excluded after a warning) + byte-faithful source copies + notes; the default pack omits the compiled `.bbl`, while the `em` flat pack carries this round's `.bbl`/`.bst` bibliography artifacts; a sibling `<project>-submission.log` holds the diagnostics (never packed), and the `em` upload guide sits beside the ZIP as `<project>-em-submission-notes.md` (never packed). On its own it **packs only, no build** (reuses the existing `Build`/`Auxiliary`); use `-f -sp` to compile and pack, and any clean flag combined with `-sp` still compiles first |
+| `-sp`, `--submission-pack` | Build `Submission/<project>-submission.zip`: `.fls` dependencies + **`.bib` files referenced by the current main manuscript** (libraries absent from `.fls` and unreferenced in the body are excluded after a warning) + byte-faithful source copies + notes; the default pack omits the compiled `.bbl`, while the `em` flat pack carries this round's `.bbl`/`.bst` bibliography artifacts; a sibling `<project>-submission.log` holds the diagnostics (never packed), and the `em` upload guide sits beside the ZIP as `<project>-em-submission-notes.md` (never packed). On its own it **packs only, no build** (reuses the existing `Build`/`Auxiliary`); use `-f -sp` to compile and pack; a clean flag combined with `-sp` still compiles first; append `em` on the command line (`pytexmk -sp em`) to enable the flat preset, which compiles the flat submission copy and verifies it locally |
 
 Submission directory and preamble handling moved to `[submission]`:
 
@@ -348,8 +363,8 @@ The EM flat pack classifies files by suffix automatically, no configuration need
 
 | Option | Description |
 | --- | --- |
-| `-rp`, `--pdf-repair` | Repair corrupted PDF files (e.g. `invalid X X R object` warnings caused by bad images) |
-| `-pv`, `--pdf-preview` | Open browser or local PDF viewer after compilation |
+| `-rp [PDF ...]`, `--pdf-repair` | Repair PDFs the project actually references (scope from `.fls`): with no names it repairs only referenced files; pass one or more PDFs to target them |
+| `-pv [FILE_NAME]`, `--pdf-preview` | Open the PDF after compiling; with `FILE_NAME` it only opens that file (inside the output dir) and does not compile |
 
 ### Multi-Subproject Management
 
@@ -423,7 +438,7 @@ PyTeXMK supports magic comments in the first 50 lines of your LaTeX main file to
 1. CLI argument explicitly specifies a file → use it
 2. Only one `.tex` file in current directory → auto-select
 3. `% !TEX root` magic comment exists → use the comment value
-4. Search for `\documentclass` or `\begin{document}` (first 200 lines) → identify main file
+4. Search for `\documentclass` or `\begin{document}` (first 16 KB, skipping comments and verbatim) → identify main file
 5. Fallback to default `main.tex`
 
 </details>

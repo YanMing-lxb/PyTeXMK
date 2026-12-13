@@ -20,6 +20,10 @@
 
 ## 打包命令备忘
 
+> ⚠️ 下面这条 Nuitka 命令来自 2024 年，只作历史记录：现在的发布产物是 PyInstaller onedir
+> （`tools/build/pack_binary.py`），已不使用 Nuitka。现行打包流程、体积排查与验收门禁见
+> [`docs/打包瘦身经验.md`](打包瘦身经验.md)，可行性结论见 [`docs/nuitka-可行性预研.md`](nuitka-可行性预研.md)。
+
 ```
 python -m nuitka --standalone --onefile --nofollow-import-to=numpy --remove-output --include-data-dir=./src/pytexmk/data=data --include-data-dir=./src/pytexmk/locale/=locale --company-name="YanMing" --product-name="pytexmk-cli" --file-version="1.0" --product-version="1.0" --file-description="LaTeX 编译 CLI 工具" ./src/pytexmk/__main__.py 
 ```
