@@ -26,3 +26,11 @@ msgstr "Failed to delete the corrupted auxiliary file: %(path)s --> %(err)s"
 msgid "检测到被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建: %(path)s"
 msgstr "Detected a corrupted auxiliary file left by an interrupted compilation; deleted it and it will be rebuilt in this run: %(path)s"
 
+#, python-format
+msgid ""
+"辅助文件大小落在缓冲区边界且没有结尾换行，可能是被中断的写入；为免误删合法内容，本次不自动删除，"
+"请确认后手动处理: %(path)s"
+msgstr ""
+"Auxiliary file size lands exactly on a buffer boundary without a trailing newline; it may be an interrupted write. "
+"To avoid deleting valid content it was not removed automatically—please review and handle it manually: %(path)s"
+

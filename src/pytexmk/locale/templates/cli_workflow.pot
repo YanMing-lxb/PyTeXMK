@@ -169,6 +169,12 @@ msgstr ""
 msgid "诊断日志"
 msgstr ""
 
+msgid "诊断状态"
+msgstr ""
+
+msgid "诊断不完整，警告计数不可用"
+msgstr ""
+
 msgid "错误"
 msgstr ""
 

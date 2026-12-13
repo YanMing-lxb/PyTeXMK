@@ -170,6 +170,12 @@ msgstr "Validation rebuild failed"
 msgid "诊断日志"
 msgstr "Diagnostic log"
 
+msgid "诊断状态"
+msgstr "Diagnostic status"
+
+msgid "诊断不完整，警告计数不可用"
+msgstr "Diagnostics incomplete; warning counts unavailable"
+
 msgid "错误"
 msgstr "Error"
 
