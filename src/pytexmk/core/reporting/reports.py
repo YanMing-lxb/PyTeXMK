@@ -14,19 +14,6 @@ from pathlib import Path
 from pytexmk.base.i18n import hint_language
 from pytexmk.io.file_ops import atomic_write_text
 
-#: 报告里等级从重到轻的展示顺序；未知等级排在最后。
-_LEVEL_ORDER = ("error", "warning", "typesetting", "info", "font", "graphic", "page")
-
-_LEVEL_LABEL = {
-    "error": "错误",
-    "warning": "警告",
-    "typesetting": "排版提示",
-    "info": "信息",
-    "font": "字体",
-    "graphic": "图形",
-    "page": "版面",
-}
-
 
 @dataclass(slots=True)
 class ReportExportResult:
@@ -46,27 +33,27 @@ class ReportExportResult:
 
 
 def _load_report(json_path: Path):
-    """用 0.6.5 的 ``load_report`` 读取 JSON，保留 rule_id 等结构化字段。"""
+    """用 0.6.6 的 ``load_report`` 读取 JSON，保留 rule_id 等结构化字段。"""
     from pytexlogs import load_report
 
     return load_report(json_path)
 
 
 def _iter_report_entries(report) -> list[tuple[str, object]]:
-    """从 0.6.5 报告模型中取出 ``(工具名, ReportEntry)``。"""
-    rows: list[tuple[str, object]] = []
-    for tool in getattr(report, "tool_results", []) or []:
-        tool_name = str(getattr(tool, "tool_name", "") or "")
-        for entry in getattr(tool, "entries", []) or []:
-            rows.append((tool_name, entry))
-    return rows
+    """从报告模型中取出 ``(工具名, LogEntry)``；遍历由库 ``iter_entries`` 提供。"""
+    return [
+        (str(getattr(tool, "tool_name", "") or ""), entry)
+        for tool, entry in report.iter_entries()
+    ]
 
 
 def _level_key(level: str) -> int:
+    from pytexlogs import LEVEL_ORDER
+
     try:
-        return _LEVEL_ORDER.index(level)
+        return LEVEL_ORDER.index(level)
     except ValueError:
-        return len(_LEVEL_ORDER)
+        return len(LEVEL_ORDER)
 
 
 def _md_code(value: object) -> str:
@@ -89,9 +76,53 @@ def _md_text(value: object) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _md_list(values, *, limit: int = 6) -> str:
+    """把列表压成单元格文本；控制长列表，避免构建诊断表失控。"""
+    items = [str(value) for value in (values or []) if str(value)]
+    if not items:
+        return "-"
+    shown = items[:limit]
+    suffix = f" … 等 {len(items)} 项" if len(items) > limit else ""
+    return _md_cell("；".join(shown) + suffix)
+
+
+def _pipeline_lines(report) -> list[str]:
+    """把 0.6.6 的 ``pipeline`` 元数据渲染成 Markdown 构建诊断表。"""
+    pipeline = getattr(report, "pipeline", None)
+    if pipeline is None:
+        return []
+    complete = getattr(pipeline, "diagnostics_complete", None)
+    complete_text = "未知" if complete is None else ("是" if complete else "否")
+    tracked = getattr(pipeline, "references_tracked", None)
+    tracked_text = "未知" if tracked is None else ("是" if tracked else "否")
+    outcome = str(getattr(pipeline, "outcome", "unknown") or "unknown")
+    detail = str(getattr(pipeline, "outcome_detail", "") or "")
+    failed_steps = _md_list(getattr(pipeline, "failed_steps", ()))
+    parsed = getattr(pipeline, "parse_failures_text", lambda: "")() or "-"
+    missing_inputs = _md_list(getattr(pipeline, "fls_missing_inputs", ()))
+    missing_outputs = _md_list(getattr(pipeline, "fls_missing_outputs", ()))
+    log_file = str(getattr(pipeline, "log_file", "") or "")
+    return [
+        "## 构建诊断",
+        "",
+        "| 项目 | 内容 |",
+        "| --- | --- |",
+        f"| 构建结局 | {_md_code(outcome)} |",
+        f"| 结局依据 | {_md_cell(detail)} |",
+        f"| 失败步骤 | {failed_steps} |",
+        f"| 诊断完整 | {_md_cell(complete_text)} |",
+        f"| 解析失败 | {_md_cell(parsed)} |",
+        f"| FLS 缺失输入 | {missing_inputs} |",
+        f"| FLS 缺失输出 | {missing_outputs} |",
+        f"| 引用跟踪 | {_md_cell(tracked_text)} |",
+        f"| 主日志 | {_md_code(log_file or '-')} |",
+        "",
+    ]
+
+
 def _hint_for(entry, *, tool_name: str, jobname: str, root_file: str) -> object | None:
     try:
-        from pytexlogs import hint_for_entry
+        from pytexlogs import ConfigError, ParseError, hint_for_entry
 
         return hint_for_entry(
             entry,
@@ -100,7 +131,7 @@ def _hint_for(entry, *, tool_name: str, jobname: str, root_file: str) -> object 
             language=hint_language(),
             tool_name=tool_name or None,
         )
-    except Exception:
+    except (ConfigError, ParseError, OSError):
         return None
 
 
@@ -111,7 +142,7 @@ def _entry_block(
     jobname: str,
     root_file: str,
 ) -> list[str]:
-    """一条 0.6.5 ``ReportEntry`` → Markdown 小节（位置、正文、可选建议与命令）。"""
+    """一条 ``LogEntry`` → Markdown 小节（位置、正文、可选建议与命令）。"""
     file_name = str(getattr(entry, "file", "") or root_file or jobname)
     line = int(getattr(entry, "line", 0) or 0)
     location = f"{file_name}:{line}" if line else file_name
@@ -140,17 +171,22 @@ def write_markdown_report_from_json(json_path: str | Path, md_path: str | Path) 
     md_file = Path(md_path)
     report = _load_report(json_file)
 
+    from pytexlogs import LEVEL_LABEL
+
+    def _label(level: str) -> str:
+        return LEVEL_LABEL.get(level, level)
+
     jobname = str(getattr(report, "jobname", "") or json_file.stem)
     root_file = str(getattr(report, "root_file", "") or f"{jobname}.tex")
     generated_at = str(getattr(report, "generated_at", "") or "-")
     auxdir = str(getattr(report, "auxdir", "") or "-")
-    pytexmk_version = str(getattr(report, "pytexmk_version", "") or "unknown")
+    caller_version = str(getattr(report, "caller_version", "") or "unknown")
     schema_version = getattr(report, "schema_version", None)
 
     entries = _iter_report_entries(report)
     grouped: dict[str, list[tuple[str, object]]] = {}
     for tool_name, entry in entries:
-        level = str(getattr(entry, "level", "") or "info")
+        level = entry.level.value
         grouped.setdefault(level, []).append((tool_name, entry))
 
     total = len(entries)
@@ -166,24 +202,25 @@ def write_markdown_report_from_json(json_path: str | Path, md_path: str | Path) 
         f"| jobname | {_md_code(jobname)} |",
         f"| 辅助目录 | {_md_code(auxdir)} |",
         f"| 生成时间 | {_md_code(generated_at)} |",
-        f"| PyTeXMK 版本 | {_md_code(pytexmk_version)} |",
+        f"| PyTeXMK 版本 | {_md_code(caller_version)} |",
         f"| 报告 schema | {_md_code('-' if schema_version is None else schema_version)} |",
         f"| 条目总数 | {total} |",
         "",
+        *_pipeline_lines(report),
         "## 概览",
         "",
         "| 等级 | 条目数 |",
         "| --- | ---: |",
     ]
     for level in sorted(grouped, key=_level_key):
-        lines.append(f"| {_LEVEL_LABEL.get(level, level)} | {len(grouped[level])} |")
+        lines.append(f"| {_label(level)} | {len(grouped[level])} |")
     lines.extend([f"| **合计** | **{total}** |", ""])
 
     if not grouped:
         lines.append("日志里没有解析出任何条目。")
         lines.append("")
     for level in sorted(grouped, key=_level_key):
-        label = _LEVEL_LABEL.get(level, level)
+        label = _label(level)
         lines.extend([f"## {label}（{len(grouped[level])}）", ""])
         for tool_name, entry in sorted(
             grouped[level],
@@ -217,8 +254,10 @@ def export_report(json_path: str | Path, md_path: str | Path) -> ReportExportRes
         return result
 
     try:
+        from pytexlogs import ConfigError, ParseError
+
         result.md_path = write_markdown_report_from_json(json_file, md_file)
-    except Exception as exc:  # Markdown 失败不能吞掉已经生成的 JSON
+    except (ConfigError, ParseError, OSError) as exc:
         result.error = f"{type(exc).__name__}: {exc}"
         result.missing.append(str(md_file))
         return result

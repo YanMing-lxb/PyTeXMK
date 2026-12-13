@@ -31,6 +31,7 @@ from ..tools.xindy import (
     xindy_fallback_workdirs,
     xindy_perl_command,
 )
+from .distribution import is_miktex, shell_escape_off_flag
 from .latex_command import (
     DEFAULT_INTERACTION,
     SHELL_ESCAPE_FALSE_VALUES,
@@ -38,10 +39,11 @@ from .latex_command import (
     LatexCommandBuilder,
     detect_shell_escape,
     effective_interaction,
-    is_miktex,
     normalize_shell_escape_flag,
-    shell_escape_off_flag,
 )
+
+#: 写进 PyTeXLogs captured_outputs 的尾部上限；优先保留错误行，避免大日志撑爆报告。
+_MAX_CAPTURED_OUTPUT = 64_000
 
 __all__ = [
     "BibEngine",
@@ -77,7 +79,6 @@ class CompileLaTeX:
         extra_args=None,
         interaction=None,
         jobname=None,
-        max_extra_args=None,
         index_options: IndexOptions = DEFAULT_INDEX_OPTIONS,
         output: OutputPort | None = None,
         failure_reporter=None,
@@ -99,7 +100,6 @@ class CompileLaTeX:
         self.extra_args = list(extra_args or [])
         self.interaction = interaction
         self.jobname = jobname or project_name
-        self.max_extra_args = max_extra_args
 
         self.MRO = FileMoveRemoveManager()
         self.MSP = MySubProcess(
@@ -157,18 +157,56 @@ class CompileLaTeX:
             logger=self.logger,
         )
 
-    def _on_subprocess_failure(self):
+    def _has_dedicated_log(self, step: str) -> bool:
+        """该步骤是否已有可解析的专用日志；有则不重复传 captured_outputs。"""
+        aux = Path(self.auxdir)
+        suffix = {
+            "biber": ".blg",
+            "bibtex": ".blg",
+            "bib2gls": ".glg",
+        }.get(step)
+        if suffix is not None:
+            return (aux / f"{self.jobname}{suffix}").is_file()
+        if step == "pythontex":
+            # PythonTeX 没有统一的错误日志；捕获输出是唯一的失败证据。
+            return False
+        if step == "dvipdfmx":
+            return False
+        # LaTeX 引擎失败通常仍会留下主 .log（可能是截断的）。
+        return (aux / f"{self.jobname}.log").is_file()
+
+    def _on_subprocess_failure(
+        self,
+        step: str | None = None,
+        exc: SubprocessFailedError | None = None,
+    ):
         """统一处理 SubprocessFailedError：调用方注入诊断器后退出。
+
+        ``step_status`` 总是传给 PyTeXLogs，让“退出码非零但没有专用日志”的
+        外部工具也生成一条可定位错误；``captured_outputs`` 只在没有专用日志
+        时传，避免已有 ``.blg/.glg`` 时重复解析同一 step。
 
         ``failure_reporter`` 只由 CLI 展示层显式传入；core 不默认绑定诊断函数，
         避免直接调用 ``engine.run`` 时出现“分析但不显示”的隐式行为。
         """
+        step_status = {step: "failed"} if step else None
+        captured_outputs = None
+        if step and exc is not None and not self._has_dedicated_log(step):
+            output = "\n".join(
+                part for part in (exc.stdout or "", exc.stderr or "") if part
+            ).strip()
+            if output:
+                if len(output) > _MAX_CAPTURED_OUTPUT:
+                    output = "…（前文已截断）\n" + output[-_MAX_CAPTURED_OUTPUT:]
+                captured_outputs = {step: output}
         if self.failure_reporter is not None:
             self.failure_reporter(
                 self.jobname,
                 self.auxdir,
                 root_file=f"{self.project_name}.tex",
                 translate_fn=set_language("diagnostics"),
+                step_status=step_status,
+                captured_outputs=captured_outputs,
             )
         raise PyTeXMKError(EXIT_COMPILE_FAILED)
 
@@ -181,8 +219,8 @@ class CompileLaTeX:
             self.MSP.run_command(
                 command, self.out_files, self.aux_files, self.compiled_program
             )
-        except SubprocessFailedError:
-            self._on_subprocess_failure()
+        except SubprocessFailedError as exc:
+            self._on_subprocess_failure(self.compiled_program.lower(), exc)
 
     def compile_bib(self, bib_engine):
         self.tools.compile_bib(bib_engine)

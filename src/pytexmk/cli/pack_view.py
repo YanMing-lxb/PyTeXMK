@@ -20,7 +20,7 @@ from ..base.messages import (
     phase_header,
     print_message,
 )
-from .diagnostics_view import render_warning_block
+from .diagnostics_view import render_diagnostics_notice, render_warning_block
 from .display_paths import display_relative
 from .pack_issues import print_pack_issues
 from .pack_state import SubmissionContext
@@ -56,6 +56,14 @@ def _print_pack_warnings(warnings: list[str]) -> None:
         _panel_kv(_("打包告警"), warnings[0] + extra, value_style="yellow")
 
 
+def _panel_validation_warnings(validation) -> None:
+    """未定义引用 / 文献：成功与失败面板共用同一组 KV 行与顺序。"""
+    if validation.undefined_refs:
+        _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
+    if validation.undefined_citations:
+        _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
+
+
 def _print_validation_summary(validation, *, verbose: bool) -> None:
     console.print()
     phase_header(_("编译结束"))
@@ -75,17 +83,27 @@ def _print_validation_summary(validation, *, verbose: bool) -> None:
             version += f"（{validation.distribution}）"
         _panel_kv(_("引擎版本"), version, value_style="dim")
 
+    # notice 只按报告算一次：面板“诊断状态”行与文本详情块共用同一份结果，
+    # 避免同一份报告链接在 verbose 模式下被解析两遍。
+    notice = (
+        render_diagnostics_notice(validation.warning_summary)
+        if validation.warning_summary is not None
+        else []
+    )
     if validation.summary_available:
         warnings = validation.summary_warnings + validation.summary_typesetting
         errors = validation.summary_errors
         _panel_kv(_("警告问题"), _("%(n)s 个") % {"n": warnings}, value_style="yellow" if warnings else "")
         _panel_kv(_("报错问题"), _("%(n)s 个") % {"n": errors}, value_style="red" if errors else "")
-    if validation.undefined_refs:
-        _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
-    if validation.undefined_citations:
-        _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
+    else:
+        _panel_kv(
+            _("诊断状态"),
+            notice[0] if notice else _("诊断不完整，警告计数不可用"),
+            value_style="yellow",
+        )
+    _panel_validation_warnings(validation)
     if verbose and validation.warning_summary is not None:
-        block = render_warning_block(validation.warning_summary)
+        block = render_warning_block(validation.warning_summary, notice=notice)
         if block:
             console.print()
             for line in block.splitlines():
@@ -143,10 +161,7 @@ def _render_validation_failure(ctx: SubmissionContext, result) -> None:
         _panel_kv(_("错误"), validation.error, value_style="red")
     if validation.missing_files:
         _panel_kv(_("缺失文件"), ", ".join(validation.missing_files), value_style="red")
-    if validation.undefined_refs:
-        _panel_kv(_("未定义引用"), ", ".join(validation.undefined_refs), value_style="yellow")
-    if validation.undefined_citations:
-        _panel_kv(_("未定义文献"), ", ".join(validation.undefined_citations), value_style="yellow")
+    _panel_validation_warnings(validation)
     _print_pack_warnings(result.warnings)
 
     previous = result.zip_path

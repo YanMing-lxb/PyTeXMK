@@ -1,9 +1,26 @@
 """LaTeX 命令行构造：只决定参数，不执行子进程。"""
 
-import os
 import re
-import shutil
 from pathlib import Path
+
+from .distribution import (
+    detect_distribution,
+    is_miktex,
+    profile_for,
+    shell_escape_off_flag,
+)
+
+__all__ = [
+    "DEFAULT_INTERACTION",
+    "SHELL_ESCAPE_FALSE_VALUES",
+    "SHELL_ESCAPE_PATTERNS",
+    "detect_shell_escape",
+    "detect_distribution",
+    "is_miktex",
+    "normalize_shell_escape_flag",
+    "profile_for",
+    "shell_escape_off_flag",
+]
 
 #: 触发 ``-shell-escape`` 的宏包/命令特征。
 #: 默认不再无条件开启：只有源码真的用到这些能力时才开，避免给任意 .tex
@@ -59,40 +76,6 @@ def detect_shell_escape(tex_files) -> bool:
     return False
 
 
-#: MiKTeX 特有的可执行文件特征；命中任一即判定为 MiKTeX。
-_MIKTEX_MARKERS = ("initexmf", "miktex-pdflatex", "miktex-xetex", "miktex-lualatex")
-
-#: MiKTeX 的日志行宽上限。TeX 默认在 79 列折断，深路径会断在字符中间，解析侧
-#: 无法可靠还原；这里直接从源头放宽（取值远大于任何真实路径）。
-_MAX_PRINT_LINE = 10000
-
-
-def is_miktex() -> bool:
-    """当前 TeX 发行版是否为 MiKTeX。
-
-    MiKTeX 与 TeX Live 在若干参数上互不兼容（``--disable-write18`` vs
-    ``-no-shell-escape``、``-max-print-line`` 仅 MiKTeX 提供），因此按发行版
-    特征选择参数，而不是两条都传 —— 未知选项会让引擎直接报错退出。
-    """
-    if os.environ.get("MIKTEX_HOME"):
-        return True
-    return any(shutil.which(name) for name in _MIKTEX_MARKERS)
-
-
-def shell_escape_off_flag() -> str:
-    """``--no-shell-escape`` 对应的**发行版专用**关闭参数。
-
-    只省略 ``-shell-escape`` 并不等于关闭：MiKTeX 默认允许
-    ``restricted \\write18``，日志里仍会写 ``restricted \\write18 enabled``。
-    MiKTeX 必须显式 ``--disable-write18``；TeX Live / MacTeX 用
-    ``-no-shell-escape``。按发行版特征选择，而不是两条都传（未知选项会让
-    引擎直接报错退出）。
-    """
-    if is_miktex():
-        return "--disable-write18"
-    return "-no-shell-escape"
-
-
 class LatexCommandBuilder:
     """按构建计划拼出 LaTeX 命令行；不读取文件、不执行进程。"""
 
@@ -125,17 +108,19 @@ class LatexCommandBuilder:
         return f"-interaction={effective_interaction(self.interaction)}"
 
     def build(self) -> list[str]:
+        engine = self.compiled_program.lower()
+        # 发行版专用参数（行宽、关闭 write18）统一查画像表，不在此处写分支。
+        profile = profile_for(engine)
         command = [
-            self.compiled_program.lower(),
+            engine,
             "-recorder",  # 产出 .fls：依赖收集（投稿打包/PDF 修复范围）都靠它
             "-file-line-error",
             "-halt-on-error",
+            # 放宽日志行宽：TeX 默认 79 列折断，深路径会断在字符中间，解析侧拿到
+            # 半截路径（编辑器跳转/SARIF 定位随之失效）。两套体系互斥，参数由
+            # 画像表按发行版给出。
+            profile.print_line,
         ]
-        if is_miktex():
-            # TeX 默认在 79 列折断输出，长路径会断在字符中间，日志解析拿到的是
-            # 半截路径（编辑器跳转/SARIF 定位随之失效）。MiKTeX 支持放宽行宽，
-            # 从这里根治；TeX Live 无此参数，只能靠解析侧拼接兜底。
-            command.append(f"-max-print-line={_MAX_PRINT_LINE}")
         if self.synctex:
             # 编辑器正/反向跳转依赖它；投稿版可在配置里设 synctex = false 关掉
             command.append("-synctex=1")
@@ -145,7 +130,7 @@ class LatexCommandBuilder:
         else:
             # 显式关闭必须落到发行版真正认的禁用参数，否则 MiKTeX 仍是
             # `restricted \write18 enabled`，配置里的 shell_escape = false 形同虚设。
-            command.insert(1, shell_escape_off_flag())
+            command.insert(1, profile.shell_escape_off)
         if self.native:
             command.append(f"-output-directory={Path(self.auxdir).resolve()}")
         if self.jobname and self.jobname != self.project_name:

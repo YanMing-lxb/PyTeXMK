@@ -89,7 +89,7 @@ class ConfigParser:
         """获取用户配置文件路径（~/.pytexmkrc），失败返回 None。"""
         try:
             return Path.home() / ".pytexmkrc"
-        except Exception as e:
+        except OSError as e:
             self.logger.error(_("获取用户主目录路径失败: ") + str(e))
             return None
 
