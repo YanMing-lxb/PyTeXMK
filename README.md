@@ -47,7 +47,7 @@
 
 **PyTeXMK**（Python TeX Make）是一个用 Python 编写的 LaTeX 自动化编译工具，灵感来源于 `latexmk`。它能够根据辅助文件变化智能决定编译轮次，配合 Rich 彩色输出、参考文献/索引工具链自动调度，让 LaTeX 编译工作流一键完成。
 
-> 🆕 **1.2.18**：预检阻断现在以非零退出码结束；`-r` 改为按需报告入口（只读最近一次日志，生成 JSON + Markdown）；删除 `--json`/`--doctor`/`--completion` 等一批长选项，构建/投稿开关移到配置文件；`-ls` 直接写回子项目清单；`-i/-iu` 默认覆盖已有配置。
+> 🆕 **1.2.19**：PyTeXLogs 0.6.6/0.6.7 全量接入，`-r` 报告文件名与 JSON 键随库对齐（`caller_version`、`report_write`）；`cli → core → config → io → base` 五层依赖收敛、软目标清零。
 
 ---
 
@@ -146,7 +146,7 @@ curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/inst
 curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -d ~/opt/pytexmk -b ~/.local/bin
 
 # 固定版本
-curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -v 1.2.18
+curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -v 1.2.19
 
 # 改用 uv 渠道（从 PyPI 源码安装，需已装 uv；适用于 Intel Mac 或 glibc 过低的系统）
 curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -m uv

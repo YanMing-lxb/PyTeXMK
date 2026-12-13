@@ -114,6 +114,14 @@
 - Linux：strip/no-strip 成对构建与 `smoke_zip.py linux x64` 通过；`check_glibc.py 2.28` 仍需 manylinux CI 复验（WSL 宿主 glibc 2.43 不能作为 2.28 门禁证据）。
 - `install.sh` mock Release 覆盖正常安装、SHA-256 不匹配、新版本启动失败回滚三类路径。
 
+### 🧪 测试与文档收尾（2026-12-14）
+
+- **死代码**：删 `core/shared/signals.py::_count_citations` 与 `io/pipe_pump.py::PipePump.stopped`（源码与测试均零调用）。
+- **测试替身**：四份同构 `_ok_validator` 合并为 `tests/_stubs.py` 一份，契约文件用 `partial(ok_validator, pdf_pages=1)` 保留原页数语义；`test_synctex.py` 更名为 `test_delivery_artifacts.py`，`--watch` 的 `OSError` 用例补“确实跑过一轮”的断言。
+- **覆盖补齐**：新增 `test_output_render.py`、`test_timing_view.py`、`test_pdf_view.py`、`test_cli_report.py`、`test_process_launch_errors.py`、`test_batch_io.py`，覆盖编译检测报告渲染、耗时表、PDF 修复三分支、报告失败文案、`Popen` 启动失败装配与 16 KB 回显截断。
+- **文档**：测试索引与 `tests/README.md` 的计数、通过数对齐（93 文件 / 994 用例 / 991 passed、3 skipped），补登 4 个历史漏登记文件；`architecture.md` 源码文件数与五层结构版本改为 1.2.19；README 徽标与安装示例更新到 1.2.19。
+- **验证**：`ruff check src tests`、`compileall`、`pytest -q tests`（991 passed / 3 skipped）、`check_doc_counts.py --run` 全部通过；`--version` 仍输出 `PyTeXMK 1.2.19`。
+
 ## v1.2.18 - 2026-12-04
 
 > 合并 2026-11-18 至 12-04 的改动。重点：投稿包健壮性与分级验证、子项目标签体系、CLI 收口、面板版式重构与一轮性能优化。
