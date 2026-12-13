@@ -229,3 +229,46 @@ def test_worker_pool_falls_back_when_worker_raises(tmp_path, monkeypatch):
 
     assert result.ok is True
     assert calls == ["root"]
+
+
+def test_worker_pool_keeps_serving_after_worker_dies(tmp_path, monkeypatch):
+    """worker 死掉后，同一批次里的后续任务都要继续走一次性子进程，不能卡死。"""
+    (tmp_path / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+    calls: list[str] = []
+
+    def fake_run_child(name, _child, _cwd):
+        calls.append(name)
+        return batch_command.BatchResult(name=name, ok=True, elapsed=0.01, code=0)
+
+    class Logger:
+        def warning(self, *_args):
+            pass
+
+    monkeypatch.setattr(
+        batch_worker._BatchWorker,
+        "run",
+        lambda *_args: (_ for _ in ()).throw(RuntimeError("worker died")),
+    )
+    monkeypatch.setattr(batch_worker, "run_child", fake_run_child)
+
+    pool = batch_worker.BatchWorkerPool(1, Logger())
+    try:
+        tasks = [
+            {
+                "index": index,
+                "task_id": index,
+                "name": name,
+                "child": SimpleNamespace(subproject=None),
+                "cwd": str(tmp_path),
+                "argv": ["-x", "-c", "--batch-child"],
+                "log": str(pool.task_log_path(index)),
+            }
+            for index, name in enumerate(("root", "sub-a", "sub-b"))
+        ]
+        results = list(pool.iter_results(tasks))
+    finally:
+        pool.close()
+
+    assert len(results) == 3
+    assert all(result.ok for _index, result in results)
+    assert calls == ["root", "sub-a", "sub-b"]

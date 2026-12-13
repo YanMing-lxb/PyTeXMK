@@ -1,6 +1,6 @@
 Build/main.pdf
 Build/main.synctex.gz
-Auxiliary/.pytexmk_refcache.json
+Auxiliary/.pytexlogs-state.json
 Auxiliary/main.aux
 Auxiliary/main.fls
 Auxiliary/main.log

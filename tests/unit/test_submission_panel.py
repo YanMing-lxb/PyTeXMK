@@ -380,6 +380,26 @@ def test_panel_lists_validation_rounds_and_diagnostic_counts(tmp_path, monkeypat
     assert out.index("另有 3 条排版提示") < out.index("诊断日志")
 
 
+def test_panel_marks_incomplete_validation_diagnostics(tmp_path, monkeypatch, capsys):
+    """验证复编日志不可用时，面板必须显式标注，不能看起来像零警告。"""
+    pack = _make_pack(tmp_path)
+    validation = _validation(
+        summary_available=False,
+        warning_summary=LogSummary(
+            available=False,
+            source="unavailable",
+            diagnostics_complete=False,
+        ),
+    )
+    result = _result(pack, em_validation=validation, em_ok=True)
+    _run(tmp_path, monkeypatch, result)
+
+    out = capsys.readouterr().out
+    assert "诊断状态" in out
+    assert "诊断不完整" in out
+    assert "警告问题" not in out
+
+
 def test_em_panel_banner_marks_em_preset(tmp_path, monkeypatch, capsys):
     """em 预设横幅与处理类型显式标注 EM 投稿包，与 default 归档包区分。"""
     pack = _make_pack(tmp_path)

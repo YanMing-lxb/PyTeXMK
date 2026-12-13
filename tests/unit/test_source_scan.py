@@ -9,7 +9,12 @@ import os
 
 import pytest
 
-from pytexmk.core.shared.deps import fls_inputs, iter_tex_sources
+from pytexmk.core.shared.deps import (
+    fls_inputs,
+    iter_tex_sources,
+    scan_tool_inputs,
+    walk_project_tree,
+)
 
 
 def test_fls_inputs_dedupes_spellings_and_drops_outputs(tmp_path, monkeypatch):
@@ -78,3 +83,35 @@ def test_iter_tex_sources_extension_matching_follows_platform_case_rules(tmp_pat
     else:
         # 大小写敏感文件系统（Linux/macOS 默认）：不收录
         assert found == {"main.tex"}
+
+
+def test_walk_project_tree_shares_pruning_and_suffix_rules(tmp_path):
+    """统一遍历入口必须同时守住隐藏目录、产物目录、子项目与后缀。"""
+    (tmp_path / "keep.bib").write_text("x", encoding="utf-8")
+    (tmp_path / "Notes.BIB").write_text("x", encoding="utf-8")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "hidden.bib").write_text("x", encoding="utf-8")
+    (tmp_path / "Build").mkdir()
+    (tmp_path / "Build" / "built.bib").write_text("x", encoding="utf-8")
+    (tmp_path / "Cover").mkdir()
+    (tmp_path / "Cover" / ".pytexmkrc").write_text("", encoding="utf-8")
+    (tmp_path / "Cover" / "cover.bib").write_text("x", encoding="utf-8")
+
+    found = {
+        path.name
+        for path in walk_project_tree(
+            tmp_path, suffixes=frozenset({".bib"})
+        )
+    }
+    assert found == {"keep.bib", "Notes.BIB"}
+
+
+def test_scan_tool_inputs_keeps_absolute_paths(tmp_path, monkeypatch):
+    """统一遍历不能把兜底扫描的绝对路径改成相对路径。"""
+    (tmp_path / "refs.bib").write_text("x", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    found = scan_tool_inputs()
+
+    assert [path.name for path in found] == ["refs.bib"]
+    assert found[0].is_absolute()

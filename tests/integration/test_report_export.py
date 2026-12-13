@@ -24,12 +24,12 @@ def _env(tmp_path: Path) -> dict[str, str]:
 
 
 _SAMPLE_JSON = {
-    "schema_version": 1,
+    "schema_version": 4,
     "jobname": "main",
     "root_file": "main.tex",
     "auxdir": "Auxiliary",
     "generated_at": "2026-11-23T00:00:00+00:00",
-    "pytexmk_version": "1.2.18",
+    "caller_version": "1.2.18",
     "tool_results": [
         {
             "tool_name": "latex",
@@ -53,8 +53,8 @@ _SAMPLE_JSON = {
 
 
 def test_write_markdown_report_groups_levels_and_hints(tmp_path):
-    json_path = tmp_path / "main.pytexmk-report.json"
-    md_path = tmp_path / "main.pytexmk-report.md"
+    json_path = tmp_path / "main.pytexlogs-report.json"
+    md_path = tmp_path / "main.pytexlogs-report.md"
     json_path.write_text(json.dumps(_SAMPLE_JSON), encoding="utf-8")
 
     report_export.write_markdown_report_from_json(json_path, md_path)
@@ -70,8 +70,8 @@ def test_write_markdown_report_groups_levels_and_hints(tmp_path):
 
 
 def test_markdown_report_without_entries(tmp_path):
-    json_path = tmp_path / "main.pytexmk-report.json"
-    md_path = tmp_path / "main.pytexmk-report.md"
+    json_path = tmp_path / "main.pytexlogs-report.json"
+    md_path = tmp_path / "main.pytexlogs-report.md"
     data = dict(_SAMPLE_JSON, tool_results=[])
     json_path.write_text(json.dumps(data), encoding="utf-8")
 
@@ -80,6 +80,37 @@ def test_markdown_report_without_entries(tmp_path):
 
     assert "| **合计** | **0** |" in text
     assert "日志里没有解析出任何条目。" in text
+
+
+def test_markdown_report_includes_pipeline_diagnostics(tmp_path):
+    json_path = tmp_path / "main.pytexlogs-report.json"
+    md_path = tmp_path / "main.pytexlogs-report.md"
+    data = dict(
+        _SAMPLE_JSON,
+        pipeline={
+            "outcome": "truncated",
+            "outcome_detail": "日志在 PDF 写出前结束",
+            "failed_steps": ["biber"],
+            "diagnostics_complete": False,
+            "parse_failures": [
+                {"step": "biber", "error_type": "parse", "message": "读取 .blg 失败"}
+            ],
+            "fls_missing_inputs": ["Section/old.tex"],
+            "fls_missing_outputs": ["Build/main.pdf"],
+            "references_tracked": False,
+        },
+    )
+    json_path.write_text(json.dumps(data), encoding="utf-8")
+
+    report_export.write_markdown_report_from_json(json_path, md_path)
+    text = md_path.read_text(encoding="utf-8")
+
+    assert "## 构建诊断" in text
+    assert "truncated" in text
+    assert "日志在 PDF 写出前结束" in text
+    assert "biber" in text and "读取 .blg 失败" in text
+    assert "Section/old.tex" in text and "Build/main.pdf" in text
+    assert "| 引用跟踪 | 否 |" in text
 
 
 def test_export_report_keeps_json_when_markdown_write_fails(tmp_path, monkeypatch):
@@ -108,8 +139,21 @@ def test_generate_report_requires_readable_log(tmp_path):
     path, reason = generate_report_from_latest_log(tmp_path / "Auxiliary", "main")
     assert path is None
     assert "main.log" in reason
-    # 0.6.5 的 run_pipeline 会先写一份空报告；读取方必须清掉，不能留下误导性 JSON。
-    assert not (tmp_path / "Auxiliary" / "main.pytexmk-report.json").exists()
+    # 缺日志时绝不能先写空报告再删除：已有旧报告必须原样保留。
+    assert not (tmp_path / "Auxiliary" / "main.pytexlogs-report.json").exists()
+
+
+def test_generate_report_preserves_existing_report_when_log_missing(tmp_path):
+    aux = tmp_path / "Auxiliary"
+    aux.mkdir()
+    old = aux / "main.pytexlogs-report.json"
+    old.write_text('{"schema_version": 1, "jobname": "main"}', encoding="utf-8")
+
+    path, reason = generate_report_from_latest_log(aux, "main")
+
+    assert path is None
+    assert "main.log" in reason
+    assert old.read_text(encoding="utf-8") == '{"schema_version": 1, "jobname": "main"}'
 
 
 def test_cli_r_generates_json_and_markdown(tmp_path):
@@ -138,8 +182,8 @@ def test_cli_r_generates_json_and_markdown(tmp_path):
     )
 
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    json_path = aux / "main.pytexmk-report.json"
-    md_path = aux / "main.pytexmk-report.md"
+    json_path = aux / "main.pytexlogs-report.json"
+    md_path = aux / "main.pytexlogs-report.md"
     assert json_path.exists() and md_path.exists()
     assert "**`main.tex:3`**" in md_path.read_text(encoding="utf-8")
 

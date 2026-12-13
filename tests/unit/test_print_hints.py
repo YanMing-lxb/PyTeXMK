@@ -1,6 +1,12 @@
 """打印信息审计整改的回归：可执行命令串、--fail-on 分级、doctor 配置检查。"""
 
-from pytexlogs import ParsedPipelineReport, PipelineMeta, ReportEntry, ToolResultReport
+from pytexlogs import (
+    LogEntry,
+    ParsedPipelineReport,
+    PipelineMeta,
+    ToolResultReport,
+    level_from_value,
+)
 
 from pytexmk.cli import diagnostics_view
 from pytexmk.config import ConfigParser
@@ -9,7 +15,7 @@ from pytexmk.core.reporting.diagnostics import LogSummary
 
 
 def _entry(level, text, *, file="main.tex", line=1):
-    return ReportEntry(level=level, text=text, file=file, line=line)
+    return LogEntry(level=level_from_value(level), text=text, file=file, line=line)
 
 
 def _report(*entries):

@@ -1,25 +1,36 @@
-"""诊断集成回归：pytexlogs 项目配置注入、构建期引用跟踪开关、排查命令可执行性。
+"""诊断集成回归：pytexlogs 项目配置窄契约、构建期引用跟踪开关、排查命令可执行性。
 
-对应 UX 评审批次 2（A1-② / A2 / A3-② / A4）：
-- pytexlogs.toml 的 ignore/lang/width 必须与独立 CLI 一样作用于构建诊断；
+对应 0.6.6 接入（A1-② / A2 / A3-② / A4）：
+- pytexlogs.toml 只共享 ignore 过滤，lang/width/max_entries 不伪装生效；
 - 构建路径不跑引用跟踪（``-r`` 报告才是 refs diff 的消费者）；
 - 页脚文案只由 pytexlogs 维护一份；
 - pytexlogs 不在 PATH 时排查命令回退 ``python -m pytexlogs``。
 """
 
 import sys
-import types
+from pathlib import Path
 
+import pytest
 from pytexlogs import (
     Config,
+    ConfigError,
     IgnoreSpec,
     ParsedPipelineReport,
+    ParseError,
     PipelineMeta,
     ReportWriteResult,
 )
 
 from pytexmk.cli import diagnostics_view
-from pytexmk.core.reporting import diagnostics
+from pytexmk.core.reporting import diagnostics, pytexlogs_config
+
+
+@pytest.fixture(autouse=True)
+def _reset_config_state():
+    """配置警告与解析缓存按进程累计，用例之间必须隔离。"""
+    pytexlogs_config._reset_warning_state()
+    yield
+    pytexlogs_config._reset_warning_state()
 
 
 def _ok_report(**extra):
@@ -32,7 +43,7 @@ def _ok_report(**extra):
     )
 
 
-# ---------------------------------------------------------------- A1-② 配置注入
+# ---------------------------------------------------------------- A1-② 配置窄契约
 
 
 def test_run_pipeline_injects_project_config(monkeypatch):
@@ -46,15 +57,33 @@ def test_run_pipeline_injects_project_config(monkeypatch):
         ignore=(IgnoreSpec(rule="overfull_hbox"),),
         lang="en",
         width=60,
+        max_entries=1,
     )
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
     monkeypatch.setattr("pytexlogs.run_pipeline", fake_run_pipeline)
-    monkeypatch.setattr("pytexlogs.load_config", lambda: cfg)
+    monkeypatch.setattr("pytexlogs.load_config", lambda **_: cfg)
 
     diagnostics._run_pipeline(jobname="main", auxdir="Build", root_file="main.tex")
 
-    assert captured["ignore_specs"] == cfg.ignore
-    assert captured["language"] == "en"
+    # pipeline 消费字段经库 pipeline_kwargs() 归一；MK 显式语言优先于配置 lang。
+    assert captured["ignore_specs"] == cfg.ignore_specs
+    assert captured["language"] == "zh"
     assert captured["summary_width"] == 60
+    assert captured["summary_max_entries"] == 1
+
+
+def test_unsupported_config_fields_warn_once(monkeypatch, caplog):
+    monkeypatch.setattr(
+        "pytexlogs.load_config",
+        lambda **_: Config(severity="warning", fail_on="error", max_warnings=5),
+    )
+
+    with caplog.at_level("WARNING"):
+        pytexlogs_config.project_config_kwargs()
+        pytexlogs_config.project_config_kwargs()
+
+    assert caplog.text.count("不参与 PyTeXMK 构建摘要") == 1
+    assert "fail_on, max_warnings, severity" in caplog.text
 
 
 def test_run_pipeline_without_config_keeps_defaults(monkeypatch):
@@ -65,24 +94,43 @@ def test_run_pipeline_without_config_keeps_defaults(monkeypatch):
         return _ok_report()
 
     monkeypatch.setattr("pytexlogs.run_pipeline", fake_run_pipeline)
-    monkeypatch.setattr("pytexlogs.load_config", lambda: Config())
+    monkeypatch.setattr("pytexlogs.load_config", lambda **_: Config())
 
     diagnostics._run_pipeline(jobname="main", auxdir="Build", root_file="main.tex")
 
     assert "ignore_specs" not in captured
-    assert "language" not in captured
+    assert captured["language"] == diagnostics.hint_language()
     assert "summary_width" not in captured
 
 
-def test_run_pipeline_config_error_degrades(monkeypatch):
+def test_run_pipeline_config_parse_error_degrades(monkeypatch):
     captured = {}
 
     def fake_run_pipeline(**kwargs):
         captured.update(kwargs)
         return _ok_report()
 
-    def broken_config():
-        raise ValueError("bad toml")
+    def broken_config(**_):
+        raise ParseError("bad toml")
+
+    monkeypatch.setattr("pytexlogs.run_pipeline", fake_run_pipeline)
+    monkeypatch.setattr("pytexlogs.load_config", broken_config)
+
+    result = diagnostics._run_pipeline(jobname="main", auxdir="Build", root_file="main.tex")
+
+    assert result is not None
+    assert "ignore_specs" not in captured
+
+
+def test_run_pipeline_config_error_type_degrades(monkeypatch):
+    captured = {}
+
+    def fake_run_pipeline(**kwargs):
+        captured.update(kwargs)
+        return _ok_report()
+
+    def broken_config(**_):
+        raise ConfigError("bad config")
 
     monkeypatch.setattr("pytexlogs.run_pipeline", fake_run_pipeline)
     monkeypatch.setattr("pytexlogs.load_config", broken_config)
@@ -96,46 +144,56 @@ def test_run_pipeline_config_error_degrades(monkeypatch):
 # ------------------------------------------------- 配置不可读时不能静默降级
 
 
-def _simulate_old_pytexlogs(monkeypatch):
-    """模拟 pytexlogs < 0.6.6：顶层没有 ``load_config``。"""
-    monkeypatch.setattr(diagnostics, "_CONFIG_DEGRADED_REPORTED", False)
-    monkeypatch.setitem(sys.modules, "pytexlogs", types.SimpleNamespace())
+def test_run_pipeline_forwards_failure_context(monkeypatch):
+    captured = {}
+
+    def fake_run_pipeline(**kwargs):
+        captured.update(kwargs)
+        return _ok_report()
+
+    monkeypatch.setattr("pytexlogs.run_pipeline", fake_run_pipeline)
+    diagnostics._run_pipeline(
+        jobname="main",
+        auxdir="Build",
+        root_file="main.tex",
+        step_status={"biber": "failed"},
+        captured_outputs={"biber": "ERROR - Cannot find file demo.bib\n"},
+    )
+
+    assert captured["step_status"] == {"biber": "failed"}
+    assert captured["captured_outputs"] == {"biber": "ERROR - Cannot find file demo.bib\n"}
 
 
-def test_missing_config_api_warns_once_when_project_has_config(tmp_path, monkeypatch, caplog):
-    (tmp_path / "pytexlogs.toml").write_text("lang = \"en\"\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    _simulate_old_pytexlogs(monkeypatch)
+def test_analyze_failure_uses_captured_external_output(tmp_path):
+    aux = tmp_path / "Auxiliary"
+    aux.mkdir()
 
-    with caplog.at_level("WARNING"):
-        diagnostics._project_config_kwargs()
-        diagnostics._project_config_kwargs()
+    summary = diagnostics.analyze_failure(
+        "main",
+        str(aux),
+        "main.tex",
+        step_status={"biber": "failed"},
+        captured_outputs={"biber": "ERROR - Cannot find file demo.bib\n"},
+    )
 
-    assert caplog.text.count("当前 pytexlogs 版本不支持读取") == 1
-
-
-def test_missing_config_api_is_silent_without_config(tmp_path, monkeypatch, caplog):
-    monkeypatch.chdir(tmp_path)
-    _simulate_old_pytexlogs(monkeypatch)
-
-    with caplog.at_level("WARNING"):
-        assert diagnostics._project_config_kwargs() == {}
-
-    assert "不支持读取" not in caplog.text
+    assert summary.errors == 1
+    assert summary.failure_entries
+    assert summary.failure_entries[0].rule_id == "missing_bib"
+    assert "demo.bib" in summary.failure_entries[0].text
 
 
 def test_missing_config_api_detects_pyproject_section(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text('[tool.pytexlogs]\nlang = "en"\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
-    assert diagnostics._has_pytexlogs_config() is True
+    assert pytexlogs_config.has_pytexlogs_config() is True
 
 
 def test_missing_config_api_ignores_pyproject_without_section(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("[project]\nname = \"demo\"\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
-    assert diagnostics._has_pytexlogs_config() is False
+    assert pytexlogs_config.has_pytexlogs_config() is False
 
 
 # ---------------------------------------------------------------- A2 引用跟踪开关
@@ -167,18 +225,41 @@ def test_analyze_failure_skips_references(monkeypatch):
 
 def test_report_generation_keeps_references(monkeypatch, tmp_path):
     captured = {}
-    report_path = tmp_path / "main.pytexmk-report.json"
+    report_path = tmp_path / "main.pytexlogs-report.json"
 
-    def fake_run_pipeline(**kwargs):
+    def fake_run_persisted(**kwargs):
         captured.update(kwargs)
-        return _ok_report(report_write=ReportWriteResult(attempted=True, path=str(report_path)))
+        report = _ok_report()
+        report.report_write = ReportWriteResult(
+            attempted=True, path=str(report_path)
+        )
+        return report
 
-    monkeypatch.setattr(diagnostics, "_run_pipeline", fake_run_pipeline)
+    import pytexlogs
+
+    monkeypatch.setattr(pytexlogs, "run_persisted_report", fake_run_persisted)
     path, reason = diagnostics.generate_report_from_latest_log(str(tmp_path), "main")
 
     assert reason is None
-    assert path == report_path
+    assert Path(path) == report_path
     assert captured["include_references"] is True
+    assert captured["write_report_file"] is True
+
+
+def test_report_generation_write_failure_raises(monkeypatch, tmp_path):
+    def fake_run_persisted(**kwargs):
+        report = _ok_report()
+        report.report_write = ReportWriteResult(
+            attempted=True, path=None, error="disk full"
+        )
+        return report
+
+    import pytexlogs
+
+    monkeypatch.setattr(pytexlogs, "run_persisted_report", fake_run_persisted)
+
+    with pytest.raises(diagnostics.ReportWriteError):
+        diagnostics.generate_report_from_latest_log(str(tmp_path), "main")
 
 
 # ---------------------------------------------------------------- A3-② 页脚单一文案
@@ -202,8 +283,8 @@ def test_footer_chinese_comes_from_library(monkeypatch):
 
 def test_command_uses_pytexlogs_when_on_path(monkeypatch):
     monkeypatch.setattr(diagnostics_view.shutil, "which", lambda name: "C:/tools/pytexlogs.exe")
-    cmd = diagnostics_view._pytexlogs_command("check", "Build/main.log", "--open")
-    assert cmd == "pytexlogs check Build/main.log --open"
+    cmd = diagnostics_view._pytexlogs_command("check", "Build/main.log")
+    assert cmd == "pytexlogs check Build/main.log"
 
 
 def test_command_falls_back_to_module_without_path(monkeypatch):

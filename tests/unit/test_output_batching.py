@@ -29,6 +29,9 @@ class _RecordingOutput:
     def line(self, text, style="plain"):
         self.lines.append(text)
 
+    def stream_line(self, text, style="plain"):
+        self.lines.append(text)
+
     def message(self, text, category):
         self.lines.append(text)
 

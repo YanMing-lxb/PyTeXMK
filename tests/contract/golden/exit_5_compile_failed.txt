@@ -25,6 +25,6 @@ ERROR    XeLaTeX 编译失败, 请查看日志文件以获取详细信息: Auxil
           `/undefinedmacro`：检查拼写/大小写；若是宏包提供的命令，确认对应
           /usepackage 已加载。
 完整日志: Auxiliary/main.log
-排查入口: pytexlogs check Auxiliary/main.log --open
+排查入口: pytexlogs check Auxiliary/main.log
 下一步：先修上面的 ERROR（按 file:line 定位）再重跑；只剩排版/字体警告且 PDF 正常时可继续。
 编译失败，已退出

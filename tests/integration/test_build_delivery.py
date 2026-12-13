@@ -226,7 +226,7 @@ def test_cli_reports_operations_that_failed(tmp_path, mode, expected):
         flags = ["-c"]
     elif mode == "report":
         (aux / "main.log").write_text("This is pdfTeX, Version 3.14159\n", encoding="utf-8")
-        (aux / "main.pytexmk-report.json").mkdir()
+        (aux / "main.pytexlogs-report.json").mkdir()
         flags = ["-r"]
     else:
         (tmp_path / ".pytexmkrc").write_bytes(b"\xff")

@@ -49,7 +49,7 @@ def test_exit_9_when_report_unwritable(cli, tmp_path):
     assert cli.run().code == 0
 
     # 用同名目录占住 JSON 报告路径，制造写入失败，而不是打桩实现
-    blocker = cli.project / "Auxiliary" / "main.pytexmk-report.json"
+    blocker = cli.project / "Auxiliary" / "main.pytexlogs-report.json"
     blocker.mkdir()
 
     result = cli.run("-r")

@@ -19,6 +19,9 @@ class RecordingOutput:
     def line(self, text: str, style: str = "plain") -> None:
         self.lines.append((text, style))
 
+    def stream_line(self, text: str, style: str = "plain") -> None:
+        self.lines.append((text, style))
+
     def segments(self, parts) -> None:
         self.segment_lines.append(list(parts))
 
@@ -61,6 +64,7 @@ def test_main_file_selection_view_preserves_all_sources():
 def test_null_output_accepts_every_port_call():
     NULL_OUTPUT.message("ignored", "running")
     NULL_OUTPUT.line("ignored", "muted")
+    NULL_OUTPUT.stream_line("ignored", "muted")
     NULL_OUTPUT.command("运行命令: ", ["xelatex main"])
     NULL_OUTPUT.separator()
     NULL_OUTPUT.compile_report(

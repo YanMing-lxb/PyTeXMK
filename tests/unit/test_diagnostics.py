@@ -1,23 +1,30 @@
-"""诊断展示层回归：0.6.5 报告模型、上下文建议、警告也显示建议。"""
+"""诊断展示层回归：0.6.6 报告模型、上下文建议、警告也显示建议。"""
+
+from pathlib import Path
 
 from pytexlogs import (
+    LineKind,
+    LogEntry,
     ParsedPipelineReport,
+    ParseFailure,
     PipelineMeta,
-    ReportEntry,
+    RenderLine,
+    RenderSummary,
     ReportWriteResult,
     ToolResultReport,
+    level_from_value,
 )
 
 from pytexmk.base.console import get_text_len
 from pytexmk.cli import diagnostics_view
 from pytexmk.core.reporting import diagnostics
 
-# 0.6.5 的 diagnose 展示层契约：等级顺序取自库、hint 带 tool_name 作用域、
+# 0.6.6 的 diagnose 展示层契约：等级顺序取自库、hint 带 tool_name 作用域、
 # JSON issue 带稳定 rule_id、报告路径以 report.report_write 为准、摘要宽度跟随 78 列横幅。
 
 
 def _entry(level, text, *, file="main.tex", line=1):
-    return ReportEntry(level=level, text=text, file=file, line=line)
+    return LogEntry(level=level_from_value(level), text=text, file=file, line=line)
 
 
 def _tool(*entries, tool_name="xelatex", category="compile", importance="high"):
@@ -73,7 +80,7 @@ def test_iter_entries_sorts_by_level_file_and_line():
         _entry("error", "e-a", line=2),
     )
 
-    rows = diagnostics._iter_entries(report)
+    rows = diagnostics._sorted_rows(report)
 
     assert [row[1].text for row in rows] == ["e-a", "e-b", "w-late"]
 
@@ -133,24 +140,33 @@ def test_report_failure_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     assert get_text_len(banner) == diagnostics_view.total_len
 
 
-def test_print_failure_groups_passes_total_len_width(monkeypatch):
+def test_failure_groups_passes_total_len_width(monkeypatch):
     """0.6.3 的 ``print_summary(width=)`` 必须显式收到 PyTeXMK 的横幅宽度。"""
     captured = {}
 
     def fake_print_summary(logs, **kwargs):
         captured["logs"] = logs
         captured.update(kwargs)
-        return ""
+        return RenderSummary()
 
     monkeypatch.setattr("pytexlogs.print_summary", fake_print_summary)
     entry = _entry("error", "! Undefined control sequence.")
     entry.error_pos_text = "\\badcmd"
-    tool = _tool(entry)
+    report = _report(entry)
+    summary = diagnostics.LogSummary(jobname="main", root_file="main.tex")
+    summary._report = report
 
-    diagnostics_view._print_failure_groups([(0, entry, tool)], jobname="main", root_file="main.tex")
+    diagnostics_view._render_groups(
+        summary,
+        [entry],
+        jobname="main",
+        root_file="main.tex",
+        show_context=True,
+    )
 
     assert captured["width"] == diagnostics_view.total_len
     assert captured["show_hints"] is True
+    assert captured["show_context"] is True
     assert len(captured["logs"]) == 1
 
 def test_report_summary_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_path):
@@ -178,6 +194,31 @@ def test_report_summary_uses_pytexlogs_grouped_layout(monkeypatch, capsys, tmp_p
     assert get_text_len(banner) == diagnostics_view.total_len
 
 
+def test_report_summary_colored_group_uses_shared_console(monkeypatch):
+    """交互式分组走无 stream 的 rich 分支，颜色 markup 保留到共享控制台。
+
+    回归：历史上分组被写进 StringIO，库只回剥掉 markup 的纯文本，整块退化为单色。
+    """
+    captured = {}
+
+    def fake_print_summary(logs, **kwargs):
+        captured.update(kwargs)
+        return RenderSummary()
+
+    monkeypatch.setattr("pytexlogs.print_summary", fake_print_summary)
+    warnings = [_entry("warning", "LaTeX Warning: undefined reference", line=1)]
+    monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
+
+    diagnostics_view.report_summary("main", "Build", "main.tex")
+
+    # 无 stream：库走共享控制台（彩色），而不是 StringIO 纯文本分支；
+    # 控制台由调用方显式注入，不再借用库的私有缓存槽位。
+    assert captured["stream"] is None
+    assert captured["console"] is not None
+    assert captured["sink"] == "console"
+
+
 def test_report_summary_passes_max_entries_per_group(monkeypatch):
     """折叠上限通过 0.6.3 的 ``max_entries=`` 交给库，而不是在本地截断条目。"""
     captured = {}
@@ -185,7 +226,7 @@ def test_report_summary_passes_max_entries_per_group(monkeypatch):
     def fake_print_summary(logs, **kwargs):
         captured["logs"] = logs
         captured.update(kwargs)
-        return ""
+        return RenderSummary()
 
     monkeypatch.setattr("pytexlogs.print_summary", fake_print_summary)
     warnings = [_entry("warning", f"LaTeX Warning: Reference `r{i}' undefined on input line {i}.", line=i)
@@ -201,8 +242,74 @@ def test_report_summary_passes_max_entries_per_group(monkeypatch):
     assert sum(len(plog.entries) for plog in captured["logs"]) == len(warnings)
 
 
+def _multi_category_report(*tools):
+    return ParsedPipelineReport(
+        jobname="main",
+        root_file="main.tex",
+        pipeline=PipelineMeta(
+            log_available=True,
+            diagnostics_complete=True,
+            outcome="ok",
+        ),
+        tool_results=list(tools),
+    )
+
+
+def test_summary_command_needs_an_actually_folded_group(monkeypatch, capsys):
+    """4 条警告分散在 2 个组时一条也没被折叠，不能提示“完整摘要”。
+
+    回归：旧口径用“警告总数 > 3”判断，会把 3+1 的分布误判成需要折叠。
+    """
+    compile_entries = [
+        _entry("warning", f"LaTeX Warning: Reference `r{i}' undefined on input line {i}.", line=i)
+        for i in (1, 2, 3)
+    ]
+    bib_entries = [_entry("warning", "LaTeX Warning: Citation `k1' undefined", line=9)]
+    report = _multi_category_report(
+        _tool(*compile_entries, tool_name="xelatex", category="compile"),
+        _tool(*bib_entries, tool_name="biber", category="bib"),
+    )
+    monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
+
+    diagnostics_view.report_summary("main", "Build", "main.tex")
+
+    out = capsys.readouterr().out
+    assert "警告汇总" in out
+    assert "完整摘要" not in out
+
+
+def test_summary_command_appears_when_one_group_folds(monkeypatch, capsys):
+    """单组超过上限时库会折叠，MK 才补一条可直接执行的完整摘要命令。"""
+    warnings = [
+        _entry("warning", f"LaTeX Warning: Reference `r{i}' undefined on input line {i}.", line=i)
+        for i in range(1, diagnostics_view.MAX_SUCCESS_WARNINGS + 2)
+    ]
+    monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: _report(*warnings))
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
+
+    diagnostics_view.report_summary("main", "Build", "main.tex")
+
+    assert "完整摘要" in capsys.readouterr().out
+
+
+def test_success_footer_reflects_error_count(monkeypatch, capsys):
+    """退出码 0 但日志有 ERROR 时，页脚必须给“先修错误”的口径。"""
+    report = _report(
+        _entry("error", "! Package foo Error: bad thing.", line=3),
+        _entry("warning", "LaTeX Warning: There were undefined references.", line=4),
+    )
+    monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
+    monkeypatch.setattr(diagnostics, "hint_language", lambda: "zh")
+
+    diagnostics_view.report_summary("main", "Build", "main.tex")
+
+    out = capsys.readouterr().out
+    assert "先修" in out
+
+
 def test_truncated_outcome_is_surfaced(monkeypatch):
-    """0.6.5 的 pipeline.outcome == "truncated" 直接驱动展示层提示。"""
+    """0.6.6 的 pipeline.outcome == "truncated" 直接驱动展示层提示。"""
     report = _report(
         _entry("error", "! Emergency stop.", line=1),
         pipeline=PipelineMeta(
@@ -222,7 +329,7 @@ def test_truncated_outcome_is_surfaced(monkeypatch):
 
 
 def test_incomplete_diagnostics_is_not_trusted(monkeypatch):
-    """0.6.5 的 diagnostics_complete=False 不能被当成“零警告”放行。"""
+    """0.6.6 的 diagnostics_complete=False 不能被当成“零警告”放行。"""
     report = _report(
         _entry("warning", "LaTeX Warning: undefined reference"),
         pipeline=PipelineMeta(
@@ -249,7 +356,7 @@ def test_iter_entries_follows_pytexlogs_severity_order():
         _entry("error", "e-1", line=1),
     )
 
-    rows = diagnostics._iter_entries(report)
+    rows = diagnostics._sorted_rows(report)
 
     assert [row[1].text for row in rows] == ["e-1", "i-1", "t-1", "f-1"]
 
@@ -290,23 +397,22 @@ def test_entry_hint_forwards_tool_name_scope(monkeypatch):
     assert captured["jobname"] == "main"
 
 
-def test_entry_issue_carries_stable_rule_id():
-    """JSON issue 带 0.6.2 的 rule_id，编辑器据此映射规则而不依赖文案。"""
+def test_issues_for_carries_entry_rule_id():
+    """JSON issue 原样带条目的稳定 rule_id，编辑器据此映射规则而不依赖文案。"""
     entry = _entry("error", "! Undefined control sequence.")
     entry.error_pos_text = "\\badcmd"
+    entry.rule_id = "undefined_control"
 
-    issue = diagnostics._entry_issue(
-        entry, jobname="main", root_file="main.tex", tool_name="xelatex"
-    )
+    issue = diagnostics._issues_for([entry])[0]
 
     assert issue["rule_id"] == "undefined_control"
     assert issue["level"] == "error"
 
 
-def test_entry_issue_omits_rule_id_without_hint():
+def test_issues_for_omits_rule_id_when_entry_has_none():
     entry = _entry("warning", "普通警告：没有任何规则命中")
 
-    issue = diagnostics._entry_issue(entry, jobname="main", root_file="main.tex")
+    issue = diagnostics._issues_for([entry])[0]
 
     assert "rule_id" not in issue
 
@@ -317,19 +423,19 @@ def test_log_summary_reports_actual_report_path(monkeypatch):
         pipeline=PipelineMeta(log_available=True, diagnostics_complete=True),
         report_write=ReportWriteResult(
             attempted=True,
-            path="Build/main.pytexmk-report.json",
+            path="Build/main.pytexlogs-report.json",
         ),
     )
     monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
 
     summary = diagnostics.analyze_summary("main", "Build", "main.tex")
 
-    assert summary.report_path == "Build/main.pytexmk-report.json"
+    assert summary.report_path == "Build/main.pytexlogs-report.json"
     assert summary.report_error is None
 
 
 def test_log_summary_surfaces_report_write_error(monkeypatch):
-    """0.6.5 写盘失败记录在 report.report_write.error，必须显式暴露。"""
+    """0.6.6 写盘失败记录在 report.report_write.error，必须显式暴露。"""
     report = ParsedPipelineReport(
         tool_results=[],
         pipeline=PipelineMeta(log_available=True, diagnostics_complete=True),
@@ -346,6 +452,20 @@ def test_log_summary_surfaces_report_write_error(monkeypatch):
     assert summary.report_error == "OSError: disk full"
 
 
+def test_log_summary_does_not_trust_path_without_ok(monkeypatch):
+    """只有 path 没有成功标记时不能宣称报告已生成。"""
+    report = ParsedPipelineReport(
+        tool_results=[],
+        pipeline=PipelineMeta(log_available=True, diagnostics_complete=True),
+        report_write=ReportWriteResult(attempted=False, path="Build/ghost.json"),
+    )
+    monkeypatch.setattr(diagnostics, "_run_pipeline", lambda **kwargs: report)
+
+    summary = diagnostics.analyze_summary("main", "Build", "main.tex")
+
+    assert summary.report_path is None
+
+
 def test_report_summary_capture_collects_block_without_printing(monkeypatch, capsys, tmp_path):
     """``capture=True``：不直打控制台，面板归位由 ``render_warning_block`` 提供。"""
     warnings = [_entry("warning", "LaTeX Warning: undefined reference", line=1)]
@@ -354,7 +474,9 @@ def test_report_summary_capture_collects_block_without_printing(monkeypatch, cap
 
     def fake_print_summary(logs, **kwargs):
         kwargs["stream"].write("GROUP_LINE")
-        return "GROUP_LINE"
+        return RenderSummary(
+            lines=[RenderLine(markup="GROUP_LINE", plain="GROUP_LINE", kind=LineKind.ENTRY)]
+        )
 
     monkeypatch.setattr("pytexlogs.print_summary", fake_print_summary)
 
@@ -365,3 +487,82 @@ def test_report_summary_capture_collects_block_without_printing(monkeypatch, cap
     assert "GROUP_LINE" in diagnostics_view.render_warning_block(summary)
     # capture 模式不向共享控制台写分组（面板稍后在后处理段统一落位）。
     assert capsys.readouterr().out == ""
+
+
+def test_incomplete_summary_is_not_rendered_as_zero_warnings():
+    pipeline = PipelineMeta(
+        log_available=False,
+        diagnostics_complete=False,
+        outcome="truncated",
+        outcome_detail="日志尾部被截断",
+        parse_failures=[
+            ParseFailure(step="biber", error_type="", message="blg 解析失败")
+        ],
+    )
+    summary = diagnostics.LogSummary(
+        available=False,
+        source="unavailable",
+        diagnostics_complete=False,
+        outcome_detail="日志尾部被截断",
+    )
+    summary._report = _report(pipeline=pipeline)
+
+    block = diagnostics_view.render_warning_block(summary)
+
+    assert "诊断不完整" in block
+    assert "下一步" not in block  # 不完整时不要给出“无警告”的误导页脚
+
+
+def test_complete_summary_without_warnings_stays_empty():
+    summary = diagnostics.LogSummary(available=True, diagnostics_complete=True)
+
+    assert diagnostics_view.render_warning_block(summary) == ""
+
+
+def test_failure_groups_request_context(monkeypatch):
+    captured = {}
+
+    def fake_print_summary(logs, **kwargs):
+        captured.update(kwargs)
+        return RenderSummary()
+
+    monkeypatch.setattr("pytexlogs.print_summary", fake_print_summary)
+    entry = _entry("error", "! Runaway argument?", line=3)
+    entry.context = ["See the LaTeX manual for explanation."]
+    report = _report(entry)
+    summary = diagnostics.LogSummary(jobname="main", root_file="main.tex")
+    summary._report = report
+
+    diagnostics_view._render_groups(
+        summary, [entry], jobname="main", root_file="main.tex", show_context=True
+    )
+
+    assert captured["show_context"] is True
+
+
+def test_failure_plan_uses_actual_log_file():
+    summary = diagnostics.LogSummary(
+        available=True,
+        diagnostics_complete=True,
+        failure_entries=[],
+        log_path="Build/main.log",
+        log_file="Build/actual.log",
+        source="log",
+    )
+
+    plan = diagnostics_view._build_failure_plan(summary)
+
+    assert plan.actual_log == "Build/actual.log"
+    assert plan.log_path == Path("Build/main.log")
+
+
+def test_incomplete_warning_block_keeps_notice_for_panel():
+    pipeline = PipelineMeta(log_available=False, diagnostics_complete=False)
+    summary = diagnostics.LogSummary(
+        available=False,
+        source="unavailable",
+        diagnostics_complete=False,
+    )
+    summary._report = _report(pipeline=pipeline)
+
+    assert "诊断不完整" in diagnostics_view.render_warning_block(summary)

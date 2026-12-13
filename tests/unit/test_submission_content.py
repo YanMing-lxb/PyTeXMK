@@ -434,6 +434,19 @@ def test_pack_reports_pdf_older_than_referenced_bib(tmp_path):
     assert "main.bib" in result.log_path.read_text(encoding="utf-8")
 
 
+def test_undefined_keys_split_refs_and_citations():
+    """同一份日志里，文献键只能进“未定义文献”，不能混进“未定义交叉引用”。"""
+    log = (
+        "LaTeX Warning: Reference `sec:intro' on page 1 undefined on input line 9.\n"
+        "LaTeX Warning: Citation `missing-key' on page 2 undefined on input line 12.\n"
+    )
+
+    refs, citations = _mod_verify.undefined_keys_from_log(log)
+
+    assert refs == ["sec:intro"]
+    assert citations == ["missing-key"]
+
+
 def test_undefined_citations_in_default_pack_are_warnings(tmp_path):
     """默认预设下未定义文献引用属告警级：包照常发布，日志按告警口径列出。"""
     root = tmp_path
@@ -523,25 +536,19 @@ def test_panel_file_count_matches_zip_entries_minus_notes(tmp_path):
     assert sub.count_submission_files(result.files) == len(result.files) - int(notes_in_zip)
 
 
-def testpdf_summary_cache_is_identity_scoped(tmp_path):
-    """摘要缓存按 (路径, mtime, 大小) 命中；文件变更后身份失效重算，缺失不入缓存。"""
-    _mod_collect.pdf_summary_cache.clear()
-    try:
-        pdf = tmp_path / "main.pdf"
-        pdf.write_bytes(b"%PDF-1.4 fake")
-        first = _mod_collect.pdf_summary(pdf)
-        assert _mod_collect.pdf_summary(pdf) == first  # 同身份命中缓存
+def test_pdf_summary_projects_inspect_pdf(tmp_path):
+    """摘要只做投影：解析与缓存统一由 ``io.pdf.inspect_pdf`` 承担。"""
+    pdf = tmp_path / "main.pdf"
+    pdf.write_bytes(b"%PDF-1.4 fake")
+    first = _mod_collect.pdf_summary(pdf)
+    assert first == (None, pdf.stat().st_size)  # 无法解析时页数为 None，体积照常
+    assert _mod_collect.pdf_summary(pdf) == first
 
-        pdf.write_bytes(b"%PDF-1.4 changed content longer")
-        second = _mod_collect.pdf_summary(pdf)
-        assert second[0] == first[0]  # 页数解析一致；大小随内容变化
-        assert len(_mod_collect.pdf_summary_cache) == 2  # 变更后新身份另存一条
+    pdf.write_bytes(b"%PDF-1.4 changed content longer")
+    assert _mod_collect.pdf_summary(pdf) == (None, pdf.stat().st_size)
 
-        before_missing = len(_mod_collect.pdf_summary_cache)
-        assert _mod_collect.pdf_summary(tmp_path / "missing.pdf") == (None, None)
-        assert len(_mod_collect.pdf_summary_cache) == before_missing  # 缺失文件不写缓存
-    finally:
-        _mod_collect.pdf_summary_cache.clear()
+    assert _mod_collect.pdf_summary(tmp_path / "missing.pdf") == (None, None)
+    assert _mod_collect.pdf_summary(None) == (None, None)
 
 
 # ── 多语言 ──────────────────────────────────────────────────────────────

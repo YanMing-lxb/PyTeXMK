@@ -53,7 +53,7 @@ def test_report_files_after_success(cli, golden):
     assert result.code == 0, result.text[-2000:]
 
     payload = json.loads(
-        (cli.project / "Auxiliary" / "main.pytexmk-report.json").read_text(encoding="utf-8")
+        (cli.project / "Auxiliary" / "main.pytexlogs-report.json").read_text(encoding="utf-8")
     )
     golden("report_keys.json", json.dumps(sorted(payload.keys()), ensure_ascii=False, indent=2) + "\n")
-    assert (cli.project / "Auxiliary" / "main.pytexmk-report.md").stat().st_size > 0
+    assert (cli.project / "Auxiliary" / "main.pytexlogs-report.md").stat().st_size > 0

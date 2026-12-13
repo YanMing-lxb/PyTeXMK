@@ -175,7 +175,7 @@ def test_state_uses_shared_file_not_a_new_one(tmp_path):
     BuildState(tmp_path, "main").save_round(round_no=1, fingerprint="f", dims={})
 
     dotfiles = sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("."))
-    assert dotfiles == [".pytexmk_refcache.json"]
+    assert dotfiles == [".pytexlogs-state.json"]
 
 
 @pytest.mark.parametrize("round_no", [1, 5, 9])
@@ -183,7 +183,7 @@ def test_save_round_records_dimensions(tmp_path, round_no):
     tracker = BuildState(tmp_path, "main")
     tracker.save_round(round_no=round_no, fingerprint="f", dims={"aux": 1, "log": 0})
 
-    build = tracker._store.get_build()
+    build = tracker._store.get_namespace("pytexmk").get("build", {})
     assert build["round"] == round_no
     assert build["dims"] == {"aux": 1, "log": 0}
 

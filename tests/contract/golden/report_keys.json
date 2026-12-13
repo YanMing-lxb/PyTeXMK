@@ -1,11 +1,11 @@
 [
   "auxdir",
+  "caller_version",
   "config_ignored",
   "custom_fields",
   "generated_at",
   "jobname",
   "pipeline",
-  "pytexmk_version",
   "references",
   "report_write",
   "root_file",

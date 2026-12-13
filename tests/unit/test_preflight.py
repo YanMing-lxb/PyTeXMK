@@ -202,6 +202,27 @@ def test_preflight_depth_is_configurable(tmp_path):
     assert any("deep-missing.tex" in issue.message for issue in deep.errors)
 
 
+def test_preflight_depth_zero_and_one_check_direct_child_inputs(tmp_path):
+    """depth=0 被归一为 1：至少要读完直接子文件并检查它的 \\input。"""
+    _write(tmp_path / "main.tex", "\\documentclass{article}\\begin{document}\\input{a}\\end{document}")
+    _write(tmp_path / "a.tex", "\\input{missing}")
+
+    for depth in (0, 1):
+        report = check_project("main", tmp_path, depth=depth)
+        assert any("missing.tex" in issue.message for issue in report.errors), depth
+
+
+def test_preflight_depth_is_capped(tmp_path):
+    """depth 上限 20：超深链条不会无限递归，也不会把第 21 层以后的缺失算进来。"""
+    _write(tmp_path / "main.tex", "\\documentclass{article}\\begin{document}\\input{f1}\\end{document}")
+    for index in range(1, 25):
+        _write(tmp_path / f"f{index}.tex", f"\\input{{f{index + 1}}}")
+    _write(tmp_path / "f25.tex", "\\input{deep-missing}")
+
+    report = check_project("main", tmp_path, depth=1000)
+    assert report.ok
+
+
 # --------------------------------------------------------------- 3.8 / U6
 
 

@@ -58,8 +58,14 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("cli/diagnostics_view.py", "_render_groups", "pytexlogs"): (
         "optional", "诊断汇总渲染依赖可选 pytexlogs",
     ),
+    ("cli/diagnostics_view.py", "_print_groups_colored", "pytexlogs"): (
+        "optional", "彩色分组渲染依赖可选 pytexlogs",
+    ),
     ("cli/diagnostics_view.py", "_print_footer", "pytexlogs"): (
         "optional", "页脚文本依赖可选 pytexlogs",
+    ),
+    ("cli/diagnostics_view.py", "render_diagnostics_notice", "pytexlogs"): (
+        "optional", "诊断提示文案依赖可选 pytexlogs 的 format_diagnostic_notice",
     ),
     ("cli/inspect.py", "show_config", "json"): (
         "platform", "只在展示合并配置时序列化 JSON",
@@ -85,17 +91,38 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("core/reporting/diagnostics.py", "_run_pipeline", "pytexlogs"): (
         "optional", "诊断管线依赖可选 pytexlogs",
     ),
-    ("core/reporting/diagnostics.py", "_project_config_kwargs", "pytexlogs"): (
+    ("core/reporting/diagnostics.py", "_default_report_path", "pytexlogs"): (
+        "optional", "报告文件名模板由可选 pytexlogs 的 REPORT_FILENAME_TEMPLATE 维护",
+    ),
+    ("core/reporting/pytexlogs_config.py", "project_config_kwargs", "pytexlogs"): (
         "optional", "项目配置注入依赖可选 pytexlogs 的配置入口",
+    ),
+    ("core/reporting/pytexlogs_config.py", "_locate_config", "pytexlogs"): (
+        "optional", "配置文件定位依赖可选 pytexlogs 的 find_config_file",
+    ),
+    ("core/reporting/pytexlogs_config.py", "_fingerprint", "pytexlogs"): (
+        "optional", "配置指纹依赖可选 pytexlogs 的 config_fingerprint",
+    ),
+    ("core/reporting/diagnostics.py", "generate_report_from_latest_log", "pytexlogs"): (
+        "optional", "编排写盘入口依赖可选 pytexlogs 的 run_persisted_report",
     ),
     ("core/reporting/diagnostics.py", "_version_string", "base.version"): (
         "optional", "版本元数据失败时回退 unknown",
     ),
-    ("core/reporting/diagnostics.py", "_severity", "pytexlogs"): (
-        "optional", "等级顺序由可选 pytexlogs 统一维护",
+    ("core/reporting/diagnostics.py", "_by_level", "pytexlogs"): (
+        "optional", "等级枚举由可选 pytexlogs 的 LogLevel 提供",
+    ),
+    ("core/reporting/diagnostics.py", "analyze_failure", "pytexlogs"): (
+        "optional", "失败分桶等级枚举由可选 pytexlogs 提供",
+    ),
+    ("core/reporting/diagnostics.py", "analyze_summary", "pytexlogs"): (
+        "optional", "成功分桶等级枚举由可选 pytexlogs 提供",
     ),
     ("core/reporting/diagnostics.py", "_entry_hint", "pytexlogs"): (
         "optional", "修复建议由可选 pytexlogs 提供",
+    ),
+    ("core/reporting/diagnostics.py", "_issues_for", "pytexlogs"): (
+        "optional", "issue 视图由可选 pytexlogs 的 report_to_issues 提供",
     ),
     ("core/reporting/reports.py", "_load_report", "pytexlogs"): (
         "optional", "报告回读依赖可选 pytexlogs 的 load_report",
@@ -103,8 +130,23 @@ ALLOWLIST: dict[tuple[str, str, str], tuple[str, str]] = {
     ("core/reporting/reports.py", "_hint_for", "pytexlogs"): (
         "optional", "报告建议由可选 pytexlogs 提供",
     ),
-    ("core/submission/collect.py", "pdf_summary", "pypdf"): (
-        "optional", "PDF 页数探测依赖可选 pypdf",
+    ("core/reporting/reports.py", "export_report", "pytexlogs"): (
+        "optional", "Markdown 导出异常分类依赖可选 pytexlogs 的错误类型",
+    ),
+    ("core/reporting/reports.py", "_level_key", "pytexlogs"): (
+        "optional", "等级顺序由可选 pytexlogs 的 LEVEL_ORDER 提供",
+    ),
+    ("core/reporting/reports.py", "write_markdown_report_from_json", "pytexlogs"): (
+        "optional", "等级标签由可选 pytexlogs 的 LEVEL_LABEL 提供",
+    ),
+    ("core/submission/collect.py", "read_rounds", "pytexlogs"): (
+        "optional", "共享状态轮数经可选 pytexlogs 的 ProjectStateStore 读取",
+    ),
+    ("core/submission/collect.py", "_infer_engine_from_log", "pytexlogs"): (
+        "optional", "引擎嗅探依赖可选 pytexlogs 的 sniff_tex_engine",
+    ),
+    ("core/submission/collect.py", "_infer_engine_from_log", "core.project"): (
+        "cycle-break", "引擎展示名规范化延迟复用项目名规范化",
     ),
     ("core/submission/collect.py", "engine_mismatch_warning", "core.project"): (
         "cycle-break", "投稿包收集延迟复用项目名规范化",
