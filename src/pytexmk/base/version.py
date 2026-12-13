@@ -28,7 +28,7 @@ Description  :
 
 script_name = "PyTeXMK"
 __app_name__ = script_name
-__version__ = "1.2.18"
+__version__ = "1.2.19"
 
 
 #: 版本查询开关。``pytexmk -v`` 与 ``python -m pytexmk.cli --version`` 共用同一份

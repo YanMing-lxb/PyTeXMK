@@ -28,9 +28,16 @@
 
 # CHANGELOG
 
-## Unreleased（草稿） - 2026-12-12
+## v1.2.19 - 2026-12-13
 
-> 本段为本轮优化草稿，版本号与发布日期待发布前确认。
+> 合并 2026-12-04 至 12-13 的改动。重点：PyTeXLogs 0.6.6/0.6.7 全量接入、`cli → core → config → io → base` 五层重构与软目标清零、一轮缺陷审查（A/B/P0–P2）与提交前收口。CLI 参数、配置格式、编译产物与退出码保持不变；`-r` 报告文件名与 JSON 键随 PyTeXLogs 0.6.7 对齐。
+
+### ⚠️ 升级前必读
+
+- **`-r` 报告文件名与键**：JSON 改为 `<主文件>.pytexlogs-report.json`（沿用库模板），Markdown 为同名 `.md`，不再是 `.pytexmk-report.*`；顶层 `pytexmk_version` 键改为 `caller_version`，`report_write` 为唯一写盘结果。
+- **排查命令**：摘要面板给出的 `pytexlogs … --open` 已随库移除，改为由编辑器直接打开报告文件。
+- **内部导入路径**：`pytexmk.cli.cli_workflow`、`pytexmk.cli.cli_context` 等旧深路径不再提供；包级属性访问（`from pytexmk import cli_workflow`）保留，CLI 用法不受影响。
+- **共享状态文件**：随库更名为 `.pytexlogs-state.json`，旧名 `.pytexmk_refcache.json` 不再读写，升级后第一次构建会重建。
 
 ### 🧱 内部结构调整
 
@@ -59,12 +66,12 @@
 - **二次复核补丁**：`PipePump` 去掉多余的一层中转线程；`tail_file` 在窗口恰好落在行首时保留完整首行；`verify` 在旧 `verify/` 无法清空时自动换用全新同级目录，避免继续读取过期 PDF；`pytexlogs_config` 的 `ConfigError`/加载异常也纳入按项目去重，非法配置按指纹缓存空结果；`belongs_to_subproject` 与三处目录剪枝统一用 `.pytexmkrc` 文件判定；xindy 语言识别优先匹配 babel 的完整提示语，避免日志里其它 “for '...'” 文本冒充语言名；草稿改写先登记恢复状态再落盘，`engine.run` 把草稿改写纳入 `try/finally`，`KeyboardInterrupt` 也不会把 `draft` 留在源码里；`_TailBuffer.text()` 加锁，`capture_tail` 在 join 超时后停止读线程，避免与 `deque` 并发改写相撞。
 - **回归覆盖**：新增 `tests/regressions/test_2026_12_12_review.py`，并补齐 `test_failure_reporter`（空输出/超长捕获输出边界）、`test_cli_batch`（worker 死亡后同批次继续回退）、`test_preflight`（`depth=0` 归一与 20 层上限）三处缺口；全量 **939 passed / 3 skipped**（当轮基线），`ruff check src tools tests` 与 `compileall` 通过。
 - **审查后优化（P0–P2）**：`verify` 的旧 `verify/` 清空失败时改用系统临时目录并在 `finally` 删除；`tail_file` 修正 CRLF 被窗口截断时丢掉半个换行；`pytexlogs_config` 的发现结果按“父目录 mtime + 候选文件 mtime/size”缓存；`integrity` 的辅助文件检查改为单次遍历。新增 `io/stream_policy.py`，`process_stream` 与 `batch_io` 共用 `QueuePolicy` / `TailPolicy`，删除重复的队列与尾缓冲实现；`deps.walk_project_tree` 统一四处项目遍历；`_probe_engine` 按 `(engine, PATH)` 缓存。损坏候选 ZIP 现在返回 `EmValidation(ok=False)` 而不是抛出 `BadZipFile`。新增 `test_verify_failure_matrix.py`、`tools/quality/check_doc_counts.py` 与 `tools/quality/bench_micro.py`，文档统计改为脚本核对；全量 **954 passed / 3 skipped**。
-- **提交前收口（三批合并：清理 / 行为修复 / PDF 检查）**：诊断视图抽出 `_group_render_kwargs` / `_summary_trailing_lines`，plain 组装与 console 落地共用同一行列表；`pack_view` 的告警块收敛为 `_panel_validation_warnings`，`notice` 只算一次并以可选参数透传给 `render_warning_block`；`verify_log` 两处手写告警循环改走 `validation_warning_items`；删掉 `_build_failure_plan` 里不可达的 `kind=="empty"` 分支（`source` 与 `available` 恒一致）。行为侧：`signals` 拆出 `UNDEFINED_REFERENCE_ONLY` / `UNDEFINED_CITATION_ONLY`，`verify` 用 `undefined_keys_from_log` 分流未定义交叉引用与文献键，检测层「未定义交叉引用 N 个」不再把文献键算进引用；「完整摘要」命令改由 `_groups_fold` 按「等级 × 类别」真实分组判断，任一组超过 `MAX_SUCCESS_WARNINGS` 才提示，两组各 8 条不再误报；成功摘要页脚按 `has_errors=bool(summary.errors)` 走「先修错误」口径。`collect.pdf_summary` 改为投影 `io/pdf.inspect_pdf`，删除自带 `pdf_summary_cache` 与独立 `PdfReader` 解析，页数/体积与交付校验共用同一份缓存与身份键。异常口径顺带收窄：`config/loader` 的 `Path.home()` 只捕 `OSError`，`_version_string` 只捕 `ImportError`。新增 4 条回归（引用/文献分流、组合不折叠、单组折叠提示、ERROR 页脚口径）并改写 2 条缓存用例；全量 **965 passed / 3 skipped**（968 采集，skip 为本机无创建符号链接权限），`--version` 仍为 PyTeXMK 1.2.18。
+- **提交前收口（三批合并：清理 / 行为修复 / PDF 检查）**：诊断视图抽出 `_group_render_kwargs` / `_summary_trailing_lines`，plain 组装与 console 落地共用同一行列表；`pack_view` 的告警块收敛为 `_panel_validation_warnings`，`notice` 只算一次并以可选参数透传给 `render_warning_block`；`verify_log` 两处手写告警循环改走 `validation_warning_items`；删掉 `_build_failure_plan` 里不可达的 `kind=="empty"` 分支（`source` 与 `available` 恒一致）。行为侧：`signals` 拆出 `UNDEFINED_REFERENCE_ONLY` / `UNDEFINED_CITATION_ONLY`，`verify` 用 `undefined_keys_from_log` 分流未定义交叉引用与文献键，检测层「未定义交叉引用 N 个」不再把文献键算进引用；「完整摘要」命令改由 `_groups_fold` 按「等级 × 类别」真实分组判断，任一组超过 `MAX_SUCCESS_WARNINGS` 才提示，两组各 8 条不再误报；成功摘要页脚按 `has_errors=bool(summary.errors)` 走「先修错误」口径。`collect.pdf_summary` 改为投影 `io/pdf.inspect_pdf`，删除自带 `pdf_summary_cache` 与独立 `PdfReader` 解析，页数/体积与交付校验共用同一份缓存与身份键。异常口径顺带收窄：`config/loader` 的 `Path.home()` 只捕 `OSError`，`_version_string` 只捕 `ImportError`。新增 4 条回归（引用/文献分流、组合不折叠、单组折叠提示、ERROR 页脚口径）并改写 2 条缓存用例；全量 **965 passed / 3 skipped**（968 采集，skip 为本机无创建符号链接权限），`--version` 为 PyTeXMK 1.2.19。
 
 ### 🔌 依赖与兼容
 
 - **PyTeXLogs 0.6.6 全量接入**：最低版本与 `uv.lock` 同步为 `>=0.6.6`；诊断展示以 `ReportWriteResult.ok` 为唯一成功判据，`-r` 的延迟写盘以公共 `write_report()` 的返回路径判断；日志可用性、截断结局与解析完整性使用 `report.pipeline.log_available/outcome/outcome_detail/diagnostics_complete/parse_failures/log_file`。摘要条目通过 `ToolResultReport.to_parsed_log(entries=...)` 转换，`ReportEntry.rule_id` 原样保留；Markdown 报告回读改用 `load_report()`。
-- **对齐 PyTeXLogs 0.6.7 破坏性变更**：版本号关键字 `pytexmk_version` 改为 `caller_version`；报告默认文件名复用库 `REPORT_FILENAME_TEMPLATE`（`<jobname>.pytexlogs-report.json`，Markdown 同名 `.md` 从 JSON 路径派生）；配置适配改用库 `Config.pipeline_kwargs()` / `unsupported_fields()` / `ignore_specs`，删除自维护字段白名单与直读 `config.ignore`；共享状态读取切到 `get_namespace("pytexmk")` + `update_section("pytexmk", "build", ...)`，状态文件名跟随库 `.pytexlogs-state.json`；排查命令去掉已删除的 `--open`。依赖下限与 `uv.lock` 抬升到 0.6.7 作为发版后 follow-up。
+- **对齐 PyTeXLogs 0.6.7 破坏性变更**：版本号关键字 `pytexmk_version` 改为 `caller_version`；报告默认文件名复用库 `REPORT_FILENAME_TEMPLATE`（`<jobname>.pytexlogs-report.json`，Markdown 同名 `.md` 从 JSON 路径派生）；配置适配改用库 `Config.pipeline_kwargs()` / `unsupported_fields()` / `ignore_specs`，删除自维护字段白名单与直读 `config.ignore`；共享状态读取切到 `get_namespace("pytexmk")` + `update_section("pytexmk", "build", ...)`，状态文件名跟随库 `.pytexlogs-state.json`；排查命令去掉已删除的 `--open`。依赖下限与 `uv.lock` 已随本版一并抬升到 0.6.7。
 - **`-r` 报告安全与构建诊断**：首次只解析、不写盘，确认日志可用后才调用 `write_report` 原子写入正式路径；缺日志不再创建空 JSON，也不会覆盖或删除上一次有效报告，写盘失败仍按 `ReportWriteError` 返回退出码 `9`。Markdown 报告新增构建诊断表，含 `outcome` / `outcome_detail`、`failed_steps`、`diagnostics_complete` / `parse_failures`、`fls_missing_inputs` / `fls_missing_outputs`、`references_tracked` 与 `log_file`。
 - **新增覆盖**：`report_write.ok`、`-r` 缺日志保留旧报告、构建诊断表、诊断不完整提示、外部工具 `step_status` / `captured_outputs`。
 - **PyTeXLogs 项目配置窄契约**：构建诊断只共享 `ignore` 过滤，不再把 `lang/width/max_entries` 注入 `run_pipeline` 假装生效；配置中的 `lang`、`width`、`max_entries`、`fail_on`、`baseline`、`max_*`、`severity` 等字段由 PyTeXMK 自己的 CLI/UI 契约管理，检测到非空值时只提示一次。`ConfigError` 单独捕获并降级，未知异常保留 traceback，不静默吞掉。
@@ -102,7 +109,7 @@
 
 ### ✅ 验证
 
-- `pytest -q tests`：**904 passed, 3 skipped**；`tests/architecture` 19 passed；`ruff check`、`compileall`、`bash -n tools/install.sh` 通过。
+- `pytest -q tests`：**965 passed, 3 skipped**（968 采集；skip 为本机缺符号链接特权与大小写不敏感文件系统）；`tests/architecture` 全绿；`ruff check src tests`、`compileall`、`bash -n tools/install.sh` 通过；`--version` 输出 `PyTeXMK 1.2.19`。
 - Windows：`pytexmk.exe` 4.31 MiB，产物合计 16.33 MiB，zip 9,514,048 B；`smoke_zip.py windows x64` 通过。
 - Linux：strip/no-strip 成对构建与 `smoke_zip.py linux x64` 通过；`check_glibc.py 2.28` 仍需 manylinux CI 复验（WSL 宿主 glibc 2.43 不能作为 2.28 门禁证据）。
 - `install.sh` mock Release 覆盖正常安装、SHA-256 不匹配、新版本启动失败回滚三类路径。
