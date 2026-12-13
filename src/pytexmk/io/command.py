@@ -5,8 +5,8 @@
 
 from pathlib import Path
 
-from pytexmk.base.layout import get_text_len, total_len
 from pytexmk.base.output import NULL_OUTPUT, OutputPort
+from pytexmk.base.terminal_layout import get_text_len, total_len
 
 #: “运行命令: ” 前缀。宽度按显示宽度算（中文按 2 格），见 pytexmk.timing.get_text_len。
 _COMMAND_PREFIX = "运行命令: "

@@ -156,6 +156,14 @@ class _BatchWorker:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+        # stdout 管道也由父进程持有；不显式关闭会在解释器退出时留下
+        # ResourceWarning。stderr 在 Popen 里已并入 STDOUT，通常为 None。
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                try:
+                    stream.close()
+                except (OSError, ValueError):
+                    pass
 
 
 class BatchWorkerPool:

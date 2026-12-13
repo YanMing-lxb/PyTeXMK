@@ -50,8 +50,11 @@ def iter_matched_files(
     compiled = [p if isinstance(p, re.Pattern) else re.compile(p) for p in patterns]
     if not compiled:
         return
+    # Windows 文件系统本身大小写不敏感，但字符串比较不会自动折叠大小写。
+    # 这里统一按平台规则归一化后再比较，避免 `Tests/`、`Docs/` 绕过排除集。
+    excluded_keys = {os.path.normcase(part) for part in excluded_dirs}
     for filepath in Path(folder).rglob("*"):
-        if any(part in excluded_dirs for part in filepath.parts):
+        if any(os.path.normcase(part) in excluded_keys for part in filepath.parts):
             continue
         if not filepath.is_file():
             continue
@@ -202,7 +205,12 @@ class FileMoveRemoveManager:
             raise last_error
 
     def move_matched_files(self, patterns: list[re.Pattern], src_folder: str, dest_folder: str) -> int:
-        """把 src_folder 下文件名命中任一正则的文件搬到 dest_folder，返回搬移个数。
+        """把 src_folder **顶层**文件名命中任一正则的文件搬到 dest_folder，返回搬移个数。
+
+        只扫顶层是刻意契约：LaTeX 的辅助文件都写在 auxdir 根下，扁平搬移不会
+        遇到同名覆盖；需要按口径递归搬运的清理走 :meth:`move_specific_files`
+        的显式清单。这里若改成递归 ``rglob``，不同子目录的同名文件会静默
+        互相覆盖，因此不要"顺手统一"。
 
         patterns 既可以是已编译的 re.Pattern（state.aux_regex_files 上游已编译过），
         也可以是字符串；re.compile() 对前者原样返回，因此无需再判断类型。

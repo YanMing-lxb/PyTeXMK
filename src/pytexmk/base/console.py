@@ -5,7 +5,6 @@
 """
 
 import logging
-import shutil
 import sys
 
 from rich.console import Console
@@ -14,8 +13,10 @@ from rich.text import Text
 from rich.theme import Theme
 
 from pytexmk.base.i18n import set_language
-from pytexmk.base.layout import get_text_len as get_text_len
-from pytexmk.base.layout import total_len as total_len
+from pytexmk.base.terminal_layout import LOG_LINE_WIDTH as LOG_LINE_WIDTH
+from pytexmk.base.terminal_layout import default_log_width as _default_log_width
+from pytexmk.base.terminal_layout import get_text_len as get_text_len
+from pytexmk.base.terminal_layout import total_len as total_len
 
 _ = set_language("logger_config")
 
@@ -91,18 +92,9 @@ presenter_stream = _SwappableStream()
 presenter = Console(theme=custom_theme, legacy_windows=False, file=presenter_stream)
 
 
-#: 日志正文的最大显示宽度。终端更窄时跟随终端，避免在窄窗口里反复折行。
-LOG_LINE_WIDTH = 100
-
 #: 级别列宽 + 一个空格：``ERROR    `` / ``WARNING  `` 都是 9 列，
 #: 续行按同样的宽度缩进，长警告与错误的首列才能对齐。
 _LEVEL_PREFIX_WIDTH = 9
-
-
-def _default_log_width() -> int:
-    """终端比 100 列更窄时跟随终端，避免硬折行后被终端二次折断。"""
-    columns = shutil.get_terminal_size((LOG_LINE_WIDTH, 24)).columns
-    return max(40, min(LOG_LINE_WIDTH, columns))
 
 
 class AlignedRichHandler(RichHandler):

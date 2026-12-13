@@ -1,11 +1,10 @@
 """子进程输出泵与有界收尾。"""
 
-import queue
 import subprocess
-import threading
 import time
 
 from pytexmk.base.i18n import set_language
+from pytexmk.io.stream_policy import EMPTY, QueuePolicy
 
 _ = set_language("subprocess_runner")
 
@@ -25,35 +24,22 @@ _EOF_GRACE_SECONDS = 2.0
 _DISPLAY_BATCH_MAX = 200
 
 
-def _pump_stream(stream, lines: queue.Queue[str | None]) -> None:
-    """在独立线程里把 ``stream`` 逐行读进队列，读完后放一个 EOF 哨兵。
-
-    流式路径传 ``process.stdout``，重定向路径传 ``process.stderr``；两者都可能被
-    子进程派生的孙进程继承，因此读线程与主循环必须解耦，主循环才能按"进程是否已
-    退出"独立做有界收尾。
-    """
-    try:
-        for line in stream:
-            lines.put(line)
-    except OSError, ValueError:
-        # 进程被终止 / 管道被关：当作 EOF，不把异常抛到线程外面去
-        pass
-    finally:
-        lines.put(None)
-
-
 class SubprocessStreamMixin:
     @staticmethod
-    def _start_stream_reader(stream) -> queue.Queue[str | None]:
-        """启动输出泵线程，返回读线程与主线程共享的队列。"""
-        lines: queue.Queue[str | None] = queue.Queue(maxsize=_OUTPUT_QUEUE_MAX)
-        threading.Thread(
-            target=_pump_stream,
-            args=(stream, lines),
+    def _start_stream_reader(stream) -> QueuePolicy:
+        """启动输出泵，返回带停止信号的有界队列策略。
+
+        线程骨架、EOF 哨兵与关闭读端由 :class:`~pytexmk.io.pipe_pump.PipePump`
+        承担；入队背压、批量出队与 stop 语义由
+        :class:`~pytexmk.io.stream_policy.QueuePolicy` 承担。
+        """
+        return QueuePolicy(
+            stream,
+            maxsize=_OUTPUT_QUEUE_MAX,
+            poll_seconds=_READER_POLL_SECONDS,
             name="pytexmk-output",
-            daemon=True,
-        ).start()
-        return lines
+            batch_max=_DISPLAY_BATCH_MAX,
+        )
 
     def _drain_stream(
         self,
@@ -79,7 +65,7 @@ class SubprocessStreamMixin:
         返回 ``(已收集文本, 是否因宽限期截断)``；截断状态同时写入
         ``self.last_output_truncated``，失败时会带进 ``SubprocessFailedError``。
         """
-        lines = self._start_stream_reader(stream)
+        policy = self._start_stream_reader(stream)
 
         collected: list[str] = []
         last_output = time.monotonic()
@@ -87,13 +73,9 @@ class SubprocessStreamMixin:
         next_notice = _STALL_NOTICE_SECONDS
         eof = False
         truncated = False
-        empty = object()
         try:
             while True:
-                try:
-                    item = lines.get(timeout=_READER_POLL_SECONDS)
-                except queue.Empty:
-                    item = empty
+                item = policy.get()
 
                 # 关键次序：先看进程是否已退出，再决定要不要消费新行。
                 # 孙进程持续输出时，旧实现会把这里拖到管道真正 EOF。
@@ -104,17 +86,14 @@ class SubprocessStreamMixin:
                 if item is None:  # 读线程读到 EOF
                     eof = True
                     break
-                if (
-                    exited_at is not None
-                    and now - exited_at >= _EOF_GRACE_SECONDS
-                ):
+                if self._grace_expired(exited_at, now):
                     truncated = True
                     break
-                if item is not empty:
+                if item is not EMPTY:
                     # 顺手把队列里已经排好的行一起取走：一次 rich 渲染代替 N 次。
                     # 安静模式不收显示，但同样批量取，避免逐行 ``get`` 的空转。
                     last_output = now
-                    if self._consume_batch(lines, item, empty, collected, display):
+                    if self._consume_batch(policy, item, collected, display):
                         eof = True
                         break
                     continue
@@ -128,22 +107,30 @@ class SubprocessStreamMixin:
                 )
         except KeyboardInterrupt:
             self._interrupt_process(process, program_name)
-            self._drain_after_interrupt(lines, collected)
+            self._drain_after_interrupt(policy, collected)
             raise
+        finally:
+            # 主循环退出（EOF、截断、异常）后通知读线程停止向队列塞后续输出；
+            # 读线程若阻塞在管道 read，仍会由管道关闭/进程终止自然结束。
+            policy.close()
 
         self._finish_drain(process, program_name, eof)
         return "".join(collected), truncated
 
+    @staticmethod
+    def _grace_expired(exited_at: float | None, now: float) -> bool:
+        """进程已退出且宽限期用完：停止陪孙进程等管道 EOF。"""
+        return exited_at is not None and now - exited_at >= _EOF_GRACE_SECONDS
+
     def _consume_batch(
         self,
-        lines: queue.Queue[str | None],
+        policy: QueuePolicy,
         first: str,
-        empty: object,
         collected: list[str],
         display: bool,
     ) -> bool:
         """收集并显示一批输出；返回批中是否已经读到 EOF。"""
-        batch, eof = self._drain_batch(lines, first, empty)
+        batch, eof = policy.drain_batch(first)
         collected.extend(batch)
         self._emit_batch(batch, display)
         return eof
@@ -174,7 +161,7 @@ class SubprocessStreamMixin:
         """一次渲染一批输出行；安静模式只收集不显示。"""
         if not display:
             return
-        self.output.line(
+        self.output.stream_line(
             "\n".join(line.rstrip("\r\n") for line in batch),
             "muted",
         )
@@ -196,36 +183,14 @@ class SubprocessStreamMixin:
             return idle + _STALL_NOTICE_SECONDS
         return next_notice
 
-    def _drain_batch(
-        self,
-        lines: queue.Queue[str | None],
-        first: str,
-        empty: object,
-    ) -> tuple[list[str], bool]:
-        """取走队列里已排好的行；返回 ``(批, 批中是否出现 EOF)``。"""
-        batch = [first]
-        eof = False
-        while len(batch) < _DISPLAY_BATCH_MAX:
-            try:
-                nxt = lines.get_nowait()
-            except queue.Empty:
-                break
-            if nxt is None:
-                eof = True
-                break
-            if nxt is not empty:
-                batch.append(nxt)
-        return batch, eof
-
     def _drain_after_interrupt(
-        self, lines: queue.Queue[str | None], collected: list[str]
+        self, policy: QueuePolicy, collected: list[str]
     ) -> None:
         """Ctrl+C 收尾：把已经缓冲的输出取完，最多等 ``_EOF_GRACE_SECONDS``。"""
         deadline = time.monotonic() + _EOF_GRACE_SECONDS
         while time.monotonic() < deadline:
-            try:
-                item = lines.get(timeout=0.2)
-            except queue.Empty:
+            item = policy.get(timeout=0.2)
+            if item is EMPTY:
                 continue
             if item is None:
                 return

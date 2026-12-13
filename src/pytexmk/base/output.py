@@ -35,6 +35,9 @@ class OutputPort(Protocol):
     def line(self, text: str, level: MessageLevel = "plain") -> None:
         """输出一行纯文本（不解析行内标记）。"""
 
+    def stream_line(self, text: str, level: MessageLevel = "plain") -> None:
+        """输出一段子进程实时回显；显示层可按日志宽度折行，不落盘、不回写日志文件。"""
+
     def command(self, prefix: str, rows: Sequence[str]) -> None:
         """输出一条已折行的外部命令；前缀与命令行的样式由实现方决定。"""
 
@@ -52,6 +55,9 @@ class NullOutput:
         pass
 
     def line(self, text: str, level: MessageLevel = "plain") -> None:
+        pass
+
+    def stream_line(self, text: str, level: MessageLevel = "plain") -> None:
         pass
 
     def command(self, prefix: str, rows: Sequence[str]) -> None:

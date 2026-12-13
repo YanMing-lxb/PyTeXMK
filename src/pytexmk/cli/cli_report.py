@@ -65,7 +65,7 @@ def handle(state: WorkflowState) -> None:
         )
         exit_pytexmk(EXIT_ERROR)
 
-    md_path = Path(state.project.auxdir) / f"{jobname}.pytexmk-report.md"
+    md_path = json_path.with_suffix(".md")
     result = export_report(json_path, md_path)
     if not result.ok:
         _print_report_error(result)

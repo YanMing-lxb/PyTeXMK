@@ -12,6 +12,7 @@ from ..base.messages import (
     print_message,
 )
 from ..base.output import CompileReport, MessageCategory, MessageLevel
+from ..base.terminal_layout import default_log_width
 
 _LEVEL_STYLE = {
     "plain": None,
@@ -31,6 +32,13 @@ class RichOutput:
 
     def line(self, text: str, level: MessageLevel = "plain") -> None:
         console.print(Text(text, style=_LEVEL_STYLE[level]))
+
+    def stream_line(self, text: str, level: MessageLevel = "plain") -> None:
+        # 子进程实时回显按日志口径折行（上限 100、窄终端跟随、下限 40），与内部
+        # 警告/错误的宽度统一；折行只发生在显示层，不落盘、不回写日志文件。
+        body = Text(text, style=_LEVEL_STYLE[level])
+        for wrapped in body.wrap(console, default_log_width()):
+            console.print(wrapped, no_wrap=True, overflow="crop")
 
     def command(self, prefix: str, rows: Sequence[str]) -> None:
         line = Text(prefix, style="bold")

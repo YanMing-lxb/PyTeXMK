@@ -284,8 +284,16 @@ def watch_loop(args, *, runner) -> None:
 
     def _compile_once() -> None:
         """回到原始调用目录编译一次；失败/参数错误不终止 watch。"""
-        with contextlib.chdir(root), contextlib.suppress(SystemExit):
-            runner(args, before_build=before_build)
+        try:
+            with contextlib.chdir(root):
+                runner(args, before_build=before_build)
+        except SystemExit:
+            # argparse / 业务层用 SystemExit 表达“本次不继续”，watch 仍保留。
+            return
+        except OSError as exc:
+            # 项目目录被删除、重命名，或 runner 内部的临时文件系统错误：
+            # 单次监视不能因此整体退出。
+            console.print("[yellow]" + _("监视编译发生文件系统错误: ") + str(exc) + "[/yellow]")
 
     try:
         while True:

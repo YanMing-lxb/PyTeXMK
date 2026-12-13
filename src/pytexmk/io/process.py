@@ -184,6 +184,8 @@ class SubprocessExecutionMixin:
                         display=False,
                         heartbeat=True,
                     )
+                    # 管道由 PipePump 的读线程关闭；这里不能直接 close
+                    # 仍在 read 的流（Windows 会同步等待后台进程释放句柄）。
                 except KeyboardInterrupt:
                     self._interrupt_process(process, program_name)
                     raise
@@ -256,6 +258,8 @@ class SubprocessExecutionMixin:
             program_name,
             display=self.stream_output,
         )
+        # 关闭动作由 PipePump 的读线程完成；主线程直接 close 仍在
+        # read 的同一管道会阻塞到后台孙进程退出（Windows 句柄语义）。
         return process, stdout_text, ""
 
 

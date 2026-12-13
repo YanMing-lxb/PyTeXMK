@@ -186,6 +186,9 @@ def _prepare_project_state(state: WorkflowState, plan: BuildPlan, *, output=None
         _warn_if_last_compile_interrupted(state)
         return
 
+    # 非 native：上一轮日志仍在 auxdir，必须在搬到根目录之前检查；搬完再查
+    # 只会看到根目录的新日志，恢复提示永远不会出现。
+    _warn_if_last_compile_interrupted(state)
     runtime_move_aux_root, aux_moved_count, _err = time_count(
         state.tools.mro.move_specific_files, list(plan.aux_files), state.project.auxdir, "."
     )
@@ -202,8 +205,6 @@ def _prepare_project_state(state: WorkflowState, plan: BuildPlan, *, output=None
         )
         # 中断自愈：截断的辅助文件会让后续每次编译都在同一处失败，必须先清掉
         _repair_truncated_aux_files(state)
-        # .log 缺失完成标记 ⇒ 提示用户辅助文件可能不完整
-        _warn_if_last_compile_interrupted(state)
 
     if aux_moved_count == 0:
         console.print("[green]" + _("没有检测到可迁移的辅助文件") + "[/green]")
@@ -253,8 +254,8 @@ def _finish_compile(
     )
     if status != "skipped":
         delivery.record_output_digests(plan)
-    if not summary.available:
-        return
+    # 诊断不可用时 errors 必为 0；提示已由 report_summary 渲染（非 curated）
+    # 或写入 warning_block（curated）后进入投稿面板，不能在这里静默吞掉。
     if summary.errors and not curated:
         # 错误分组只在上面的失败摘要里展开；成功路径也必须让计数可见，
         # 否则“0 退出码 + 有错误”会被当成完全没问题。

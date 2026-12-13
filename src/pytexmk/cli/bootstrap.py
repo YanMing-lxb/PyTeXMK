@@ -74,6 +74,11 @@ def bootstrap(args, cp: ConfigParser, logger) -> WorkflowState:
     if ctx.work_file is not None:
         state.project.default_file = ctx.work_file.stem
         state.project.explicit_default = True
+        # 已经切换到 work_root 后，命令行里的 `sub/main.tex` 不能再按原路径
+        # 交给 get_main_file：在 work_root 内它会变成 `sub/sub/main.tex`。
+        # 保留文件名即可，目录信息已经由 ContextResolver 消费。
+        if getattr(args, "document", None):
+            args.document = ctx.work_file.name
         if ctx.subproject:
             logger.info(_("通过子项目条目指定主文件为: ") + f"[bold cyan]{state.project.default_file}[/bold cyan]")
         else:
@@ -384,6 +389,15 @@ def _apply_index_config(state: WorkflowState) -> None:
         state.context.logger.info(
             _("通过配置文件设置 glossaries 工具为: ") + f"[bold cyan]{glossaries_tool}"
         )
+    elif isinstance(glossaries_tool, str):
+        canonical = glossaries_tool.strip().lower()
+        if canonical in {"makeindex", "makeglossaries"}:
+            # schema 已按大小写不敏感校验；运行时必须使用同一个规范值，
+            # 否则 `MakeGlossaries` 会被静默退回 makeindex。
+            options = replace(options, glossaries_tool=canonical)
+            state.context.logger.info(
+                _("通过配置文件设置 glossaries 工具为: ") + f"[bold cyan]{canonical}"
+            )
     state.project.index_options = options
 
 
