@@ -5,6 +5,7 @@
 ``@pytest.mark.unit``。运行范围用 ``-m`` 选择即可。
 """
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -147,6 +148,23 @@ def run_cli(repo_root, isolated_home):
         )
 
     return _run
+
+
+@pytest.fixture
+def project_factory(tmp_path):
+    """把夹具工程复制到 ``tmp_path`` 再交给 CLI，源目录永远只读。
+
+    用法：``project = project_factory(repo_root / "tests/fixtures/projects/bibtex_cite")``；
+    传 ``relocate="报告 草稿"`` 可把同一份夹具放进含中文与空格的目录，用来验证
+    路径处理而不必在仓库里提交奇怪目录名。
+    """
+
+    def _make(source: Path, relocate: str | None = None) -> Path:
+        target = tmp_path / (relocate or source.name)
+        shutil.copytree(source, target)
+        return target
+
+    return _make
 
 
 @pytest.fixture

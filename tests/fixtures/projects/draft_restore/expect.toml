@@ -1,0 +1,5 @@
+tools = ["pdflatex"]
+args = ["-d"]
+artifacts = [".build/main.pdf"]
+source_unchanged = ["main.tex"]
+log_forbid = ["Undefined control sequence"]

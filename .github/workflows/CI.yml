@@ -74,6 +74,8 @@ jobs:
             biber
             bibtex
             makeindex
+            glossaries
+            biblatex
             latexmk
             collection-fontsrecommended
 
@@ -89,7 +91,13 @@ jobs:
           allow-prereleases: true
 
       - name: Install dependencies
-        run: uv sync --locked --no-dev
+        # 场景矩阵要跑 pytest，安装 dev 依赖（含 pytest）
+        run: uv sync --locked --dev
+
+      - name: LaTeX scenario matrix (real engines)
+        # 夹具工程复制到临时目录再编译：覆盖嵌套 include、bibtex/biber、索引、
+        # 术语表、子项目撞名、CRLF 与非 ASCII 路径；缺工具的用例自动 skip。
+        run: uv run --no-sync pytest -q -m latex tests/integration/test_latex_scenarios.py
 
       - name: Native build + submission pack (real TeX)
         run: |

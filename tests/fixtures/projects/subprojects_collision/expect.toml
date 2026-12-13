@@ -1,0 +1,7 @@
+# 同名叶子 Cover/Initial 与 Review/Initial：-ls 必须写成 父_叶
+tools = ["pdflatex"]
+pre_args = ["-ls"]
+args = ["-ap"]
+artifacts = [".build/main.pdf", "Cover/Initial/.build/main.pdf", "Review/Initial/.build/main.pdf"]
+labels = ["Cover_Initial", "Review_Initial"]
+log_forbid = ["Undefined control sequence"]

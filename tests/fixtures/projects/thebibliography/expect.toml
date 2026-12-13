@@ -1,0 +1,4 @@
+tools = ["pdflatex"]
+args = []
+artifacts = [".build/main.pdf"]
+log_forbid = ["Citation `entry-a' undefined"]

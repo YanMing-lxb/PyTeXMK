@@ -1,0 +1,4 @@
+tools = ["pdflatex", "biber"]
+args = []
+artifacts = [".build/main.pdf", ".aux/main.bbl"]
+log_forbid = ["Please (re)run Biber", "Citation 'knuth1984' undefined"]

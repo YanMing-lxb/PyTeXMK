@@ -1,0 +1,4 @@
+tools = ["pdflatex", "makeindex"]
+args = []
+artifacts = [".build/main.pdf", ".aux/main.ind"]
+log_forbid = ["Undefined control sequence"]

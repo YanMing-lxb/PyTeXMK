@@ -1,0 +1,5 @@
+# 三层 \input/\include + 多 \graphicspath
+tools = ["pdflatex"]
+args = []
+artifacts = [".build/main.pdf"]
+log_forbid = ["Undefined control sequence", "File `chapters/ch2.tex' not found"]

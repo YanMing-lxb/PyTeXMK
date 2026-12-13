@@ -1,0 +1,4 @@
+tools = ["pdflatex", "bibtex"]
+args = []
+artifacts = [".build/main.pdf", ".aux/main.bbl"]
+log_forbid = ["Citation `knuth1984' undefined", "There were undefined references"]

@@ -142,6 +142,7 @@ markers = [
     "cli: 命令行解析、分派与状态解析",
     "integration: 真实子进程/完整 CLI 端到端",
     "regression: 按轮次归档的跨模块回归清单",
+    "latex: 需要真实 TeX 引擎与索引/文献工具的场景测试（缺工具时跳过）",
 ]
 filterwarnings = [
     "error::DeprecationWarning:pytexmk.*",   # 自家代码的弃用告警一律视为失败

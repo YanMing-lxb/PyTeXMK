@@ -1,0 +1,5 @@
+tools = ["pdflatex"]
+args = []
+artifacts = [".build/main.pdf"]
+relocate = "报告 草稿"
+log_forbid = ["Undefined control sequence"]
