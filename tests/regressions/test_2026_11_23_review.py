@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from _stubs import ok_validator
 
 from pytexmk.cli import clean as cli_clean
 from pytexmk.cli.state import SUFFIXES_AUX
@@ -18,13 +19,8 @@ from pytexmk.core.project.preflight import check_project
 from pytexmk.core.reporting.diagnostics import LogSummary, analyze_summary
 from pytexmk.core.shared.deps import tool_input_files
 from pytexmk.core.shared.state import BuildState
-from pytexmk.core.submission import EmValidation
 from pytexmk.io.file_ops import FileMoveRemoveManager
 from pytexmk.io.pdf import PdfFileOperation, inspect_pdf
-
-
-def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
-    return EmValidation(ok=True, engine=engine, rounds=2)
 
 # ---------------------------------------------------------------- P0：清理范围
 
@@ -683,7 +679,7 @@ def test_submission_pack_always_contains_main_entry_and_fls_bibs(tmp_path):
         "Build",
         "Auxiliary",
         submit_dir="Submission",
-        validator=_ok_validator,
+        validator=ok_validator,
     )
     import zipfile
 
@@ -731,7 +727,7 @@ def test_submission_original_mode_preserves_crlf_bytes(tmp_path):
         "Auxiliary",
         submit_dir="Submission",
         sanitize=False,
-        validator=_ok_validator,
+        validator=ok_validator,
     )
     with zipfile.ZipFile(result.zip_path) as archive:
         assert archive.read("main.tex") == original

@@ -5,6 +5,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from _stubs import ok_validator
 
 from pytexmk.base import i18n as language
 from pytexmk.core import submission as sub
@@ -22,10 +23,6 @@ from pytexmk.core.submission import verify as _mod_verify
 from pytexmk.core.submission import verify_log as _mod_verify_log
 
 
-def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
-    return EmValidation(ok=True, engine=engine, rounds=2)
-
-
 def _pack(root, project_name, outdir, auxdir, **kwargs):
     """写好 .fls 硬前置清单并注入存根验证器，再调真实 build_pack。"""
     root = Path(root)
@@ -39,7 +36,7 @@ def _pack(root, project_name, outdir, auxdir, **kwargs):
             f"PWD {root}\nINPUT {root / (project_name + '.tex')}\n", encoding="utf-8"
         )
     return build_pack(
-        root, project_name, outdir, auxdir, validator=_ok_validator, **kwargs
+        root, project_name, outdir, auxdir, validator=ok_validator, **kwargs
     )
 
 
@@ -376,7 +373,7 @@ def test_pack_missing_fls_blocks_pack(tmp_path):
 
     with pytest.raises(MissingFlsError) as exc:
         build_pack(
-            root, "main", out, aux, submit_dir=root / "Submission", validator=_ok_validator
+            root, "main", out, aux, submit_dir=root / "Submission", validator=ok_validator
         )
     assert exc.value.fls_path == aux / "main.fls"
     assert not (root / "Submission").exists()

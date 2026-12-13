@@ -23,6 +23,12 @@ for _env in ("LC_ALL", "LC_CTYPE", "LANG"):
 from pytexmk.base import i18n as language  # noqa: E402
 from pytexmk.config import ConfigParser  # noqa: E402
 
+#: 共享测试替身（``tests/_stubs.py``）要能被各层目录直接 import；pytest 的
+#: prepend 导入模式只把测试文件所在目录放进 sys.path，这里显式补上 tests/。
+_TESTS_ROOT = Path(__file__).resolve().parent
+if str(_TESTS_ROOT) not in sys.path:
+    sys.path.insert(0, str(_TESTS_ROOT))
+
 _LAYER_MARKERS = {
     "unit": "unit",
     "cli": "cli",

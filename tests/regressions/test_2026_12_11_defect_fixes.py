@@ -175,9 +175,12 @@ def test_non_native_warning_runs_before_aux_move(monkeypatch):
 
 
 def test_watch_loop_survives_oserror(tmp_path, monkeypatch):
+    """项目目录消失（OSError）不能结束监视循环：本轮跳过、下一轮继续。"""
     monkeypatch.chdir(tmp_path)
+    attempts: list[int] = []
 
     def runner(_args, **_kwargs):
+        attempts.append(len(attempts) + 1)
         raise OSError("project disappeared")
 
     def interrupt(_seconds):
@@ -185,6 +188,8 @@ def test_watch_loop_survives_oserror(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli_watch.time, "sleep", interrupt)
     cli_watch.watch_loop(SimpleNamespace(watch=True), runner=runner)
+    # 循环确实跑过一轮（不是被异常直接掀翻），并且没有把异常抛给调用方。
+    assert attempts == [1]
 
 
 def test_capture_tail_does_not_wait_for_grandchild_holding_stdout(tmp_path):

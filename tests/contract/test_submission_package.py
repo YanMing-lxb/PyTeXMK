@@ -9,9 +9,12 @@ from __future__ import annotations
 import json
 import zipfile
 import zlib
+from functools import partial
 from pathlib import Path
 
-from pytexmk.core.submission import EmValidation, build_pack
+from _stubs import ok_validator
+
+from pytexmk.core.submission import build_pack
 
 MAIN_TEX = (
     "\\documentclass{article}\n"
@@ -43,10 +46,6 @@ def _make_project(tmp_path: Path) -> Path:
     return root
 
 
-def _ok_validator(unpacked, project_name, engine, *, shell_escape, interaction, extra_args, max_extra):
-    return EmValidation(ok=True, engine=engine, pdf_pages=1, rounds=2)
-
-
 def _normalized_crc(data: bytes) -> str:
     return f"{zlib.crc32(data.replace(b'\r\n', b'\n')):08x}"
 
@@ -59,7 +58,7 @@ def test_submission_package_manifest(golden, tmp_path):
         root / "Build",
         root / "Auxiliary",
         submit_dir=root / "Submission",
-        validator=_ok_validator,
+        validator=partial(ok_validator, pdf_pages=1),
         reproducible=True,
     )
     with zipfile.ZipFile(result.zip_path) as zf:

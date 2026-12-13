@@ -3,15 +3,13 @@
 import zipfile
 from pathlib import Path
 
+from _stubs import ok_validator
+
 from pytexmk.core.engine.runner import CompileLaTeX, detect_shell_escape
 from pytexmk.core.project import MainFileOperation
 from pytexmk.core.shared.state import BuildState
-from pytexmk.core.submission import EmValidation, build_pack, scan_compat
+from pytexmk.core.submission import build_pack, scan_compat
 from pytexmk.io.pdf import TMP_SUFFIX, PdfFileOperation
-
-
-def _ok_validator(unpacked, name, engine, *, shell_escape, interaction, extra_args, max_extra):
-    return EmValidation(ok=True, engine=engine, rounds=2)
 
 
 def _blank_pdf(path: Path) -> Path:
@@ -152,7 +150,7 @@ def test_build_pack_collects_fls_deps_but_not_bbl(tmp_path):
     _blank_pdf(out / "main.pdf")
 
     result = build_pack(
-        root, "main", out, aux, submit_dir=root / "Submission", validator=_ok_validator
+        root, "main", out, aux, submit_dir=root / "Submission", validator=ok_validator
     )
 
     assert result.zip_path.exists()

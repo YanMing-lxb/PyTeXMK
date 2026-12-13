@@ -234,11 +234,6 @@ def count_citations_content(aux_content: str) -> dict[str, int]:
     return counter
 
 
-def _count_citations(file_name):
-    """读取 ``.aux`` 文件并统计引用（保留旧接口：读文件 + 计数）。"""
-    return count_citations_content(read_file_content(file_name))
-
-
 _PACKAGE_MATCHER = re.compile(r"Package ([a-zA-Z][a-zA-Z0-9-]*)", re.IGNORECASE)
 
 

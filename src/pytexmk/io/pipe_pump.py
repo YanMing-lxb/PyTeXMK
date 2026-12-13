@@ -43,10 +43,6 @@ class PipePump:
         self._stopped.set()
 
     @property
-    def stopped(self) -> bool:
-        return self._stopped.is_set()
-
-    @property
     def is_alive(self) -> bool:
         return self._thread.is_alive()
 
