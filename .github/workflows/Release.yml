@@ -630,9 +630,12 @@ jobs:
             --templates tools/winget/templates `
             --out ".winget-out\$env:PACKAGE_VERSION"
 
+      # --ignore-warnings：schema header 仅为警告级提示；runner 内置 winget 的内嵌
+      # schema 版本与模板声明版本可能存在版本差，会触发 SchemaHeaderUrlPatternMismatch
+      # 警告。忽略警告不影响对真实 schema 错误的拦截（错误仍会以非零退出）。
       - name: Validate manifests
         shell: pwsh
-        run: winget validate --manifest ".winget-out\$env:PACKAGE_VERSION"
+        run: winget validate --manifest ".winget-out\$env:PACKAGE_VERSION" --ignore-warnings
 
       # 克隆 fork → 建分支 → 提交四份清单 → 推送；PR 人工在 compare 页面打开。
       - name: Push manifest branch to fork
