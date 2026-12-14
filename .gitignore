@@ -53,7 +53,9 @@ coverage.xml
 *.py,cover
 .hypothesis/
 .pytest_cache/
-cover/
+# 仅忽略仓库根目录的覆盖率产物；不锚定时会在大小写不敏感的工作区误伤
+# 嵌套夹具目录（如 tests/fixtures/.../Cover/）。
+/cover/
 
 # Translations
 # *.mo

@@ -12,8 +12,8 @@ def _tail(text: str, lines: int = 3) -> str:
     return "\n".join(rows[-lines:])
 
 
-def test_exit_0_on_success(cli):
-    result = cli.run()
+def test_exit_0_on_success(cli_engine):
+    result = cli_engine.run()
     assert result.code == 0, _tail(result.text, 10)
 
 
@@ -38,19 +38,19 @@ def test_exit_4_when_config_broken(cli, golden):
     golden("exit_4_bad_config.txt", cli.normalize(_tail(result.text, 1)) + "\n")
 
 
-def test_exit_5_when_compile_fails(cli_broken, golden):
-    result = cli_broken.run()
+def test_exit_5_when_compile_fails(cli_broken_engine, golden):
+    result = cli_broken_engine.run()
     assert result.code == 5
-    golden("exit_5_compile_failed.txt", cli_broken.normalize(result.text))
+    golden("exit_5_compile_failed.txt", cli_broken_engine.normalize(result.text))
 
 
-def test_exit_9_when_report_unwritable(cli, tmp_path):
+def test_exit_9_when_report_unwritable(cli_engine, tmp_path):
     """``-r`` 写报告失败必须退 9（该码值不连续，历史上就是 9，不能改）。"""
-    assert cli.run().code == 0
+    assert cli_engine.run().code == 0
 
     # 用同名目录占住 JSON 报告路径，制造写入失败，而不是打桩实现
-    blocker = cli.project / "Auxiliary" / "main.pytexlogs-report.json"
+    blocker = cli_engine.project / "Auxiliary" / "main.pytexlogs-report.json"
     blocker.mkdir()
 
-    result = cli.run("-r")
+    result = cli_engine.run("-r")
     assert result.code == 9, _tail(result.text, 12)

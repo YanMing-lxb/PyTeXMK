@@ -17,14 +17,29 @@ from __future__ import annotations
 import difflib
 import os
 import re
+import shutil
 import subprocess
 import sys
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
+
+#: 默认引擎（loader 配置为 XeLaTeX）对应的可执行文件名；缺引擎时编译类
+#: 契约用例必须跳过，而不是在无 TeX 的 CI 节点上误报失败。
+ENGINE_BINARIES: dict[str, str] = {
+    "XeLaTeX": "xelatex",
+    "PdfLaTeX": "pdflatex",
+    "LuaLaTeX": "lualatex",
+}
+
+
+def _engine_available(program: str = "XeLaTeX") -> bool:
+    """默认引擎在 PATH 上可解析到。"""
+    return shutil.which(ENGINE_BINARIES.get(program, program.lower())) is not None
 
 SIMPLE_TEX = (
     "\\documentclass{article}\n"
@@ -67,9 +82,34 @@ def _replace_path(text: str, needle: str, repl: str) -> str:
     return re.sub(re.escape(needle), lambda _m: repl, text, flags=re.IGNORECASE)
 
 
+#: 纯路径片段：至少含一个字母/数字/点，其余为盘符、分隔符、下划线、连字符。
+#: 纯分隔线（如 `-----`）不含字母数字，不会被误判为路径续行。
+_PATH_FRAG = re.compile(r"^[A-Za-z0-9:/\\._-]*[A-Za-z0-9.][A-Za-z0-9:/\\._-]*$")
+
+
+def _join_wrapped_paths(body: str) -> str:
+    """把被 Rich 软换行切开的绝对路径片段接回同一行。
+
+    只接纯路径片段，JSON 行、含中文的说明行、纯分隔线都不会被误并。标签
+    （冒号结尾或末字为宽字符）与路径之间保留一个空格，路径续接不加空格。
+    """
+    out: list[str] = []
+    for line in body.split("\n"):
+        stripped = line.strip()
+        if out and _PATH_FRAG.match(stripped):
+            prev = out[-1].rstrip()
+            last = prev[-1:] if prev else ""
+            wide = last in {":", "："} or unicodedata.east_asian_width(last) in {"W", "F"}
+            out[-1] = prev + (" " if wide else "") + stripped
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def _normalize(text: str, *, home: Path, project: Path) -> str:
     """把环境相关噪声抹平，只留下行为特征。"""
     body = text.replace("\r\n", "\n").replace("\r", "\n")
+    body = _join_wrapped_paths(body)
     for path in {str(project), str(project.resolve())}:
         body = _replace_path(body, path, "<PROJ>")
     for path in {str(home), str(home.resolve())}:
@@ -182,3 +222,19 @@ def cli_empty(tmp_path: Path) -> Cli:
 def cli_broken(tmp_path: Path) -> Cli:
     """语法/宏错误工程：xelatex 必然失败。"""
     return _make_cli(tmp_path, BROKEN_TEX)
+
+
+@pytest.fixture
+def cli_engine(cli: Cli) -> Cli:
+    """会真实编译的工程；缺默认引擎时跳过，供编译类契约用例使用。"""
+    if not _engine_available():
+        pytest.skip("缺少 XeLaTeX 引擎，编译类契约用例在无 TeX 环境跳过")
+    return cli
+
+
+@pytest.fixture
+def cli_broken_engine(cli_broken: Cli) -> Cli:
+    """会真实编译并失败的工程；缺默认引擎时跳过。"""
+    if not _engine_available():
+        pytest.skip("缺少 XeLaTeX 引擎，编译类契约用例在无 TeX 环境跳过")
+    return cli_broken

@@ -50,11 +50,11 @@ def iter_matched_files(
     compiled = [p if isinstance(p, re.Pattern) else re.compile(p) for p in patterns]
     if not compiled:
         return
-    # Windows 文件系统本身大小写不敏感，但字符串比较不会自动折叠大小写。
-    # 这里统一按平台规则归一化后再比较，避免 `Tests/`、`Docs/` 绕过排除集。
-    excluded_keys = {os.path.normcase(part) for part in excluded_dirs}
+    # 目录名比较一律显式折叠大小写：POSIX 上 ``os.path.normcase`` 是恒等函数，
+    # 不会像 Windows 那样转小写，否则 `Tests/`、`Docs/` 会绕过排除集。
+    excluded_keys = {part.casefold() for part in excluded_dirs}
     for filepath in Path(folder).rglob("*"):
-        if any(os.path.normcase(part) in excluded_keys for part in filepath.parts):
+        if any(part.casefold() in excluded_keys for part in filepath.parts):
             continue
         if not filepath.is_file():
             continue

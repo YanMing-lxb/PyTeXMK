@@ -1,12 +1,8 @@
 PyTeXMK 版本: <VER>
 PyTeXMK 开始运行...
 配置来源
-  用户: 
-<HOME>/.
-pytexmkrc
-  项目: 
-<PROJ>/.
-pytexmkrc
+  用户: <HOME>/.pytexmkrc
+  项目: <PROJ>/.pytexmkrc
 合并后的配置
 {
   "build": {

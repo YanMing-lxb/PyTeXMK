@@ -15,7 +15,5 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXX| 子项目清单已扫描 |XXXXXXXXXXXXXXXXXXXXXXX
 
 ==============================================================================
 编译示例: pytexmk -s chap1
-已生成根项目配置文件 
-<PROJ>/.
-pytexmkrc
+已生成根项目配置文件 <PROJ>/.pytexmkrc
 已更新 .pytexmkrc 中的 [subprojects] 段

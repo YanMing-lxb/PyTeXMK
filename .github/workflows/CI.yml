@@ -80,6 +80,15 @@ jobs:
             pythontex
             latexmk
             collection-fontsrecommended
+            infwarerr
+            ltxcmds
+            kvoptions
+            kvsetkeys
+            kvdefinekeys
+            pdftexcmds
+            catchfile
+            etoolbox
+            iftex
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.0
