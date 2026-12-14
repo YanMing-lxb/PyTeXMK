@@ -76,6 +76,8 @@ jobs:
             makeindex
             glossaries
             biblatex
+            minted
+            pythontex
             latexmk
             collection-fontsrecommended
 

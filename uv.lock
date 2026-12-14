@@ -225,6 +225,7 @@ dev = [
     { name = "babel" },
     { name = "packaging" },
     { name = "pillow" },
+    { name = "pygments" },
     { name = "pyinstaller" },
     { name = "pytest" },
 ]
@@ -234,6 +235,7 @@ dev = [
     { name = "babel" },
     { name = "packaging" },
     { name = "pillow" },
+    { name = "pygments" },
     { name = "pyinstaller" },
     { name = "pytest" },
 ]
@@ -243,6 +245,7 @@ requires-dist = [
     { name = "babel", marker = "extra == 'dev'", specifier = ">=2.19.0" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=26.4" },
     { name = "pillow", marker = "extra == 'dev'", specifier = ">=13.0.0" },
+    { name = "pygments", marker = "extra == 'dev'", specifier = ">=2.21.0" },
     { name = "pyinstaller", marker = "extra == 'dev'", specifier = ">=6.22.3" },
     { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.2.0" },
@@ -257,6 +260,7 @@ dev = [
     { name = "babel", specifier = ">=2.19.0" },
     { name = "packaging", specifier = ">=26.4" },
     { name = "pillow", specifier = ">=13.0.0" },
+    { name = "pygments", specifier = ">=2.21.0" },
     { name = "pyinstaller", specifier = ">=6.22.3" },
     { name = "pytest", specifier = ">=9.2.0" },
 ]

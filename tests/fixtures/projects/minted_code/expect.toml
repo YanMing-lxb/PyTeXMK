@@ -1,0 +1,5 @@
+# minted v3 需要 TEXMF_OUTPUT_DIRECTORY，本机 MiKTeX 不提供，故走非原生目录构建
+tools = ["pdflatex", "pygmentize"]
+args = []
+artifacts = [".build/main.pdf"]
+log_forbid = ["Undefined control sequence", "Package minted Error"]

@@ -12,12 +12,13 @@
 | `contract/` | 5 | CLI/产物/配置/投稿包公共契约 | 秒级 |
 | `architecture/` | 6 | 分层、尺寸、公开 API 与 import 预算 | 约 10 秒 |
 
-当前共 94 个文件、1005 条用例（1002 passed / 3 skipped）。**每个文件测什么、什么时候该改，见
+当前共 94 个文件、1007 条用例（1006 passed / 1 skipped）。**每个文件测什么、什么时候该改，见
 [`docs/测试索引与修改指南.md`](../docs/测试索引与修改指南.md)**——新增/删除/改名
 测试文件时必须在同一次改动里更新那份索引。
 
 真实编译用例单独打 `latex` 标记：本机装了 TeX 会正常跑，缺引擎/工具则按夹具的
-`expect.toml` 自动 skip，所以同一个全量命令在 CI 与本地都能过。
+`expect.toml` 自动 skip，所以同一个全量命令在 CI 与本地都能过。`run_cli` 会把当前
+解释器目录前置到 `PATH`，minted/pythontex 调用的 `python` 因而自带 `pygments` 开发依赖。
 
 ## 运行
 

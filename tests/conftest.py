@@ -134,6 +134,9 @@ def run_cli(repo_root, isolated_home):
         for _env in ("LANGUAGE", "LC_ALL", "LC_CTYPE", "LANG"):
             env.setdefault(_env, "zh_CN.UTF-8")
         env["PYTHONPATH"] = str(repo_root / "src") + os.pathsep + env.get("PYTHONPATH", "")
+        # 子工具（minted/pythontex）会调用 PATH 上的 `python`：优先用跑测试的
+        # 解释器目录，保证它们拿到的 Python 里装了测试依赖（如 pygments）。
+        env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
         env["HOME"] = str(isolated_home)
         env["USERPROFILE"] = str(isolated_home)
         return subprocess.run(

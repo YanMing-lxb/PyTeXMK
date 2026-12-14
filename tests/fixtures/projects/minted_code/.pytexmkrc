@@ -1,0 +1,12 @@
+default_file = "main"
+compiled_program = "PdfLaTeX"
+quiet_mode = true
+
+[folder]
+auxdir = "./.aux/"
+outdir = "./.build/"
+
+[build]
+native = "false"
+shell_escape = "true"
+interaction = "batchmode"

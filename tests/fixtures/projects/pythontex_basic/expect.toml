@@ -1,0 +1,4 @@
+tools = ["pdflatex", "pythontex"]
+args = []
+artifacts = [".build/main.pdf", ".aux/main.pytxcode"]
+log_forbid = ["Undefined control sequence", "PythonTeX error"]
