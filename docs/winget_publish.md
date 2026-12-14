@@ -249,7 +249,19 @@ WINGET_CREATE_GITHUB_TOKEN=<你的PAT> wingetcreate new \
 - 用较新版本的 winget 客户端校验：前往 [winget-cli Releases](https://github.com/microsoft/winget-cli/releases) 升级 App Installer
 - 或使用 winget-pkgs 官方验证工具：在 [winget-pkgs PR 验证页面](https://github.com/microsoft/winget-pkgs/blob/master/doc/tools.md) 用 `SandboxTest` 环境复现
 
-### 5. PR 创建失败 403 Forbidden
+### 5. schema header 警告（SchemaHeaderUrlPatternMismatch）
+
+**报错特征**：`Manifest validation succeeded with warnings`，随后报
+`Manifest Warning: The schema header URL does not match the expected pattern`（四份清单各一条）。
+这是**警告级**提示：runner 内置 winget 的内嵌 schema 版本与模板声明的 `ManifestVersion: 1.28.0`
+存在版本差，导致内嵌 schema `$id` 与头部 URL 比对不上；清单本身字段有效。
+
+**处理**：
+- CI 的 Validate 步骤已带 `--ignore-warnings`：忽略此类 schema header 警告，但真实 schema 错误
+  仍会以非零退出拦截，不会被一并掩盖。
+- 本地严格校验（较新 winget 客户端）应直接全绿；若本地也报该警告，先按上一节升级 App Installer。
+
+### 6. PR 创建失败 403 Forbidden
 
 **报错特征**：fork 分支推送或 API 调用抛错 `403 Forbidden` / `Resource not accessible by integration` / `Bad credentials`
 
@@ -265,7 +277,7 @@ WINGET_CREATE_GITHUB_TOKEN=<你的PAT> wingetcreate new \
   ```
   返回仓库元数据 = 权限正常；401/403 = token 有问题
 
-### 6. 安装后命令找不到（pytexmk 未加入 PATH）
+### 7. 安装后命令找不到（pytexmk 未加入 PATH）
 
 **用户端现象**：winget install 成功后，执行 `pytexmk` 提示 "不是内部或外部命令"
 
@@ -275,7 +287,7 @@ WINGET_CREATE_GITHUB_TOKEN=<你的PAT> wingetcreate new \
 - 检查实际安装位置：默认在 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\YanMing-lxb.PyTeXMK_Microsoft.Winget.Source_8wekyb3d8bbwe\`，确认其中 `pytexmk\pytexmk.exe` 存在，且 `%LOCALAPPDATA%\Microsoft\WinGet\Links\` 下存在指向它的 shim
 - 卸载后 PATH 残留 ownership 警告的根因是旧版清单的 `ArchiveBinariesDependOnPath: true`；该字段已从模板移除，新版不再把解压目录直接追加进 PATH
 
-### 7. fork 未同步（`The forked repository could not be synced with the upstream commits`）
+### 8. fork 未同步（`The forked repository could not be synced with the upstream commits`）
 
 **报错特征**：
 
