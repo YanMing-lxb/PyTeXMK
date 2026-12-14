@@ -2,7 +2,7 @@
 
 本文档记录 PyTeXMK 向 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) 仓库发布 winget 清单的完整流程、权限配置、审核说明与常见问题排查。
 
-当前采用**路径 B**：仓库内维护一份 winget 清单元数据模板，CI 先用官方 `wingetcreate` 从上游导出清单并计算安装包 SHA256，再用 `tools/winget/overlay.py` 把仓库模板叠加到导出清单上，本地 `winget validate` 全绿后克隆 fork、建分支推送，PR 由人工在浏览器打开。
+当前采用**路径 B**：仓库内维护一份 winget 清单元数据模板，CI 先用官方 `wingetcreate` 从上游导出清单并计算安装包 SHA256，再用 `tools/winget/overlay.py` 把仓库模板叠加到导出清单上，本地 `winget validate` 全绿后由 `wingetcreate submit` 同步 fork、从上游 master 切分支并自动向上游开 PR；关闭自动提交时回退到手动 fork 推送 + compare 链接。
 
 ---
 
@@ -54,7 +54,7 @@
 - **🔴 绝对不要** 在任何 Issue 评论、PR 描述、截图、CI 日志、本地调试脚本中粘贴该 token 的明文值（即使是 "测试用临时 token" 也不行）
 - GitHub 会自动扫描公网内容中的 PAT，一旦检测到泄漏会立即 revoke 并邮件通知，但仍应主动防范
 - 若**怀疑泄漏**：立即进入 Developer settings → 对应 token 点击 **Revoke** → 重新生成 → 更新仓库 Secret
-- 日志安全：token 一律通过环境变量注入（CI 里来自 `secrets.WINGET_GITHUB_TOKEN`），wingetcreate 从 `WINGET_CREATE_GITHUB_TOKEN` 读取，fork 推送从 `WINGET_GITHUB_TOKEN` 读取，**不会出现在命令行参数/argv**，因此也不会落日志；本地执行时不要把它写进命令行历史或脚本
+- 日志安全：token 一律通过环境变量注入（CI 里来自 `secrets.WINGET_GITHUB_TOKEN`），wingetcreate 从 `WINGET_CREATE_GITHUB_TOKEN` 读取，手动兜底的 fork 推送从 `WINGET_GITHUB_TOKEN` 读取，**不会出现在命令行参数/argv**，因此也不会落日志；本地执行时不要把它写进命令行历史或脚本
 
 ---
 
@@ -123,18 +123,21 @@ tools/winget/
    ```
    python tools/winget/overlay.py --generated <generated> --templates tools/winget/templates --out .winget-out/<ver>
    ```
-7. **Validate manifests**：`winget validate --manifest .winget-out/<ver>`，必须全绿。
-8. **Push manifest branch to fork**：克隆 token 所属账号的 `winget-pkgs` fork，基于 `master` 建分支 `pytexmk-<ver>`，把四份清单复制到 `manifests/y/YanMing-lxb/PyTeXMK/<ver>/`，提交并推送。日志最后打印 PR 入口：
+7. **Validate manifests**：`winget validate --manifest .winget-out/<ver> --ignore-warnings`，必须全绿（schema header 版本差仅为警告，错误仍会以非零退出拦截）。
+8. **Submit manifests to winget-pkgs**：
    ```
-   https://github.com/microsoft/winget-pkgs/compare/master...<owner>:pytexmk-<ver>
+   wingetcreate.exe submit --prtitle "Update package: YanMing-lxb.PyTeXMK v<ver>" --no-open .winget-out/<ver>
    ```
+   工具自动同步 fork、从上游 `master` 切出分支（分支名为 `<PackageIdentifier>-<ver>-<guid>`，不由我们指定）、把四份清单提交到 `manifests/y/YanMing-lxb/PyTeXMK/<ver>/`，并向上游 `microsoft/winget-pkgs` 开 PR；`--no-open` 避免在无头 CI 拉起浏览器。token 从 `WINGET_CREATE_GITHUB_TOKEN` 环境变量读取，不走命令行。
 
-### 手动打开 PR
+### PR 自动提交与手动兜底
 
-1. 在 job 日志最后复制 compare 链接，浏览器打开；
-2. 基部分支保持 `microsoft/winget-pkgs:master`，对比分支为 fork 的 `pytexmk-<ver>`；
-3. PR 标题建议：`Update package: YanMing-lxb.PyTeXMK v<ver>`；
-4. 等待机器人校验标签与维护者审核，按评论要求修改后 force-push 到同一分支。
+- **默认（自动提交）**：`inputs.winget_auto_submit=true`，第 8 步由 `wingetcreate submit` 直接创建 PR，日志里打印 PR 链接。等待机器人校验标签与维护者审核，按评论要求修改后 force-push 到同一分支。
+- **手动兜底**：把 `winget_auto_submit` 关掉（或未配置 token 时的旧流程），CI 克隆 fork、基于 `master` 建分支 `pytexmk-<ver>` 推送四份清单，日志最后打印 compare 链接：
+  ```
+  https://github.com/microsoft/winget-pkgs/compare/master...<owner>:pytexmk-<ver>
+  ```
+  在浏览器打开该链接，基部分支保持 `microsoft/winget-pkgs:master`，对比分支为 fork 的 `pytexmk-<ver>`，PR 标题建议 `Update package: YanMing-lxb.PyTeXMK v<ver>`。
 
 ### 边界与约束
 
