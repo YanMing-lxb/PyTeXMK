@@ -93,6 +93,8 @@ jobs:
             l3packages
             etexcmds
             xstring
+            currfile
+            filehook
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.0
