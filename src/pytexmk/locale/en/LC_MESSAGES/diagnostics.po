@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-14 13:30+0800\n"
+"POT-Creation-Date: 2026-12-14 13:52+0800\n"
 "PO-Revision-Date: 2026-11-26 21:31+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -59,32 +59,42 @@ msgid "编译前检查发现阻断性问题，已停止编译"
 msgstr "The pre-compile check found blocking issues; compilation stopped"
 
 msgid "确认无误时可在配置中设 [preflight] enabled = false 跳过检查"
-msgstr "If sure it is safe, set [preflight] enabled = false in the config to skip the check"
+msgstr ""
+"If sure it is safe, set [preflight] enabled = false in the config to skip"
+" the check"
 
 msgid "SyncTeX 已关闭：本次不生成 .synctex.gz，编辑器将无法正/反向跳转"
-msgstr "SyncTeX is disabled: no .synctex.gz is generated this time; the editor cannot forward/reverse jump"
+msgstr ""
+"SyncTeX is disabled: no .synctex.gz is generated this time; the editor "
+"cannot forward/reverse jump"
 
 #, python-format
 msgid "检测到 %(n)s 个被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建。"
-msgstr "Detected %(n)s corrupted auxiliary file(s) left by an interrupted compile; removed and will rebuild this round."
+msgstr ""
+"Detected %(n)s corrupted auxiliary file(s) left by an interrupted "
+"compile; removed and will rebuild this round."
 
 msgid "源文件与上次编译一致，已跳过编译（如需强制重新编译请加 [bold cyan]-f[/bold cyan]）。"
-msgstr "Sources are unchanged since the last build; compilation skipped (use [bold cyan]-f[/bold cyan] to force a rebuild)."
+msgstr ""
+"Sources are unchanged since the last build; compilation skipped (use "
+"[bold cyan]-f[/bold cyan] to force a rebuild)."
 
 #, python-format
 msgid "当前 PDF：%(p)s"
 msgstr "Current PDF: %(p)s"
 
 msgid "警告：检测到上次编译可能被中断，辅助文件可能不完整。"
-msgstr "Warning: the previous compile may have been interrupted; auxiliary files may be incomplete."
+msgstr ""
+"Warning: the previous compile may have been interrupted; auxiliary files "
+"may be incomplete."
 
 msgid "建议先运行 [bold cyan]pytexmk -c[/bold cyan] 清理后再重试。"
 msgstr "Run [bold cyan]pytexmk -c[/bold cyan] to clean up, then retry."
 
 msgid "日志在写出 PDF 前就结束了，编译进程可能被中断（临时目录不可写、PDF 被占用或进程被结束）"
-msgstr "The log ended before the PDF was written; the compile process may have been interrupted (temp dir not writable, PDF locked, or process terminated)"
-"The log ended before the PDF was written; the build process may have been"
-" interrupted (temp directory not writable, PDF in use, or process "
+msgstr ""
+"The log ended before the PDF was written; the compile process may have "
+"been interrupted (temp dir not writable, PDF locked, or process "
 "terminated)"
 
 msgid "无法生成失败诊断：未找到可读的编译日志。"
@@ -150,9 +160,9 @@ msgstr "Invalid pytexlogs project config; diagnosing with defaults: %(e)s"
 
 #, python-format
 msgid "pytexlogs 项目配置加载异常，按默认行为诊断: %(e)s"
-msgstr "Failed to load the pytexlogs project config; diagnosing with defaults: %(e)s"
-"Unexpected error loading pytexlogs project config; diagnosing with "
-"defaults: %(e)s"
+msgstr ""
+"Failed to load the pytexlogs project config; diagnosing with defaults: "
+"%(e)s"
 
 msgid "TeX Live / 其他"
 msgstr "TeX Live / other"
@@ -167,7 +177,9 @@ msgid "编译进程退出码 "
 msgstr "Compile process exit code "
 
 msgid "验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）"
-msgstr "Verification: no PDF was produced (check the log for missing files or compile errors)"
+msgstr ""
+"Verification: no PDF was produced (check the log for missing files or "
+"compile errors)"
 
 msgid "主入口缺失: "
 msgstr "Main entry missing: "

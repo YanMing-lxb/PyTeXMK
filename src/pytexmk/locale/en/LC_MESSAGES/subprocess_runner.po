@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-14 13:30+0800\n"
+"POT-Creation-Date: 2026-12-14 13:52+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -34,7 +34,7 @@ msgstr "The system temp directory is not writable; using %(dir)s for this build"
 
 #, python-format
 msgid "[√] 运行 %(prog)s 成功 (耗时: %(dur)s)"
-msgstr "[OK] %(prog)s finished successfully (took: %(dur)s)"
+msgstr "[√] %(prog)s finished successfully (elapsed: %(dur)s)"
 
 #, python-format
 msgid "%(prog)s 无法启动: %(err)s"
