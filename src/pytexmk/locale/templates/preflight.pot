@@ -1,0 +1,64 @@
+# Translations template for PyTeXMK.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PyTeXMK project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PyTeXMK 1.2.19\n"
+"Report-Msgid-Bugs-To: dev@example.com\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#, python-format
+msgid "无法读取: %(e)s"
+msgstr ""
+
+msgid "文件带 UTF-8 BOM，部分宏包会把它当正文"
+msgstr ""
+
+#, python-format
+msgid "不是有效 UTF-8（字节 %(pos)s 处）；请另存为 UTF-8"
+msgstr ""
+
+msgid "主文件不存在"
+msgstr ""
+
+msgid "缺少 \\documentclass"
+msgstr ""
+
+#, python-brace-format
+msgid "缺少 \\end{document}，编译会跑到文件尾报错"
+msgstr ""
+
+#, python-format
+msgid "\\bibliography 指向的 %(name)s.bib 不存在"
+msgstr ""
+
+#, python-format
+msgid "\\addbibresource 指向的 %(name)s 不存在"
+msgstr ""
+
+#, python-format
+msgid "动态 \\input/\\include 路径，跳过存在性检查: %(name)s"
+msgstr ""
+
+#, python-format
+msgid "\\input/\\include 目标不存在: %(target)s"
+msgstr ""
+
+#, python-format
+msgid "图片不存在: %(name)s"
+msgstr ""
+
+#, python-format
+msgid "… 还有 %(n)s 条检查问题"
+msgstr ""
+

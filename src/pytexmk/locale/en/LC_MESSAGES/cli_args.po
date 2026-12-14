@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.18\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-10 18:35+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: 2026-12-02 16:25+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -21,23 +21,6 @@ msgstr ""
 #, python-format
 msgid "必须是正整数：%(value)s"
 msgstr "must be a positive integer: %(value)s"
-
-msgid ""
-"\n"
-"魔法注释：只扫描每个主文件的前 50 行，可指定编译引擎、根文件、输出目录和辅助目录。\n"
-msgstr ""
-"\n"
-"Magic comments: only the first 50 lines of each main file are scanned; "
-"they set the compiler, root file, output directory, and auxiliary "
-"directory.\n"
-
-msgid "[i]LaTeX 辅助编译程序  ---- 焱铭[/]"
-msgstr "[i]LaTeX auxiliary compiler  ---- Yanming[/]"
-
-msgid "提示：运行出错时会直接说明原因与下一步；问题反馈：https://github.com/YanMing-lxb/PyTeXMK/issues"
-msgstr ""
-"Tip: on failure PyTeXMK states the reason and the next step; report "
-"issues at https://github.com/YanMing-lxb/PyTeXMK/issues"
 
 msgid "编译主文件"
 msgstr "Main file"
@@ -63,15 +46,6 @@ msgstr "Submission and preview"
 msgid "通用"
 msgstr "General"
 
-msgid "显示版本并退出"
-msgstr "Show version and exit"
-
-msgid "显示本帮助并退出"
-msgstr "Show this help and exit"
-
-msgid "从最近一次编译日志生成报告（不触发编译）"
-msgstr "Generate a report from the latest compile log (does not compile)"
-
 msgid "用 PdfLaTeX 编译"
 msgstr "Compile with PdfLaTeX"
 
@@ -83,6 +57,23 @@ msgstr "Compile with LuaLaTeX"
 
 msgid "草稿模式：跳过图片加载，编译更快"
 msgstr "Draft mode: skip image loading for faster compiles"
+
+msgid "实时显示 TeX/biber/makeindex 的输出"
+msgstr "Show TeX/biber/makeindex output in real time"
+
+msgid "向引擎追加一个参数，可重复（如 -pa=-8bit）"
+msgstr "Pass an extra argument to the engine; repeatable (e.g. -pa=-8bit)"
+
+msgid "监视源文件并自动重编（Ctrl+C 退出）；与 -ap 连用监听全部子项目"
+msgstr ""
+"Watch source files and recompile automatically (Ctrl+C to quit); with "
+"-ap, watch all subprojects"
+
+msgid "显示详细运行信息"
+msgstr "Show detailed runtime information"
+
+msgid "忽略构建缓存，强制重新编译"
+msgstr "Ignore the build cache and force a rebuild"
 
 msgid "清除当前主文件的辅助文件（仅辅助目录）"
 msgstr "Clean auxiliary files of the current main file (auxiliary directory only)"
@@ -102,12 +93,6 @@ msgstr ""
 "Recursively clean project auxiliary files and outputs from the root and "
 "subproject main files"
 
-msgid "实时显示 TeX/biber/makeindex 的输出"
-msgstr "Show TeX/biber/makeindex output in real time"
-
-msgid "向引擎追加一个参数，可重复（如 -pa=-8bit）"
-msgstr "Pass an extra argument to the engine; repeatable (e.g. -pa=-8bit)"
-
 msgid ""
 "生成 LaTeX 投稿 ZIP（按 .fls 收集依赖）；可跟预设 em 启用 Editorial Manager "
 "平铺包。单独使用复用已有构建结果打包，不重编译原项目；-sp em 会编译平铺投稿副本并在本机验证；先重编译项目再打包用 -f -sp"
@@ -118,32 +103,11 @@ msgstr ""
 " `-sp em` compiles and validates the flat submission copy locally; use "
 "`-f -sp` to recompile first."
 
-msgid "监视源文件并自动重编（Ctrl+C 退出）；与 -ap 连用监听全部子项目"
-msgstr "Watch source files and recompile automatically (Ctrl+C to quit); with -ap, watch all subprojects"
-
-msgid "只显示本次编译配置，不编译"
-msgstr "Show the effective build configuration without compiling"
-
-msgid "显示合并后的配置（默认 < 用户 < 项目）"
-msgstr "Show the merged configuration (default < user < project)"
-
-msgid "编译根主文件和根配置 \\[subprojects] 中的全部子项目；与 -w 连用进入全子项目监视"
-msgstr "Compile the root main file and every subproject in the root config's \\[subprojects]; with -w, watch all subprojects"
-
-msgid "批量编译的并发子进程数（仅与 -ap 连用；默认 1，保持串行）"
-msgstr "Number of concurrent child processes for batch builds (only with -ap; defaults to 1, i.e. serial)"
-
-msgid "显示详细运行信息"
-msgstr "Show detailed runtime information"
-
 msgid "修复被项目真实引用的 PDF（按 .fls 判定范围）。不带文件名时只修复被引用的文件；可指定一个或多个 PDF"
 msgstr ""
 "Repair PDFs actually referenced by the project (scope from .fls). With no"
 " file names only referenced PDFs are repaired; one or more PDFs may be "
 "given"
-
-msgid "忽略构建缓存，强制重新编译"
-msgstr "Ignore the build cache and force a rebuild"
 
 msgid ""
 "编译后打开 PDF 预览。指定 FILE_NAME 时只打开该文件（限输出目录），不再编译；主文件名可写在 document 位置，如 "
@@ -152,6 +116,16 @@ msgstr ""
 "Open the PDF after compiling. With FILE_NAME only that file is opened "
 "(output directory only) and nothing is compiled; the main file may be "
 "given as the document argument, e.g. pytexmk main -pv"
+
+msgid "编译根主文件和根配置 \\[subprojects] 中的全部子项目；与 -w 连用进入全子项目监视"
+msgstr ""
+"Compile the root main file and every subproject in the root config's "
+"\\[subprojects]; with -w, watch all subprojects"
+
+msgid "批量编译的并发子进程数（仅与 -ap 连用；默认 1，保持串行）"
+msgstr ""
+"Number of concurrent child processes for batch builds (only with -ap; "
+"defaults to 1, i.e. serial)"
 
 msgid "编译根配置 \\[subprojects] 中指定的子项目（标签可用 -ls 查看）"
 msgstr ""
@@ -163,6 +137,21 @@ msgstr ""
 "Scan subprojects and list labels; write the list back to the root "
 "config's \\[subprojects] section"
 
+msgid "从最近一次编译日志生成报告（不触发编译）"
+msgstr "Generate a report from the latest compile log (does not compile)"
+
+msgid "只显示本次编译配置，不编译"
+msgstr "Show the effective build configuration without compiling"
+
+msgid "显示合并后的配置（默认 < 用户 < 项目）"
+msgstr "Show the merged configuration (default < user < project)"
+
+msgid "显示版本并退出"
+msgstr "Show version and exit"
+
+msgid "显示本帮助并退出"
+msgstr "Show this help and exit"
+
 msgid "生成项目配置 .pytexmkrc（覆盖已有文件）"
 msgstr "Create a project .pytexmkrc (overwrites an existing file)"
 
@@ -171,6 +160,23 @@ msgstr "Create a user ~/.pytexmkrc (overwrites an existing file)"
 
 msgid "待编译主文件名或子项目标签"
 msgstr "Main file name or subproject label to compile"
+
+msgid ""
+"\n"
+"魔法注释：只扫描每个主文件的前 50 行，可指定编译引擎、根文件、输出目录和辅助目录。\n"
+msgstr ""
+"\n"
+"Magic comments: only the first 50 lines of each main file are scanned; "
+"they set the compiler, root file, output directory, and auxiliary "
+"directory.\n"
+
+msgid "[i]LaTeX 辅助编译程序  ---- 焱铭[/]"
+msgstr "[i]LaTeX auxiliary compiler  ---- Yanming[/]"
+
+msgid "提示：运行出错时会直接说明原因与下一步；问题反馈：https://github.com/YanMing-lxb/PyTeXMK/issues"
+msgstr ""
+"Tip: on failure PyTeXMK states the reason and the next step; report "
+"issues at https://github.com/YanMing-lxb/PyTeXMK/issues"
 
 #, python-format
 msgid "不支持把短开关合并写成 %(token)s，请分开书写（如 -d -c）"
@@ -204,13 +210,4 @@ msgstr "em is the submission preset argument for -sp and cannot be used alone"
 
 msgid "--jobs 只能与 -ap/--all-subprojects 连用"
 msgstr "--jobs can only be used with -ap/--all-subprojects"
-
-#~ msgid "监视源文件并自动重编（Ctrl+C 退出）"
-#~ msgstr "Watch sources and recompile automatically (Ctrl+C to quit)"
-
-#~ msgid "编译根主文件和根配置 \\[subprojects] 中的全部子项目"
-#~ msgstr ""
-#~ "Compile the root main file and "
-#~ "every subproject in the root config's"
-#~ " \\[subprojects]"
 

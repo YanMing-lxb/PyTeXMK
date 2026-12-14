@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -16,11 +16,50 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #, python-format
 msgid "执行函数 %(args)s 时出错: "
 msgstr "Error executing function %(args)s: "
+
+msgid "检测辅助文件"
+msgstr "Detect auxiliary files"
+
+msgid "编译状态检测"
+msgstr "Compile-state detection"
+
+msgid "DVIPDFMX 编译"
+msgstr "DVIPDFMX compile"
+
+msgid "bib2gls 编译"
+msgstr "bib2gls compile"
+
+msgid "清除所有的辅助文件"
+msgstr "Clear all auxiliary files"
+
+msgid "清除文件夹内辅助文件"
+msgstr "Clear auxiliary files in folder"
+
+msgid "清除根目录内辅助文件"
+msgstr "Clear auxiliary files in root"
+
+msgid "清除文件夹内输出文件"
+msgstr "Clear output files in folder"
+
+msgid "修复 PDF 文件"
+msgstr "Repair PDF files"
+
+msgid "辅助文件->根目录"
+msgstr "Auxiliary files → root"
+
+msgid "辅助文件->辅助目录"
+msgstr "Auxiliary files → aux dir"
+
+msgid "结果文件->输出目录"
+msgstr "Result files → output dir"
+
+msgid "全辅助文件->根目录"
+msgstr "All auxiliary files → root"
 
 #, python-format
 msgid "%(args)s (pythontex 后)"
@@ -43,7 +82,7 @@ msgid "PyTeXMK 运行时长统计表"
 msgstr "PyTeXMK runtime stats"
 
 msgid "运行项目"
-msgstr "Item"
+msgstr "Project"
 
 msgid "运行时长"
 msgstr "Duration"

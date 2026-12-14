@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Project-Id-Version: PyTeXMK 1.2.19\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-10 18:35+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,513 +17,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-msgid "全项目辅助文件 + 输出"
+msgid "PyTeXMK 已被用户中断"
 msgstr ""
 
-msgid "全项目辅助文件"
-msgstr ""
-
-msgid "辅助文件 + 输出"
-msgstr ""
-
-msgid "辅助文件"
-msgstr ""
-
-msgid "清理完成"
-msgstr ""
-
-msgid "方式"
-msgstr ""
-
-msgid "已删除文件"
+msgid "…（前文已截断）\n"
 msgstr ""
 
 #, python-format
-msgid "%(n)s 个"
-msgstr ""
-
-msgid "对应文件夹"
-msgstr ""
-
-msgid "、"
-msgstr ""
-
-#, python-format
-msgid "%(n)s 个（%(names)s）"
-msgstr ""
-
-msgid "用时"
-msgstr ""
-
-msgid "失败"
-msgstr ""
-
-#, python-format
-msgid "（%(n)s 种）"
-msgstr ""
-
-msgid "开始投稿包处理"
-msgstr ""
-
-msgid "处理类型"
-msgstr ""
-
-msgid "EM 投稿包"
-msgstr ""
-
-msgid "普通投稿包"
-msgstr ""
-
-msgid "主文件名"
-msgstr ""
-
-msgid "编译程序"
-msgstr ""
-
-msgid "扫描解析"
-msgstr ""
-
-msgid "计数：c 字符 / f 文件 / p 宏包"
-msgstr ""
-
-msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
-msgstr ""
-
-#, python-format
-msgid "其余 %(n)s 项见诊断日志"
-msgstr ""
-
-#, python-format
-msgid " 等 %(n)s 项"
-msgstr ""
-
-msgid "打包告警"
-msgstr ""
-
-msgid "编译结束"
-msgstr ""
-
-#, python-format
-msgid "通过 · %(engine)s"
-msgstr ""
-
-#, python-format
-msgid "通过 · %(engine)s · %(pages)s 页"
-msgstr ""
-
-msgid "验证复编"
-msgstr ""
-
-msgid "复编轮数"
-msgstr ""
-
-#, python-format
-msgid "%(n)s 轮"
-msgstr ""
-
-msgid "引擎版本"
-msgstr ""
-
-msgid "警告问题"
-msgstr ""
-
-msgid "报错问题"
-msgstr ""
-
-msgid "未定义引用"
-msgstr ""
-
-msgid "未定义文献"
-msgstr ""
-
-msgid "开始验证复编"
-msgstr ""
-
-msgid "无法生成投稿包"
-msgstr ""
-
-msgid "主文件"
-msgstr ""
-
-msgid "预期清单"
-msgstr ""
-
-msgid "原因"
-msgstr ""
-
-msgid "可执行命令"
-msgstr ""
-
-msgid "旧包状态"
-msgstr ""
-
-msgid "保留未改动: "
-msgstr ""
-
-msgid "目录下没有可保留的成功 ZIP"
-msgstr ""
-
-msgid "验证复编未通过"
-msgstr ""
-
-msgid "诊断日志"
-msgstr ""
-
-msgid "诊断状态"
-msgstr ""
-
-msgid "诊断不完整，警告计数不可用"
-msgstr ""
-
-msgid "错误"
-msgstr ""
-
-msgid "缺失文件"
-msgstr ""
-
-msgid "保留的旧包"
-msgstr ""
-
-msgid "本次未发布新包；目录下没有可保留的成功 ZIP"
-msgstr ""
-
-msgid "保留的旧指南"
-msgstr ""
-
-msgid "EM 投稿包已生成"
-msgstr ""
-
-msgid "投稿包已生成"
-msgstr ""
-
-msgid "包路径"
-msgstr ""
-
-#, python-format
-msgid "%(n)s 个文件"
-msgstr ""
-
-#, python-format
-msgid "PDF %(n)s 页"
-msgstr ""
-
-msgid "包信息"
-msgstr ""
-
-#, python-format
-msgid "体积 %(size)s MB (%(detail)s)"
-msgstr ""
-
-msgid "，"
-msgstr ""
-
-msgid "上传指南"
-msgstr ""
-
-msgid "…（完整值见日志）"
-msgstr ""
-
-msgid "PDF 产物"
-msgstr ""
-
-msgid "源码包不附编译 PDF"
-msgstr ""
-
-#, python-format
-msgid "未找到 %(p)s，包内不带 PDF；建议先编译再打包"
-msgstr ""
-
-msgid "PDF 一致性"
-msgstr ""
-
-#, python-format
-msgid "PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。"
-msgstr ""
-
-msgid "产物检查"
-msgstr ""
-
-msgid "通过：.fls 齐全，PDF 不旧于入包源码"
-msgstr ""
-
-#, python-format
-msgid "%(n)s 项（已自动处理）"
-msgstr ""
-
-msgid "等"
-msgstr ""
-
-#, python-format
-msgid "%(shown)s（已在提交副本中注释，无需手改）"
-msgstr ""
-
-msgid "导言区"
-msgstr ""
-
-msgid "打包耗时"
-msgstr ""
-
-msgid "开始强制编译"
-msgstr ""
-
-msgid "开始预处理"
-msgstr ""
-
-msgid "源文件未变，复用上次编译产物"
-msgstr ""
-
-msgid "开始后处理"
-msgstr ""
-
-#, python-format
-msgid "原生目录构建：辅助文件直接写入 %(d)s"
-msgstr ""
-
-msgid "未检测到已有辅助文件，进行初始化"
-msgstr ""
-
-#, python-format
-msgid "已检测到 %(n)s 个已有辅助文件"
-msgstr ""
-
-msgid "没有检测到可迁移的辅助文件"
-msgstr ""
-
-#, python-format
-msgid "已移动 %(n)s 个辅助文件到项目根目录"
-msgstr ""
-
-msgid "无法读取编译产物: "
-msgstr ""
-
-msgid "PDF / synctex"
-msgstr ""
-
-#, python-format
-msgid "输出目录与辅助目录相同，%(p)s 已在目标位置，跳过归档"
-msgstr ""
-
-#, python-format
-msgid "归档 %(p)s 到输出目录..."
-msgstr ""
-
-msgid "移动辅助文件到辅助目录..."
-msgstr ""
-
-msgid "编译产物未能完整归档: "
-msgstr ""
-
-#, python-format
-msgid "编译产物归档失败：%(p)s 仍留在 %(s)s（可能被占用或目录不可写）"
-msgstr ""
-
-msgid "本轮编译没有生成新 PDF: "
-msgstr ""
-
-msgid "输出目录里没有 PDF（编译可能未产出页面）"
-msgstr ""
-
-msgid "PDF 是空文件"
-msgstr ""
-
-msgid "PDF 文件内容不是有效的 PDF（可能被其他程序覆盖）"
-msgstr ""
-
-msgid "PDF 没有页面（文档为空或只含不可排版内容）"
-msgstr ""
-
-msgid "PDF 结构损坏，无法解析"
-msgstr ""
-
-msgid "PDF 无法读取（可能被占用）"
-msgstr ""
-
-msgid "PDF 校验失败"
-msgstr ""
-
-#, python-format
-msgid "编译产物校验失败: %(p)s（%(r)s）"
-msgstr ""
-
-#, python-format
-msgid "提示：输出目录里缺少 SyncTeX 定位文件（%(n)s.synctex 或 .synctex.gz），编辑器将无法反向跳转"
-msgstr ""
-
-#, python-format
-msgid "检测到 %(e)s 个错误，详见编译日志中的 ERROR 条目。"
-msgstr ""
-
-msgid "编译前检查提示"
-msgstr ""
-
-msgid "编译前检查发现阻断性问题，已停止编译"
-msgstr ""
-
-msgid "确认无误时可在配置中设 [preflight] enabled = false 跳过检查"
-msgstr ""
-
-msgid "SyncTeX 已关闭：本次不生成 .synctex.gz，编辑器将无法正/反向跳转"
-msgstr ""
-
-msgid "无法清除旧 SyncTeX: "
-msgstr ""
-
-#, python-format
-msgid "根目录 %(f)s 与辅助目录同名但内容不同，已保留（疑似手写样式文件）"
-msgstr ""
-
-#, python-format
-msgid "清理根目录残留的辅助文件: %(f)s"
-msgstr ""
-
-#, python-format
-msgid "检测到 %(n)s 个被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建。"
-msgstr ""
-
-msgid "源文件与上次编译一致，已跳过编译（如需强制重新编译请加 [bold cyan]-f[/bold cyan]）。"
-msgstr ""
-
-#, python-format
-msgid "当前 PDF：%(p)s"
-msgstr ""
-
-msgid "警告：检测到上次编译可能被中断，辅助文件可能不完整。"
-msgstr ""
-
-msgid "建议先运行 [bold cyan]pytexmk -c[/bold cyan] 清理后再重试。"
-msgstr ""
-
-#, python-format
-msgid "%(path)s.%(key)s: 未知配置项"
-msgstr ""
-
-#, python-format
-msgid "%(path)s: 期望布尔值，实际 %(type)s"
-msgstr ""
-
-#, python-format
-msgid "%(path)s: 期望配置段（表），实际 %(type)s"
-msgstr ""
-
-#, python-format
-msgid "%(path)s: 期望数字，实际 %(type)s"
-msgstr ""
-
-#, python-format
-msgid "%(path)s: 期望字符串，实际 %(type)s"
-msgstr ""
-
-#, python-format
-msgid "%(path)s: 期望列表，实际 %(type)s"
-msgstr ""
-
-msgid "配置来源"
-msgstr ""
-
-msgid "用户: "
-msgstr ""
-
-msgid "项目: "
-msgstr ""
-
-msgid "合并后的配置"
-msgstr ""
-
-#, python-format
-msgid "build.%(key)s: 不支持取值 %(value)r，可选 %(allowed)s"
-msgstr ""
-
-msgid "build.extra_args: 列表元素必须全部是字符串"
-msgstr ""
-
-#, python-format
-msgid "index.glossaries_tool: 不支持取值 %(value)r，可选 ['makeindex', 'makeglossaries']"
-msgstr ""
-
-#, python-format
-msgid "subprojects: 期望配置段（表），实际 %(type)s"
-msgstr ""
-
-#, python-format
-msgid "subprojects.%(name)s: 路径不能为空"
-msgstr ""
-
-#, python-format
-msgid "subprojects.%(name)s: 期望相对路径字符串或带 path 的表，实际 %(type)s"
-msgstr ""
-
-#, python-format
-msgid "%(path)s: 配置无法解析（%(reason)s）"
-msgstr ""
-
-msgid "配置校验失败"
-msgstr ""
-
-msgid "有效配置"
-msgstr ""
-
-msgid "输出文件名"
-msgstr ""
-
-msgid "shell-escape"
-msgstr ""
-
-msgid "编译器"
-msgstr ""
-
-msgid "原生目录构建"
-msgstr ""
-
-msgid "两段式搬运"
-msgstr ""
-
-msgid "目录"
-msgstr ""
-
-msgid "最大编译轮次"
-msgstr ""
-
-msgid "SyncTeX"
-msgstr ""
-
-msgid "开启"
-msgstr ""
-
-msgid "关闭"
-msgstr ""
-
-msgid "额外参数"
-msgstr ""
-
-msgid "编译前检查"
-msgstr ""
-
-msgid "草稿模式"
-msgstr ""
-
-msgid "是"
-msgstr ""
-
-msgid "否"
-msgstr ""
-
-msgid "编译后预览"
-msgstr ""
-
-msgid "安静模式"
-msgstr ""
-
-#, python-format
-msgid "保留导言区：%(v)s"
-msgstr ""
-
-msgid "投稿目录"
-msgstr ""
-
-msgid "最终 PDF"
-msgstr ""
-
-msgid "参数优先级：命令行 > 项目 .pytexmkrc > 用户 ~/.pytexmkrc > 内置默认；主文件魔法注释仅覆盖引擎等少数项"
+msgid "批处理 worker 失败，回退子进程: %(e)s"
 msgstr ""
 
 msgid "可运行 pytexmk -ls 查看完整子项目别名"
@@ -599,6 +100,177 @@ msgstr ""
 msgid "通过配置文件设置 glossaries 工具为: "
 msgstr ""
 
+msgid "开始强制编译"
+msgstr ""
+
+msgid "开始预处理"
+msgstr ""
+
+msgid "源文件未变，复用上次编译产物"
+msgstr ""
+
+msgid "开始后处理"
+msgstr ""
+
+#, python-format
+msgid "原生目录构建：辅助文件直接写入 %(d)s"
+msgstr ""
+
+msgid "未检测到已有辅助文件，进行初始化"
+msgstr ""
+
+#, python-format
+msgid "已检测到 %(n)s 个已有辅助文件"
+msgstr ""
+
+msgid "没有检测到可迁移的辅助文件"
+msgstr ""
+
+#, python-format
+msgid "已移动 %(n)s 个辅助文件到项目根目录"
+msgstr ""
+
+#, python-format
+msgid "检测到 %(e)s 个错误，详见编译日志中的 ERROR 条目。"
+msgstr ""
+
+msgid "编译前检查提示"
+msgstr ""
+
+msgid "编译前检查发现阻断性问题，已停止编译"
+msgstr ""
+
+msgid "确认无误时可在配置中设 [preflight] enabled = false 跳过检查"
+msgstr ""
+
+msgid "SyncTeX 已关闭：本次不生成 .synctex.gz，编辑器将无法正/反向跳转"
+msgstr ""
+
+#, python-format
+msgid "检测到 %(n)s 个被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建。"
+msgstr ""
+
+msgid "源文件与上次编译一致，已跳过编译（如需强制重新编译请加 [bold cyan]-f[/bold cyan]）。"
+msgstr ""
+
+#, python-format
+msgid "当前 PDF：%(p)s"
+msgstr ""
+
+msgid "警告：检测到上次编译可能被中断，辅助文件可能不完整。"
+msgstr ""
+
+msgid "建议先运行 [bold cyan]pytexmk -c[/bold cyan] 清理后再重试。"
+msgstr ""
+
+msgid "全项目辅助文件 + 输出"
+msgstr ""
+
+msgid "全项目辅助文件"
+msgstr ""
+
+msgid "辅助文件 + 输出"
+msgstr ""
+
+msgid "辅助文件"
+msgstr ""
+
+msgid "清理完成"
+msgstr ""
+
+msgid "方式"
+msgstr ""
+
+msgid "已删除文件"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 个"
+msgstr ""
+
+msgid "对应文件夹"
+msgstr ""
+
+msgid "、"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 个（%(names)s）"
+msgstr ""
+
+msgid "用时"
+msgstr ""
+
+msgid "失败"
+msgstr ""
+
+msgid "主项目"
+msgstr ""
+
+#, python-format
+msgid "子项目 · %(name)s"
+msgstr ""
+
+#, python-format
+msgid "批处理 worker 执行异常，未完成任务回退: %(e)s"
+msgstr ""
+
+#, python-format
+msgid "子项目 %(name)s 回退执行异常"
+msgstr ""
+
+msgid "未收到子进程结果"
+msgstr ""
+
+#, python-format
+msgid "开始批量编译 · %(n)s 项 · 并发 %(j)s"
+msgstr ""
+
+#, python-format
+msgid "批处理 worker 不可用，回退一次性子进程: %(e)s"
+msgstr ""
+
+#, python-format
+msgid "子项目 %(name)s 编译异常"
+msgstr ""
+
+msgid "成功"
+msgstr ""
+
+msgid "批量编译完成"
+msgstr ""
+
+msgid "PyTeXMK 批量编译汇总"
+msgstr ""
+
+msgid "项目"
+msgstr ""
+
+msgid "运行时长"
+msgstr ""
+
+msgid "统计项"
+msgstr ""
+
+msgid "数值"
+msgstr ""
+
+msgid "编译失败"
+msgstr ""
+
+msgid "诊断日志"
+msgstr ""
+
+msgid "错误"
+msgstr ""
+
+msgid "未找到主文件或子项目，无法批量编译"
+msgstr ""
+
+#, python-format
+msgid "开始批量编译 · %(n)s 项"
+msgstr ""
+
 msgid "配置文件类型"
 msgstr ""
 
@@ -642,6 +314,327 @@ msgstr ""
 msgid "[yellow]无法写入根 .pytexmkrc ，子项目清单仅在本次运行中有效[/yellow]"
 msgstr ""
 
+msgid "报告导出失败"
+msgstr ""
+
+msgid "缺少/未写入"
+msgstr ""
+
+msgid "无法确定主文件，不能定位最近一次编译日志"
+msgstr ""
+
+#, python-format
+msgid "无法从最近一次编译日志生成报告: %(r)s"
+msgstr ""
+
+msgid "诊断报告已生成"
+msgstr ""
+
+msgid "JSON 报告"
+msgstr ""
+
+msgid "Markdown 报告"
+msgstr ""
+
+msgid "watch 模式逐项目监听；--jobs 仅用于一次性 -ap 批量编译"
+msgstr ""
+
+msgid "监视中：修改源文件后自动重编译（Ctrl+C 退出）"
+msgstr ""
+
+msgid "已退出监视模式"
+msgstr ""
+
+msgid "监视编译发生文件系统错误: "
+msgstr ""
+
+msgid "编译期间检测到新的源文件变化，立即重新编译…"
+msgstr ""
+
+msgid "检测到源文件变化，重新编译…"
+msgstr ""
+
+msgid "配置来源"
+msgstr ""
+
+msgid "用户: "
+msgstr ""
+
+msgid "项目: "
+msgstr ""
+
+msgid "合并后的配置"
+msgstr ""
+
+msgid "配置校验失败"
+msgstr ""
+
+msgid "有效配置"
+msgstr ""
+
+msgid "输出文件名"
+msgstr ""
+
+msgid "主文件"
+msgstr ""
+
+msgid "shell-escape"
+msgstr ""
+
+msgid "编译器"
+msgstr ""
+
+msgid "原生目录构建"
+msgstr ""
+
+msgid "两段式搬运"
+msgstr ""
+
+msgid "目录"
+msgstr ""
+
+msgid "最大编译轮次"
+msgstr ""
+
+msgid "SyncTeX"
+msgstr ""
+
+msgid "开启"
+msgstr ""
+
+msgid "关闭"
+msgstr ""
+
+msgid "额外参数"
+msgstr ""
+
+msgid "编译前检查"
+msgstr ""
+
+msgid "草稿模式"
+msgstr ""
+
+msgid "是"
+msgstr ""
+
+msgid "否"
+msgstr ""
+
+msgid "编译后预览"
+msgstr ""
+
+msgid "安静模式"
+msgstr ""
+
+#, python-format
+msgid "保留导言区：%(v)s"
+msgstr ""
+
+msgid "投稿目录"
+msgstr ""
+
+msgid "最终 PDF"
+msgstr ""
+
+msgid "参数优先级：命令行 > 项目 .pytexmkrc > 用户 ~/.pytexmkrc > 内置默认；主文件魔法注释仅覆盖引擎等少数项"
+msgstr ""
+
+msgid "开始验证复编"
+msgstr ""
+
+#, python-format
+msgid "（%(n)s 种）"
+msgstr ""
+
+msgid "扫描解析"
+msgstr ""
+
+msgid "计数：c 字符 / f 文件 / p 宏包"
+msgstr ""
+
+msgid "pdflatex 无法处理以下内容（逐字位置与全部计数见诊断日志）"
+msgstr ""
+
+#, python-format
+msgid "其余 %(n)s 项见诊断日志"
+msgstr ""
+
+msgid "开始投稿包处理"
+msgstr ""
+
+msgid "处理类型"
+msgstr ""
+
+msgid "EM 投稿包"
+msgstr ""
+
+msgid "普通投稿包"
+msgstr ""
+
+msgid "主文件名"
+msgstr ""
+
+msgid "编译程序"
+msgstr ""
+
+#, python-format
+msgid " 等 %(n)s 项"
+msgstr ""
+
+msgid "打包告警"
+msgstr ""
+
+msgid "未定义引用"
+msgstr ""
+
+msgid "未定义文献"
+msgstr ""
+
+msgid "编译结束"
+msgstr ""
+
+#, python-format
+msgid "通过 · %(engine)s"
+msgstr ""
+
+#, python-format
+msgid "通过 · %(engine)s · %(pages)s 页"
+msgstr ""
+
+msgid "验证复编"
+msgstr ""
+
+msgid "复编轮数"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 轮"
+msgstr ""
+
+msgid "引擎版本"
+msgstr ""
+
+msgid "警告问题"
+msgstr ""
+
+msgid "报错问题"
+msgstr ""
+
+msgid "诊断状态"
+msgstr ""
+
+msgid "诊断不完整，警告计数不可用"
+msgstr ""
+
+msgid "无法生成投稿包"
+msgstr ""
+
+msgid "预期清单"
+msgstr ""
+
+msgid "原因"
+msgstr ""
+
+msgid "可执行命令"
+msgstr ""
+
+msgid "旧包状态"
+msgstr ""
+
+msgid "保留未改动: "
+msgstr ""
+
+msgid "目录下没有可保留的成功 ZIP"
+msgstr ""
+
+msgid "验证复编未通过"
+msgstr ""
+
+msgid "缺失文件"
+msgstr ""
+
+msgid "保留的旧包"
+msgstr ""
+
+msgid "本次未发布新包；目录下没有可保留的成功 ZIP"
+msgstr ""
+
+msgid "保留的旧指南"
+msgstr ""
+
+msgid "PDF 产物"
+msgstr ""
+
+msgid "源码包不附编译 PDF"
+msgstr ""
+
+#, python-format
+msgid "未找到 %(p)s，包内不带 PDF；建议先编译再打包"
+msgstr ""
+
+msgid "PDF 一致性"
+msgstr ""
+
+#, python-format
+msgid "PDF 早于 %(n)s 个包内文件（如 %(f)s），建议重编译后再重新打包。"
+msgstr ""
+
+msgid "产物检查"
+msgstr ""
+
+msgid "通过：.fls 齐全，PDF 不旧于入包源码"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 项（已自动处理）"
+msgstr ""
+
+msgid "等"
+msgstr ""
+
+#, python-format
+msgid "%(shown)s（已在提交副本中注释，无需手改）"
+msgstr ""
+
+msgid "导言区"
+msgstr ""
+
+msgid "EM 投稿包已生成"
+msgstr ""
+
+msgid "投稿包已生成"
+msgstr ""
+
+msgid "包路径"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 个文件"
+msgstr ""
+
+#, python-format
+msgid "PDF %(n)s 页"
+msgstr ""
+
+msgid "包信息"
+msgstr ""
+
+#, python-format
+msgid "体积 %(size)s MB (%(detail)s)"
+msgstr ""
+
+msgid "，"
+msgstr ""
+
+msgid "上传指南"
+msgstr ""
+
+msgid "…（完整值见日志）"
+msgstr ""
+
+msgid "打包耗时"
+msgstr ""
+
 #, python-format
 msgid "运行 %(n)s 次 %(engine)s 成功"
 msgstr ""
@@ -668,43 +661,51 @@ msgstr ""
 msgid "日志路径"
 msgstr ""
 
-msgid "无法确定主文件，不能定位最近一次编译日志"
+msgid "子项目数量"
+msgstr ""
+
+msgid "扫描深度"
+msgstr ""
+
+msgid "歧义主文件"
+msgstr ""
+
+msgid "自动新增"
+msgstr ""
+
+msgid "手写保留"
+msgstr ""
+
+msgid "失效淘汰"
+msgstr ""
+
+msgid "配置文件"
+msgstr ""
+
+msgid "保留"
+msgstr ""
+
+msgid "自动"
+msgstr ""
+
+msgid "未识别主文件"
+msgstr ""
+
+msgid "无主文件"
+msgstr ""
+
+msgid "歧义"
+msgstr ""
+
+msgid "子项目清单已扫描"
 msgstr ""
 
 #, python-format
-msgid "无法从最近一次编译日志生成报告: %(r)s"
-msgstr ""
-
-msgid "诊断报告已生成"
-msgstr ""
-
-msgid "JSON 报告"
-msgstr ""
-
-msgid "Markdown 报告"
-msgstr ""
-
-msgid "watch 模式逐项目监听；--jobs 仅用于一次性 -ap 批量编译"
+msgid "编译示例: pytexmk -s %(label)s"
 msgstr ""
 
 #, python-format
-msgid "子项目 · %(name)s"
-msgstr ""
-
-#, python-format
-msgid "开始批量编译 · %(n)s 项"
-msgstr ""
-
-msgid "监视中：修改源文件后自动重编译（Ctrl+C 退出）"
-msgstr ""
-
-msgid "已退出监视模式"
-msgstr ""
-
-msgid "编译期间检测到新的源文件变化，立即重新编译…"
-msgstr ""
-
-msgid "检测到源文件变化，重新编译…"
+msgid "已清理 %(n)s 个无效子项目别名: %(items)s"
 msgstr ""
 
 #, python-format
@@ -714,42 +715,121 @@ msgstr ""
 msgid "[bold green]PyTeXMK 开始运行...[/bold green]"
 msgstr ""
 
-msgid "主项目"
+#, python-format
+msgid "%(path)s.%(key)s: 未知配置项"
 msgstr ""
 
 #, python-format
-msgid "开始批量编译 · %(n)s 项 · 并发 %(j)s"
+msgid "%(path)s: 期望布尔值，实际 %(type)s"
 msgstr ""
 
-msgid "未收到子进程结果"
+#, python-format
+msgid "%(path)s: 期望配置段（表），实际 %(type)s"
 msgstr ""
 
-msgid "未找到主文件或子项目，无法批量编译"
+#, python-format
+msgid "%(path)s: 期望数字，实际 %(type)s"
 msgstr ""
 
-msgid "成功"
+#, python-format
+msgid "%(path)s: 期望字符串，实际 %(type)s"
 msgstr ""
 
-msgid "批量编译完成"
+#, python-format
+msgid "%(path)s: 期望列表，实际 %(type)s"
 msgstr ""
 
-msgid "PyTeXMK 批量编译汇总"
+#, python-format
+msgid "build.%(key)s: 不支持取值 %(value)r，可选 %(allowed)s"
 msgstr ""
 
-msgid "项目"
+msgid "build.extra_args: 列表元素必须全部是字符串"
 msgstr ""
 
-msgid "运行时长"
+#, python-format
+msgid "index.glossaries_tool: 不支持取值 %(value)r，可选 ['makeindex', 'makeglossaries']"
 msgstr ""
 
-msgid "统计项"
+#, python-format
+msgid "subprojects: 期望配置段（表），实际 %(type)s"
 msgstr ""
 
-msgid "数值"
+#, python-format
+msgid "subprojects.%(name)s: 路径不能为空"
 msgstr ""
 
-msgid "编译失败"
+#, python-format
+msgid "subprojects.%(name)s: 期望相对路径字符串或带 path 的表，实际 %(type)s"
 msgstr ""
 
-msgid "PyTeXMK 已被用户中断"
+#, python-format
+msgid "%(path)s: 配置无法解析（%(reason)s）"
 msgstr ""
+
+msgid "无法读取编译产物: "
+msgstr ""
+
+msgid "PDF / synctex"
+msgstr ""
+
+#, python-format
+msgid "输出目录与辅助目录相同，%(p)s 已在目标位置，跳过归档"
+msgstr ""
+
+#, python-format
+msgid "归档 %(p)s 到输出目录..."
+msgstr ""
+
+msgid "移动辅助文件到辅助目录..."
+msgstr ""
+
+msgid "编译产物未能完整归档: "
+msgstr ""
+
+#, python-format
+msgid "编译产物归档失败：%(p)s 仍留在 %(s)s（可能被占用或目录不可写）"
+msgstr ""
+
+msgid "本轮编译没有生成新 PDF: "
+msgstr ""
+
+msgid "输出目录里没有 PDF（编译可能未产出页面）"
+msgstr ""
+
+msgid "PDF 是空文件"
+msgstr ""
+
+msgid "PDF 文件内容不是有效的 PDF（可能被其他程序覆盖）"
+msgstr ""
+
+msgid "PDF 没有页面（文档为空或只含不可排版内容）"
+msgstr ""
+
+msgid "PDF 结构损坏，无法解析"
+msgstr ""
+
+msgid "PDF 无法读取（可能被占用）"
+msgstr ""
+
+msgid "PDF 校验失败"
+msgstr ""
+
+#, python-format
+msgid "编译产物校验失败: %(p)s（%(r)s）"
+msgstr ""
+
+#, python-format
+msgid "提示：输出目录里缺少 SyncTeX 定位文件（%(n)s.synctex 或 .synctex.gz），编辑器将无法反向跳转"
+msgstr ""
+
+msgid "无法清除旧 SyncTeX: "
+msgstr ""
+
+#, python-format
+msgid "根目录 %(f)s 与辅助目录同名但内容不同，已保留（疑似手写样式文件）"
+msgstr ""
+
+#, python-format
+msgid "清理根目录残留的辅助文件: %(f)s"
+msgstr ""
+

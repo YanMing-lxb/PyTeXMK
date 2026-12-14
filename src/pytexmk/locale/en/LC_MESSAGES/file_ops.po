@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -16,7 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgid "删除成功: "
 msgstr "Delete successful: "
@@ -30,6 +30,10 @@ msgstr "Source directory does not exist; skipping move: "
 msgid "源与目标为同一文件，跳过搬移: "
 msgstr "Source and target are the same file; skipping move: "
 
+#, python-format
+msgid "临时文件未能清理: %(p)s"
+msgstr "Temporary file could not be cleaned up: %(p)s"
+
 msgid "移动失败: "
 msgstr "Move failed: "
 
@@ -38,4 +42,8 @@ msgstr "Rollback failed; check manually: "
 
 msgid "移动成功: "
 msgstr "Move successful: "
+
+#, python-format
+msgid "源目录不存在，跳过搬移: %(p)s"
+msgstr "Source directory does not exist; moving skipped: %(p)s"
 

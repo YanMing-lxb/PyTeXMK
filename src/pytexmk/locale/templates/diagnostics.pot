@@ -6,16 +6,85 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Project-Id-Version: PyTeXMK 1.2.19\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "开始强制编译"
+msgstr ""
+
+msgid "开始预处理"
+msgstr ""
+
+msgid "源文件未变，复用上次编译产物"
+msgstr ""
+
+msgid "开始后处理"
+msgstr ""
+
+#, python-format
+msgid "原生目录构建：辅助文件直接写入 %(d)s"
+msgstr ""
+
+msgid "未检测到已有辅助文件，进行初始化"
+msgstr ""
+
+#, python-format
+msgid "已检测到 %(n)s 个已有辅助文件"
+msgstr ""
+
+msgid "没有检测到可迁移的辅助文件"
+msgstr ""
+
+#, python-format
+msgid "已移动 %(n)s 个辅助文件到项目根目录"
+msgstr ""
+
+#, python-format
+msgid "检测到 %(e)s 个错误，详见编译日志中的 ERROR 条目。"
+msgstr ""
+
+msgid "编译前检查提示"
+msgstr ""
+
+msgid "编译前检查发现阻断性问题，已停止编译"
+msgstr ""
+
+msgid "确认无误时可在配置中设 [preflight] enabled = false 跳过检查"
+msgstr ""
+
+msgid "SyncTeX 已关闭：本次不生成 .synctex.gz，编辑器将无法正/反向跳转"
+msgstr ""
+
+#, python-format
+msgid "检测到 %(n)s 个被中断的编译留下的损坏辅助文件，已删除并将在本次编译中重建。"
+msgstr ""
+
+msgid "源文件与上次编译一致，已跳过编译（如需强制重新编译请加 [bold cyan]-f[/bold cyan]）。"
+msgstr ""
+
+#, python-format
+msgid "当前 PDF：%(p)s"
+msgstr ""
+
+msgid "警告：检测到上次编译可能被中断，辅助文件可能不完整。"
+msgstr ""
+
+msgid "建议先运行 [bold cyan]pytexmk -c[/bold cyan] 清理后再重试。"
+msgstr ""
+
+msgid "日志在写出 PDF 前就结束了，编译进程可能被中断（临时目录不可写、PDF 被占用或进程被结束）"
+msgstr ""
+
+msgid "无法生成失败诊断：未找到可读的编译日志。"
+msgstr ""
 
 msgid "无法生成失败诊断，请直接查看日志: "
 msgstr ""
@@ -31,9 +100,6 @@ msgstr ""
 msgid "编译失败，但日志里没有解析出 error 条目"
 msgstr ""
 
-msgid "日志在写出 PDF 前就结束了，编译进程可能被中断（临时目录不可写、PDF 被占用或进程被结束）"
-msgstr ""
-
 msgid "完整日志: "
 msgstr ""
 
@@ -46,5 +112,53 @@ msgstr ""
 
 #, python-format
 msgid "另有 %(n)s 条排版提示（多为 Overfull/Underfull box）"
+msgstr ""
+
+msgid "…（前文已截断）\n"
+msgstr ""
+
+msgid "失败诊断生成失败"
+msgstr ""
+
+#, python-format
+msgid "未找到可读的编译日志: %(log)s"
+msgstr ""
+
+msgid "报告写入失败"
+msgstr ""
+
+msgid "成功摘要生成失败"
+msgstr ""
+
+#, python-format
+msgid ""
+"pytexlogs 配置字段 %(fields)s 不参与 PyTeXMK 构建摘要；ignore 与摘要版式字段经库 pipeline_kwargs() 归一，severity/fail_on/baseline/预算阈值归独立 "
+"CLI 门禁解读"
+msgstr ""
+
+#, python-format
+msgid "pytexlogs 项目配置非法，按默认行为诊断: %(e)s"
+msgstr ""
+
+#, python-format
+msgid "pytexlogs 项目配置加载异常，按默认行为诊断: %(e)s"
+msgstr ""
+
+msgid "TeX Live / 其他"
+msgstr ""
+
+msgid "未知"
+msgstr ""
+
+msgid "未找到引擎"
+msgstr ""
+
+msgid "编译进程退出码 "
+msgstr ""
+
+msgid "验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）"
+msgstr ""
+
+msgid "主入口缺失: "
 msgstr ""
 

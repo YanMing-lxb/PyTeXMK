@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -16,19 +16,25 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "运行命令: "
+msgstr "Run command: "
 
 #, python-format
 msgid "正在%(prog)s…"
 msgstr "Running %(prog)s..."
+
+msgid "执行命令"
+msgstr "external command"
 
 #, python-format
 msgid "系统临时目录不可写，本次编译改用 %(dir)s"
 msgstr "The system temp directory is not writable; using %(dir)s for this build"
 
 #, python-format
-msgid "[√] 运行 %(prog)s 成功 [time](耗时: %(dur)s)[/]"
-msgstr "[√] Ran %(prog)s successfully [time](took: %(dur)s)[/]"
+msgid "[√] 运行 %(prog)s 成功 (耗时: %(dur)s)"
+msgstr "[OK] %(prog)s finished successfully (took: %(dur)s)"
 
 #, python-format
 msgid "%(prog)s 无法启动: %(err)s"
@@ -38,25 +44,31 @@ msgid "无法发布重定向输出: "
 msgstr "Failed to redirect output: "
 
 #, python-format
-msgid "已 %(sec)d 秒没有输出，%(prog)s 仍在运行（加 -nq 可看实时日志）"
-msgstr "No output for %(sec)d seconds; %(prog)s is still running (add -nq for live logs)"
-
-#, python-format
-msgid "%(prog)s 已结束，但输出管道仍未关闭（可能派生了后台进程），已停止等待；后续输出可能未收集"
-msgstr ""
-"%(prog)s exited, but the output pipe did not close (a background process may have spawned); stopped waiting; later "
-"output may be missing%(prog)s has exited, but its output pipe is still open (a spawned process may hold it); stopped "
-"waiting, later output may be incomplete"
-
-#, python-format
-msgid "[yellow]收到中断信号，正在终止 %(prog)s...[/yellow]"
-msgstr "[yellow]Interrupt signal received, terminating %(prog)s...[/yellow]"
-
-#, python-format
 msgid "%(prog)s 编译失败, 请查看日志文件以获取详细信息: %(log)s"
 msgstr "%(prog)s compilation failed, see the log file for details: %(log)s"
 
 #, python-format
 msgid "%(prog)s 执行失败 (退出码 %(code)s)"
 msgstr "%(prog)s failed (exit code %(code)s)"
+
+#, python-format
+msgid "%(prog)s: 子进程已退出但输出管道未关闭，停止等待"
+msgstr "%(prog)s: subprocess exited but the output pipe stayed open; stopping wait"
+
+#, python-format
+msgid "%(prog)s 已结束，但输出管道仍未关闭（可能派生了后台进程），已停止等待；后续输出可能未收集"
+msgstr ""
+"%(prog)s finished, but its output pipe is still open (a background "
+"process may have been spawned); waiting stopped, later output may be "
+"missing"
+
+#, python-format
+msgid "已 %(sec)d 秒没有输出，%(prog)s 仍在运行（加 -nq 可看实时日志）"
+msgstr ""
+"No output for %(sec)d s; %(prog)s still running (use -nq to see the live "
+"log)"
+
+#, python-format
+msgid "收到中断信号，正在终止 %(prog)s..."
+msgstr "Interrupt signal received; terminating %(prog)s..."
 

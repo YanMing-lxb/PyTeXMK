@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.3.4\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: 2026-09-18 16:21+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -16,22 +16,55 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
-
-msgid "project_scan.exclude 只接受目录名，已按 basename 处理: "
-msgstr "project_scan.exclude accepts directory names only; treated as basename: "
+"Generated-By: Babel 2.19.0\n"
 
 #, python-format
-msgid "子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: "
-msgstr ""
-"Subproject label %(name)s conflicts with the scanned path; keeping the "
-"manual alias: "
+msgid "运行 %(n)s 次 %(engine)s 成功"
+msgstr "%(engine)s succeeded after %(n)s run(s)"
 
-msgid "写入子项目清单失败: "
-msgstr "Failed to write subproject list: "
+#, python-format
+msgid " (耗时: %(sec)s)"
+msgstr " (took %(sec)s)"
 
-msgid "子项目清单已扫描"
-msgstr "Subproject list scanned"
+msgid "开始预处理"
+msgstr "Preprocessing started"
+
+msgid "项目路径"
+msgstr "Project path"
+
+msgid "主文件名"
+msgstr "Main file"
+
+msgid "编译程序"
+msgstr "Compile program"
+
+msgid "开始编译"
+msgstr "Compilation started"
+
+msgid "开始后处理"
+msgstr "Post-processing started"
+
+msgid "PDF / synctex 到输出目录"
+msgstr "Move PDF / synctex to output directory"
+
+msgid "PDF 到输出目录"
+msgstr "Move PDF to output directory"
+
+msgid "归档文件"
+msgstr "Archive file"
+
+msgid "警告问题"
+msgstr "Warnings"
+
+#, python-format
+msgid "%(n)s 个"
+msgstr "%(n)s item(s)"
+
+msgid "报错问题"
+msgstr "Errors"
+
+msgid "日志路径"
+msgstr "Log path"
 
 msgid "子项目数量"
 msgstr "Subprojects"
@@ -43,13 +76,13 @@ msgid "歧义主文件"
 msgstr "Ambiguous main files"
 
 msgid "自动新增"
-msgstr "Auto added"
+msgstr "Auto-added"
 
 msgid "手写保留"
-msgstr "Manual kept"
+msgstr "Kept manually"
 
 msgid "失效淘汰"
-msgstr "Dropped (stale)"
+msgstr "Dropped stale"
 
 msgid "配置文件"
 msgstr "Config file"
@@ -61,7 +94,7 @@ msgid "自动"
 msgstr "Auto"
 
 msgid "未识别主文件"
-msgstr "No main file detected"
+msgstr "Main file not identified"
 
 msgid "无主文件"
 msgstr "No main file"
@@ -69,11 +102,26 @@ msgstr "No main file"
 msgid "歧义"
 msgstr "Ambiguous"
 
+msgid "子项目清单已扫描"
+msgstr "Subproject list scanned"
+
 #, python-format
 msgid "编译示例: pytexmk -s %(label)s"
-msgstr "Example: pytexmk -s %(label)s"
+msgstr "Compile example: pytexmk -s %(label)s"
 
 #, python-format
 msgid "已清理 %(n)s 个无效子项目别名: %(items)s"
-msgstr "Cleaned %(n)s invalid subproject alias(es): %(items)s"
+msgstr "Removed %(n)s invalid subproject alias(es): %(items)s"
+
+#, python-format
+msgid "子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: "
+msgstr ""
+"Subproject label %(name)s conflicts with the scanned path; keeping the "
+"manual alias: "
+
+msgid "写入子项目清单失败: "
+msgstr "Failed to write subproject list: "
+
+msgid "project_scan.exclude 只接受目录名，已按 basename 处理: "
+msgstr "project_scan.exclude accepts directory names only; treated as basename: "
 

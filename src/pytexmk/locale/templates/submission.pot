@@ -6,16 +6,32 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Project-Id-Version: PyTeXMK 1.2.19\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "未找到 .fls 依赖清单"
+msgstr ""
+
+msgid ".fls 依赖清单为空"
+msgstr ""
+
+msgid ".fls 中没有可识别的项目内 INPUT 记录"
+msgstr ""
+
+msgid ".fls 未覆盖当前主文件"
+msgstr ""
+
+#, python-format
+msgid "原始构建使用 %(log_engine)s，本次打包验证使用 %(engine)s，请确认引擎一致: "
+msgstr ""
 
 msgid "pdflatex 不支持 fontspec（只能用 Xe/LuaLaTeX）；注释该宏包后字体回落到 Computer Modern"
 msgstr ""
@@ -59,26 +75,134 @@ msgstr ""
 msgid "补 \\usepackage{textcomp}"
 msgstr ""
 
-msgid "未找到 .fls 依赖清单"
+msgid "thebibliography（内嵌文献表，无需 .bbl）"
 msgstr ""
 
-msgid ".fls 依赖清单为空"
+msgid "主稿（Manuscript 入口）"
 msgstr ""
 
-msgid ".fls 中没有可识别的项目内 INPUT 记录"
+msgid "章节/独立源文件"
 msgstr ""
 
-msgid ".fls 未覆盖当前主文件"
+msgid "参考文献数据库"
 msgstr ""
 
-#, python-format
-msgid "原始构建使用 %(log_engine)s，本次打包验证使用 %(engine)s，请确认引擎一致: "
+msgid "本次编译生成的参考文献表"
 msgstr ""
 
-msgid "# PyTeXMK 投稿包说明"
+msgid "样式或宏包文件"
+msgstr ""
+
+msgid "符号表/索引产物（官方指南列举）"
+msgstr ""
+
+msgid "索引/术语表产物（官方指南未列举，需核对）"
+msgstr ""
+
+msgid "插图"
+msgstr ""
+
+msgid "随包资源"
+msgstr ""
+
+msgid "# PyTeXMK · Editorial Manager 上传指南"
 msgstr ""
 
 msgid "项目"
+msgstr ""
+
+msgid "通过"
+msgstr ""
+
+msgid "未通过"
+msgstr ""
+
+msgid "本机编译验证"
+msgstr ""
+
+msgid "运行后端"
+msgstr ""
+
+msgid "## 逐文件上传清单（主稿最先，图像最后）"
+msgstr ""
+
+msgid "顺序 | EM 类型 | 文件 | 用途"
+msgstr ""
+
+msgid "## 需核对的文件"
+msgstr ""
+
+msgid "- 以下格式未在 EM 官方 LaTeX 指南中列举（含索引/术语表产物），建议先按 Manuscript 归类，并核对期刊是否允许上传:"
+msgstr ""
+
+msgid "## 上传说明"
+msgstr ""
+
+msgid "- .tex 源文件（主稿与章节）属于 LaTeX source files，按 Manuscript 上传，不要归为 Supplemental。"
+msgstr ""
+
+msgid "- 插图（含作为插图的 PDF）按 Figure 上传；其余源码、文献与样式文件按 Manuscript 上传。"
+msgstr ""
+
+msgid "## 上传方式 A：期刊允许单独提交稿件 PDF"
+msgstr ""
+
+msgid "1. 使用你自己核对过的 PDF 作为 Manuscript 上传。"
+msgstr ""
+
+msgid "2. 按期刊要求上传本 ZIP 中的源文件归档。"
+msgstr ""
+
+msgid "## 上传方式 B：由 EM 编译"
+msgstr ""
+
+msgid "1. 按上表顺序逐文件上传，逐项核对类型与顺序。"
+msgstr ""
+
+msgid "2. 确认主稿与源文件为 Manuscript，图像为 Figure。"
+msgstr ""
+
+msgid "主文件不存在，无法生成 EM 投稿包: "
+msgstr ""
+
+msgid "文件名非法或为系统保留名，未自动改名"
+msgstr ""
+
+msgid "存在无法自动解析的动态路径"
+msgstr ""
+
+msgid "EM 打包缺少必备产物"
+msgstr ""
+
+msgid "文献/索引"
+msgstr ""
+
+msgid "缺少可选日志文件: "
+msgstr ""
+
+msgid "平铺文件名冲突，无法自动消歧"
+msgstr ""
+
+msgid "动态路径无法自动解析: "
+msgstr ""
+
+msgid "（需手工映射到平铺后的文件名）"
+msgstr ""
+
+msgid "含 EM/系统不接受的字符"
+msgstr ""
+
+msgid "系统保留名"
+msgstr ""
+
+msgid "文件不在项目目录内，已跳过: "
+msgstr ""
+
+#, python-format
+msgid "扩展名 %(s)s 不在 EM 常用清单内，上传前请核对期刊是否允许: "
+msgstr ""
+
+msgid "# PyTeXMK 投稿包说明"
 msgstr ""
 
 msgid "字符处理"
@@ -94,9 +218,6 @@ msgid "是"
 msgstr ""
 
 msgid "否"
-msgstr ""
-
-msgid "## 导言区净化"
 msgstr ""
 
 msgid "## pdflatex 兼容性警告"
@@ -115,6 +236,39 @@ msgid "- 以下不兼容宏包仍留在提交副本里，pdflatex 无法编译�
 msgstr ""
 
 msgid "不兼容宏包"
+msgstr ""
+
+msgid "未被当前主稿引用，未打入投稿包: "
+msgstr ""
+
+msgid "主文件不存在，无法生成投稿包: "
+msgstr ""
+
+msgid "TeX Live / 其他"
+msgstr ""
+
+msgid "未知"
+msgstr ""
+
+msgid "未找到引擎"
+msgstr ""
+
+msgid "编译进程退出码 "
+msgstr ""
+
+msgid "验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）"
+msgstr ""
+
+msgid "主入口缺失: "
+msgstr ""
+
+msgid "未定义交叉引用"
+msgstr ""
+
+msgid "未定义文献引用"
+msgstr ""
+
+msgid "## 导言区净化"
 msgstr ""
 
 msgid "## 提交前检查清单"
@@ -179,9 +333,6 @@ msgstr ""
 msgid "# PDF 页数"
 msgstr ""
 
-msgid "未知"
-msgstr ""
-
 msgid "# 编译轮数"
 msgstr ""
 
@@ -206,9 +357,6 @@ msgstr ""
 msgid "- 若期刊只接受 pdflatex：把这些字符改成 ASCII 写法或删除，再重新打包。"
 msgstr ""
 
-msgid "## 产物检查"
-msgstr ""
-
 #, python-format
 msgid "- 依赖清单来自 %(where)s。"
 msgstr ""
@@ -230,9 +378,6 @@ msgstr ""
 msgid "- PDF 不旧于任何入包源文件。"
 msgstr ""
 
-msgid "## 解包验证"
-msgstr ""
-
 msgid "- 候选 ZIP 本机编译验证通过。"
 msgstr ""
 
@@ -251,161 +396,16 @@ msgstr ""
 msgid "- 错误"
 msgstr ""
 
-msgid "- 未定义交叉引用"
-msgstr ""
-
-msgid "- 未定义文献引用"
-msgstr ""
-
 msgid "- 缺失文件"
 msgstr ""
 
+msgid "## 产物检查"
+msgstr ""
+
+msgid "## 解包验证"
+msgstr ""
+
 msgid "## 包内文件"
-msgstr ""
-
-msgid "未被当前主稿引用，未打入投稿包: "
-msgstr ""
-
-msgid "主文件不存在，无法生成投稿包: "
-msgstr ""
-
-msgid "含 EM/系统不接受的字符"
-msgstr ""
-
-msgid "系统保留名"
-msgstr ""
-
-msgid "文件不在项目目录内，已跳过: "
-msgstr ""
-
-msgid "平铺文件名冲突，无法自动消歧"
-msgstr ""
-
-#, python-format
-msgid "扩展名 %(s)s 不在 EM 常用清单内，上传前请核对期刊是否允许: "
-msgstr ""
-
-msgid "文件名非法或为系统保留名，未自动改名"
-msgstr ""
-
-msgid "动态路径无法自动解析: "
-msgstr ""
-
-msgid "（需手工映射到平铺后的文件名）"
-msgstr ""
-
-msgid "thebibliography（内嵌文献表，无需 .bbl）"
-msgstr ""
-
-msgid "主稿（Manuscript 入口）"
-msgstr ""
-
-msgid "章节/独立源文件"
-msgstr ""
-
-msgid "参考文献数据库"
-msgstr ""
-
-msgid "本次编译生成的参考文献表"
-msgstr ""
-
-msgid "样式或宏包文件"
-msgstr ""
-
-msgid "符号表/索引产物（官方指南列举）"
-msgstr ""
-
-msgid "索引/术语表产物（官方指南未列举，需核对）"
-msgstr ""
-
-msgid "插图"
-msgstr ""
-
-msgid "随包资源"
-msgstr ""
-
-msgid "# PyTeXMK · Editorial Manager 上传指南"
-msgstr ""
-
-msgid "通过"
-msgstr ""
-
-msgid "未通过"
-msgstr ""
-
-msgid "本机编译验证"
-msgstr ""
-
-msgid "运行后端"
-msgstr ""
-
-msgid "## 逐文件上传清单（主稿最先，图像最后）"
-msgstr ""
-
-msgid "顺序 | EM 类型 | 文件 | 用途"
-msgstr ""
-
-msgid "## 需核对的文件"
-msgstr ""
-
-msgid "- 以下格式未在 EM 官方 LaTeX 指南中列举（含索引/术语表产物），建议先按 Manuscript 归类，并核对期刊是否允许上传:"
-msgstr ""
-
-msgid "## 上传说明"
-msgstr ""
-
-msgid "- .tex 源文件（主稿与章节）属于 LaTeX source files，按 Manuscript 上传，不要归为 Supplemental。"
-msgstr ""
-
-msgid "- 插图（含作为插图的 PDF）按 Figure 上传；其余源码、文献与样式文件按 Manuscript 上传。"
-msgstr ""
-
-msgid "## 上传方式 A：期刊允许单独提交稿件 PDF"
-msgstr ""
-
-msgid "1. 使用你自己核对过的 PDF 作为 Manuscript 上传。"
-msgstr ""
-
-msgid "2. 按期刊要求上传本 ZIP 中的源文件归档。"
-msgstr ""
-
-msgid "## 上传方式 B：由 EM 编译"
-msgstr ""
-
-msgid "1. 按上表顺序逐文件上传，逐项核对类型与顺序。"
-msgstr ""
-
-msgid "2. 确认主稿与源文件为 Manuscript，图像为 Figure。"
-msgstr ""
-
-msgid "TeX Live / 其他"
-msgstr ""
-
-msgid "未找到引擎"
-msgstr ""
-
-msgid "未定义交叉引用"
-msgstr ""
-
-msgid "未定义文献引用"
-msgstr ""
-
-msgid "编译进程退出码 "
-msgstr ""
-
-msgid "验证构建未生成 PDF（请检查日志中的缺失文件或编译错误）"
-msgstr ""
-
-msgid "主入口缺失: "
-msgstr ""
-
-msgid "# PyTeXMK EM 投稿包诊断日志"
-msgstr ""
-
-msgid "## 验证结论"
-msgstr ""
-
-msgid "- 未执行编译验证。"
 msgstr ""
 
 msgid "- 上传指南"
@@ -414,27 +414,21 @@ msgstr ""
 msgid "- 上次成功包指南"
 msgstr ""
 
+msgid "## 验证结论"
+msgstr ""
+
+msgid "- 未执行编译验证。"
+msgstr ""
+
 msgid "- 检测到的后端"
+msgstr ""
+
+msgid "# PyTeXMK EM 投稿包诊断日志"
 msgstr ""
 
 msgid "## 告警"
 msgstr ""
 
 msgid "## 包内文件（按指南顺序）"
-msgstr ""
-
-msgid "主文件不存在，无法生成 EM 投稿包: "
-msgstr ""
-
-msgid "存在无法自动解析的动态路径"
-msgstr ""
-
-msgid "EM 打包缺少必备产物"
-msgstr ""
-
-msgid "文献/索引"
-msgstr ""
-
-msgid "缺少可选日志文件: "
 msgstr ""
 

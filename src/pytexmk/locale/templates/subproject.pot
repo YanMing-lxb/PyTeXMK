@@ -6,28 +6,63 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Project-Id-Version: PyTeXMK 1.2.19\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
-msgid "project_scan.exclude 只接受目录名，已按 basename 处理: "
+#, python-format
+msgid "运行 %(n)s 次 %(engine)s 成功"
 msgstr ""
 
 #, python-format
-msgid "子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: "
+msgid " (耗时: %(sec)s)"
 msgstr ""
 
-msgid "写入子项目清单失败: "
+msgid "开始预处理"
 msgstr ""
 
-msgid "子项目清单已扫描"
+msgid "项目路径"
+msgstr ""
+
+msgid "主文件名"
+msgstr ""
+
+msgid "编译程序"
+msgstr ""
+
+msgid "开始编译"
+msgstr ""
+
+msgid "开始后处理"
+msgstr ""
+
+msgid "PDF / synctex 到输出目录"
+msgstr ""
+
+msgid "PDF 到输出目录"
+msgstr ""
+
+msgid "归档文件"
+msgstr ""
+
+msgid "警告问题"
+msgstr ""
+
+#, python-format
+msgid "%(n)s 个"
+msgstr ""
+
+msgid "报错问题"
+msgstr ""
+
+msgid "日志路径"
 msgstr ""
 
 msgid "子项目数量"
@@ -66,11 +101,24 @@ msgstr ""
 msgid "歧义"
 msgstr ""
 
+msgid "子项目清单已扫描"
+msgstr ""
+
 #, python-format
 msgid "编译示例: pytexmk -s %(label)s"
 msgstr ""
 
 #, python-format
 msgid "已清理 %(n)s 个无效子项目别名: %(items)s"
+msgstr ""
+
+#, python-format
+msgid "子项目标签 %(name)s 与扫描结果路径冲突，保留手写别名: "
+msgstr ""
+
+msgid "写入子项目清单失败: "
+msgstr ""
+
+msgid "project_scan.exclude 只接受目录名，已按 basename 处理: "
 msgstr ""
 

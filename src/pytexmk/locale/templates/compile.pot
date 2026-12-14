@@ -6,16 +6,16 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Project-Id-Version: PyTeXMK 1.2.19\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #, python-format
 msgid "索引工具执行失败: %(p)s"
@@ -23,5 +23,12 @@ msgstr ""
 
 #, python-format
 msgid "索引命令分词失败，按单参数执行: %(cmd)s (%(e)s)"
+msgstr ""
+
+#, python-format
+msgid "xindy 启动失败（%(reason)s），改用 %(label)s 在 %(dir)s 重试（文件参数已转为绝对路径）"
+msgstr ""
+
+msgid "启动器日志不可写"
 msgstr ""
 

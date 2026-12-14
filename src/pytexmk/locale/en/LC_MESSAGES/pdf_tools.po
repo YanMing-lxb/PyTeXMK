@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PyTeXMK 1.2.0\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: 2026-08-03 10:32+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -16,7 +16,35 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "找到 PDF 文件数目: "
+msgstr "Number of PDF files found: "
+
+msgid "未找到可信的 .fls recorder，未执行任何修复。"
+msgstr "No trusted .fls recorder found; no repair was performed."
+
+msgid "以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:"
+msgstr ""
+"The following PDFs are potential candidates (listed read-only; use -rp to"
+" explicitly choose which to fix):"
+
+#, python-format
+msgid "其余 %(n)s 个候选未列出"
+msgstr "%(n)s more candidates not listed"
+
+msgid "当前路径下没有被引用的 PDF 文件"
+msgstr "No referenced PDF files in the current path"
+
+msgid "PDF 修复完成"
+msgstr "PDF repair finished"
+
+msgid "修复文件"
+msgstr "Repaired files"
+
+#, python-format
+msgid "%(n)s 个"
+msgstr "%(n)s item(s)"
 
 msgid "未设置 PDF 查看器,使用默认 PDF 查看器"
 msgstr "No PDF viewer set, using default PDF viewer"
@@ -36,6 +64,12 @@ msgstr "File path: "
 msgid "打开文件失败: "
 msgstr "Failed to open file: "
 
+msgid "修复后没有页面"
+msgstr "No pages after repair"
+
+msgid "修复产物为空"
+msgstr "Repaired artifact is empty"
+
 msgid "修复成功: "
 msgstr "Repair successful: "
 
@@ -50,29 +84,4 @@ msgstr "Skipping a file outside the project: "
 
 msgid "跳过主输出 PDF: "
 msgstr "Skipping the main output PDF: "
-
-msgid "未找到可信的 .fls recorder，未执行任何修复。"
-msgstr "No trusted .fls recorder found; no repair was performed."
-
-msgid "以下 PDF 是潜在候选（只读列出，可用 -rp 显式指定要修复的文件）:"
-msgstr "The following PDFs are potential candidates (listed read-only; use -rp to explicitly choose which to fix):"
-
-#, python-format
-msgid "其余 %(n)s 个候选未列出"
-msgstr "%(n)s more candidates not listed"
-
-msgid "当前路径下没有被引用的 PDF 文件"
-msgstr "No referenced PDF files in the current path"
-
-msgid "找到 PDF 文件数目: "
-msgstr "Number of PDF files found: "
-
-msgid "PDF 修复完成"
-msgstr "PDF repair finished"
-
-msgid "修复文件"
-msgstr "Repaired files"
-
-#~ msgid "[bold green]修复 PDF 结束[/bold green]"
-#~ msgstr "[bold green]PDF repair finished[/bold green]"
 

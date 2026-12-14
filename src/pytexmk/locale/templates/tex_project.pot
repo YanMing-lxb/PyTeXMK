@@ -6,16 +6,83 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Project-Id-Version: PyTeXMK 1.2.19\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-03 20:22+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "通过命令行命令指定待编译主文件为: "
+msgstr ""
+
+msgid "通过根目录下唯一主文件指定待编译主文件为: "
+msgstr ""
+
+msgid "通过魔法注释 % !TEX root 指定待编译主文件为: "
+msgstr ""
+
+#, python-format
+msgid "通过默认文件名 \"%(args)s.tex\" 指定待编译主文件为: "
+msgstr ""
+
+msgid "未匹配到内容, 文件未修改."
+msgstr ""
+
+msgid "写入草稿标记失败，崩溃后可能无法自动恢复: "
+msgstr ""
+
+msgid "启用草稿模式"
+msgstr ""
+
+#, python-format
+msgid "处理文件: %(args)s, 文件大小: %(size).3f MB"
+msgstr ""
+
+msgid "文件未找到: "
+msgstr ""
+
+msgid "权限错误: 无法读取或写入文件: "
+msgstr ""
+
+msgid "草稿模式需要 UTF-8 源文件（请另存为 UTF-8）: "
+msgstr ""
+
+msgid "更新草稿模式时出错: "
+msgstr ""
+
+msgid "草稿模式正则匹配出错: "
+msgstr ""
+
+msgid "读取草稿标记失败: "
+msgstr ""
+
+msgid "草稿标记指向项目外文件，已忽略: "
+msgstr ""
+
+msgid "关闭草稿模式"
+msgstr ""
+
+#, python-format
+msgid "恢复草稿模式失败：源文件不是有效 UTF-8（请手动检查 %(f)s）: %(e)s"
+msgstr ""
+
+#, python-format
+msgid "恢复草稿模式失败（请手动检查 %(f)s）: %(e)s"
+msgstr ""
+
+msgid "删除草稿标记失败: "
+msgstr ""
+
+msgid "关闭草稿模式失败：源文件不是有效 UTF-8（请另存为 UTF-8）: "
+msgstr ""
+
+msgid "关闭草稿模式失败: "
+msgstr ""
 
 msgid "不支持绝对路径: "
 msgstr ""
@@ -64,19 +131,10 @@ msgstr ""
 msgid "未发现主文件；本次只按后缀清理辅助产物"
 msgstr ""
 
-msgid "通过命令行命令指定待编译主文件为: "
-msgstr ""
-
-msgid "通过根目录下唯一主文件指定待编译主文件为: "
-msgstr ""
-
 msgid "魔法注释 % !TEX root 在当前根目录下主文件中有被定义"
 msgstr ""
 
 msgid "魔法注释 % !TEX root 只存在于: "
-msgstr ""
-
-msgid "通过魔法注释 % !TEX root 指定待编译主文件为: "
 msgstr ""
 
 msgid "魔法注释 % !TEX root 指定的文件名与当前文件名不同, 无法确定主文件: "
@@ -86,10 +144,6 @@ msgid "魔法注释 % !TEX root 在当前根目录下的多个主文件中同时
 msgstr ""
 
 msgid "无法根据魔法注释判断出待编译主文件, 尝试根据默认主文件名指定待编译主文件"
-msgstr ""
-
-#, python-format
-msgid "通过默认文件名 \"%(args)s.tex\" 指定待编译主文件为: "
 msgstr ""
 
 #, python-format
@@ -106,56 +160,5 @@ msgid ""
 msgstr ""
 
 msgid "当前根目录是: "
-msgstr ""
-
-msgid "写入草稿标记失败，崩溃后可能无法自动恢复: "
-msgstr ""
-
-msgid "未匹配到内容, 文件未修改."
-msgstr ""
-
-msgid "启用草稿模式"
-msgstr ""
-
-#, python-format
-msgid "处理文件: %(args)s, 文件大小: %(size).3f MB"
-msgstr ""
-
-msgid "文件未找到: "
-msgstr ""
-
-msgid "权限错误: 无法读取或写入文件: "
-msgstr ""
-
-msgid "草稿模式需要 UTF-8 源文件（请另存为 UTF-8）: "
-msgstr ""
-
-msgid "更新草稿模式时出错: "
-msgstr ""
-
-msgid "草稿模式正则匹配出错: "
-msgstr ""
-
-msgid "关闭草稿模式"
-msgstr ""
-
-msgid "关闭草稿模式失败：源文件不是有效 UTF-8（请另存为 UTF-8）: "
-msgstr ""
-
-msgid "关闭草稿模式失败: "
-msgstr ""
-
-msgid "读取草稿标记失败: "
-msgstr ""
-
-#, python-format
-msgid "恢复草稿模式失败：源文件不是有效 UTF-8（请手动检查 %(f)s）: %(e)s"
-msgstr ""
-
-#, python-format
-msgid "恢复草稿模式失败（请手动检查 %(f)s）: %(e)s"
-msgstr ""
-
-msgid "删除草稿标记失败: "
 msgstr ""
 

@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PyTeXMK 1.2.18\n"
+"Project-Id-Version: PyTeXMK 1.2.19\n"
 "Report-Msgid-Bugs-To: dev@example.com\n"
-"POT-Creation-Date: 2026-12-10 18:35+0800\n"
+"POT-Creation-Date: 2026-12-14 13:30+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,17 +19,6 @@ msgstr ""
 
 #, python-format
 msgid "必须是正整数：%(value)s"
-msgstr ""
-
-msgid ""
-"\n"
-"魔法注释：只扫描每个主文件的前 50 行，可指定编译引擎、根文件、输出目录和辅助目录。\n"
-msgstr ""
-
-msgid "[i]LaTeX 辅助编译程序  ---- 焱铭[/]"
-msgstr ""
-
-msgid "提示：运行出错时会直接说明原因与下一步；问题反馈：https://github.com/YanMing-lxb/PyTeXMK/issues"
 msgstr ""
 
 msgid "编译主文件"
@@ -56,15 +45,6 @@ msgstr ""
 msgid "通用"
 msgstr ""
 
-msgid "显示版本并退出"
-msgstr ""
-
-msgid "显示本帮助并退出"
-msgstr ""
-
-msgid "从最近一次编译日志生成报告（不触发编译）"
-msgstr ""
-
 msgid "用 PdfLaTeX 编译"
 msgstr ""
 
@@ -75,6 +55,21 @@ msgid "用 LuaLaTeX 编译"
 msgstr ""
 
 msgid "草稿模式：跳过图片加载，编译更快"
+msgstr ""
+
+msgid "实时显示 TeX/biber/makeindex 的输出"
+msgstr ""
+
+msgid "向引擎追加一个参数，可重复（如 -pa=-8bit）"
+msgstr ""
+
+msgid "监视源文件并自动重编（Ctrl+C 退出）；与 -ap 连用监听全部子项目"
+msgstr ""
+
+msgid "显示详细运行信息"
+msgstr ""
+
+msgid "忽略构建缓存，强制重新编译"
 msgstr ""
 
 msgid "清除当前主文件的辅助文件（仅辅助目录）"
@@ -89,24 +84,15 @@ msgstr ""
 msgid "递归清理全项目的辅助文件，以及根主文件和各子项目的主输出文件"
 msgstr ""
 
-msgid "实时显示 TeX/biber/makeindex 的输出"
-msgstr ""
-
-msgid "向引擎追加一个参数，可重复（如 -pa=-8bit）"
-msgstr ""
-
 msgid ""
 "生成 LaTeX 投稿 ZIP（按 .fls 收集依赖）；可跟预设 em 启用 Editorial Manager 平铺包。单独使用复用已有构建结果打包，不重编译原项目；-sp em "
 "会编译平铺投稿副本并在本机验证；先重编译项目再打包用 -f -sp"
 msgstr ""
 
-msgid "监视源文件并自动重编（Ctrl+C 退出）；与 -ap 连用监听全部子项目"
+msgid "修复被项目真实引用的 PDF（按 .fls 判定范围）。不带文件名时只修复被引用的文件；可指定一个或多个 PDF"
 msgstr ""
 
-msgid "只显示本次编译配置，不编译"
-msgstr ""
-
-msgid "显示合并后的配置（默认 < 用户 < 项目）"
+msgid "编译后打开 PDF 预览。指定 FILE_NAME 时只打开该文件（限输出目录），不再编译；主文件名可写在 document 位置，如 pytexmk main -pv"
 msgstr ""
 
 msgid "编译根主文件和根配置 \\[subprojects] 中的全部子项目；与 -w 连用进入全子项目监视"
@@ -115,22 +101,25 @@ msgstr ""
 msgid "批量编译的并发子进程数（仅与 -ap 连用；默认 1，保持串行）"
 msgstr ""
 
-msgid "显示详细运行信息"
-msgstr ""
-
-msgid "修复被项目真实引用的 PDF（按 .fls 判定范围）。不带文件名时只修复被引用的文件；可指定一个或多个 PDF"
-msgstr ""
-
-msgid "忽略构建缓存，强制重新编译"
-msgstr ""
-
-msgid "编译后打开 PDF 预览。指定 FILE_NAME 时只打开该文件（限输出目录），不再编译；主文件名可写在 document 位置，如 pytexmk main -pv"
-msgstr ""
-
 msgid "编译根配置 \\[subprojects] 中指定的子项目（标签可用 -ls 查看）"
 msgstr ""
 
 msgid "扫描子项目并列出标签清单，写回根配置的 \\[subprojects] 段"
+msgstr ""
+
+msgid "从最近一次编译日志生成报告（不触发编译）"
+msgstr ""
+
+msgid "只显示本次编译配置，不编译"
+msgstr ""
+
+msgid "显示合并后的配置（默认 < 用户 < 项目）"
+msgstr ""
+
+msgid "显示版本并退出"
+msgstr ""
+
+msgid "显示本帮助并退出"
 msgstr ""
 
 msgid "生成项目配置 .pytexmkrc（覆盖已有文件）"
@@ -140,6 +129,17 @@ msgid "生成用户配置 ~/.pytexmkrc（覆盖已有文件）"
 msgstr ""
 
 msgid "待编译主文件名或子项目标签"
+msgstr ""
+
+msgid ""
+"\n"
+"魔法注释：只扫描每个主文件的前 50 行，可指定编译引擎、根文件、输出目录和辅助目录。\n"
+msgstr ""
+
+msgid "[i]LaTeX 辅助编译程序  ---- 焱铭[/]"
+msgstr ""
+
+msgid "提示：运行出错时会直接说明原因与下一步；问题反馈：https://github.com/YanMing-lxb/PyTeXMK/issues"
 msgstr ""
 
 #, python-format
