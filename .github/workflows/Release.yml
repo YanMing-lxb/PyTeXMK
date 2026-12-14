@@ -667,4 +667,4 @@ jobs:
             Pop-Location
           }
 
-          Write-Host "PR 入口（人工打开）: https://github.com/microsoft/winget-pkgs/compare/master...$owner:$branch"
+          Write-Host "PR 入口（人工打开）: https://github.com/microsoft/winget-pkgs/compare/master...${owner}:${branch}"
