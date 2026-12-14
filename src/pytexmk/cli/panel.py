@@ -19,6 +19,7 @@ _ = set_language("cli_workflow")
 _subproject = set_language("subproject")
 
 
+
 def is_curated(args: Any) -> bool:
     """批次子项目（``-ap``）或投稿包编译段（``-sp``）走分段面板。"""
     return bool(

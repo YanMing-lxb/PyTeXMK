@@ -25,9 +25,9 @@ _ = set_language("cli_workflow")
 
 def _print_report_error(result: ReportExportResult) -> None:
     """把导出失败写到 stderr：给人看清路径与原因。"""
-    print(f"pytexmk: 报告导出失败: {result.error}", file=sys.stderr)
+    print(f"pytexmk: {_('报告导出失败')}: {result.error}", file=sys.stderr)
     for path in result.missing:
-        print(f"pytexmk: 缺少/未写入: {path}", file=sys.stderr)
+        print(f"pytexmk: {_('缺少/未写入')}: {path}", file=sys.stderr)
 
 
 def _report_rel(path: Path | str) -> str:

@@ -7,7 +7,10 @@ import re
 import subprocess
 from pathlib import Path
 
+from pytexmk.base.i18n import set_language
 from pytexmk.io.stream_policy import TailBuffer, TailPolicy
+
+_ = set_language("cli_workflow")
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _TAIL_LIMIT = 16000
@@ -24,7 +27,7 @@ def tail_output(text: str, limit: int = 16000) -> str:
     cleaned = _clean_output(text).rstrip()
     if len(cleaned) <= limit:
         return cleaned
-    return "…（前文已截断）\n" + cleaned[-limit:]
+    return _("…（前文已截断）\n") + cleaned[-limit:]
 
 
 def last_error_line(output: str) -> str:

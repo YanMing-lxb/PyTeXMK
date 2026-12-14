@@ -175,7 +175,7 @@ def analyze_failure(
             captured_outputs=captured_outputs,
         )
     except (ConfigError, ParseError, OSError):
-        logger.debug("失败诊断生成失败", exc_info=True)
+        logger.debug(_("失败诊断生成失败"), exc_info=True)
         return LogSummary(
             available=False,
             source="unavailable",
@@ -325,13 +325,13 @@ def generate_report_from_latest_log(
     if not report.is_available:
         pipeline = getattr(report, "pipeline", None)
         actual_log = str(getattr(pipeline, "log_file", "") or log_path)
-        return None, f"未找到可读的编译日志: {actual_log}"
+        return None, _("未找到可读的编译日志: %(log)s") % {"log": actual_log}
 
     write = getattr(report, "report_write", None)
     if write is not None and getattr(write, "ok", False):
         return Path(write.path), None
     error = getattr(write, "error", None)
-    raise ReportWriteError(f"报告写入失败: {error or report_path}")
+    raise ReportWriteError(f"{_('报告写入失败')}: {error or report_path}")
 
 
 def _apply_report_status(summary: LogSummary, report) -> LogSummary:
@@ -384,7 +384,7 @@ def analyze_summary(
             captured_outputs=captured_outputs,
         )
     except (ConfigError, ParseError, OSError):
-        logger.debug("成功摘要生成失败", exc_info=True)
+        logger.debug(_("成功摘要生成失败"), exc_info=True)
         return LogSummary(
             available=False,
             source="unavailable",

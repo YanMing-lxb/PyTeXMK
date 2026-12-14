@@ -42,6 +42,8 @@ from .latex_command import (
     normalize_shell_escape_flag,
 )
 
+_ = set_language("diagnostics")
+
 #: 写进 PyTeXLogs captured_outputs 的尾部上限；优先保留错误行，避免大日志撑爆报告。
 _MAX_CAPTURED_OUTPUT = 64_000
 
@@ -197,7 +199,7 @@ class CompileLaTeX:
             ).strip()
             if output:
                 if len(output) > _MAX_CAPTURED_OUTPUT:
-                    output = "…（前文已截断）\n" + output[-_MAX_CAPTURED_OUTPUT:]
+                    output = _("…（前文已截断）\n") + output[-_MAX_CAPTURED_OUTPUT:]
                 captured_outputs = {step: output}
         if self.failure_reporter is not None:
             self.failure_reporter(

@@ -18,7 +18,10 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pytexmk.base.i18n import set_language
 from pytexmk.io.texfiles import graphics_path_items, mask_tex_noncode, matching_brace
+
+_ = set_language("preflight")
 
 _BIB_RE = re.compile(r"\\bibliography\{([^}]*)\}")
 _ADD_BIB_RE = re.compile(r"\\addbibresource(?:\[[^\]]*\])?\{([^}]*)\}")
@@ -158,15 +161,19 @@ def _read(path: Path, report: PreflightReport, *, display: str | None = None) ->
     try:
         raw = path.read_bytes()
     except OSError as exc:
-        report.issues.append(Issue("error", name, f"无法读取: {exc}"))
+        report.issues.append(Issue("error", name, _("无法读取: %(e)s") % {"e": exc}))
         return None
     if raw.startswith(b"\xef\xbb\xbf"):
-        report.issues.append(Issue("warning", name, "文件带 UTF-8 BOM，部分宏包会把它当正文"))
+        report.issues.append(Issue("warning", name, _("文件带 UTF-8 BOM，部分宏包会把它当正文")))
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         report.issues.append(
-            Issue("error", name, f"不是有效 UTF-8（字节 {exc.start} 处）；请另存为 UTF-8")
+            Issue(
+                "error",
+                name,
+                _("不是有效 UTF-8（字节 %(pos)s 处）；请另存为 UTF-8") % {"pos": exc.start},
+            )
         )
         return None
     return text
@@ -202,7 +209,7 @@ def check_project(
     report = PreflightReport()
     main = root / f"{project_name}.tex"
     if not main.exists():
-        report.issues.append(Issue("error", main.name, "主文件不存在"))
+        report.issues.append(Issue("error", main.name, _("主文件不存在")))
         return report
 
     text = _read(main, report, display=_display(main, root))
@@ -213,10 +220,10 @@ def check_project(
     # mask_tex_noncode 等长屏蔽，行号仍按原文计算。
     cleaned = _mask_macro_definitions(mask_tex_noncode(text))
     if "\\documentclass" not in cleaned:
-        report.issues.append(Issue("error", _display(main, root), "缺少 \\documentclass"))
+        report.issues.append(Issue("error", _display(main, root), _("缺少 \\documentclass")))
     if "\\end{document}" not in cleaned:
         report.issues.append(
-            Issue("error", _display(main, root), "缺少 \\end{document}，编译会跑到文件尾报错")
+            Issue("error", _display(main, root), _("缺少 \\end{document}，编译会跑到文件尾报错"))
         )
 
     for match in _BIB_RE.finditer(cleaned):
@@ -226,7 +233,7 @@ def check_project(
                     Issue(
                         "error",
                         _display(main, root),
-                        f"\\bibliography 指向的 {name}.bib 不存在",
+                        _("\\bibliography 指向的 %(name)s.bib 不存在") % {"name": name},
                         _line_of(cleaned, match.start()),
                     )
                 )
@@ -238,7 +245,7 @@ def check_project(
                 Issue(
                     "error",
                     _display(main, root),
-                    f"\\addbibresource 指向的 {name} 不存在",
+                    _("\\addbibresource 指向的 %(name)s 不存在") % {"name": name},
                     _line_of(cleaned, match.start()),
                 )
             )
@@ -302,7 +309,7 @@ def _check_inputs(
                 Issue(
                     "warning",
                     _display(path, root),
-                    f"动态 \\input/\\include 路径，跳过存在性检查: {name}",
+                    _("动态 \\input/\\include 路径，跳过存在性检查: %(name)s") % {"name": name},
                     line,
                 )
             )
@@ -314,7 +321,8 @@ def _check_inputs(
                 Issue(
                     "error",
                     _display(path, root),
-                    f"\\input/\\include 目标不存在: {_display(target, root)}",
+                    _("\\input/\\include 目标不存在: %(target)s")
+                    % {"target": _display(target, root)},
                     line,
                 )
             )
@@ -369,7 +377,7 @@ def _check_graphics(
             Issue(
                 "warning",
                 _display(path, root),
-                f"图片不存在: {name}",
+                _("图片不存在: %(name)s") % {"name": name},
                 _line_of(text, match.start()),
             )
         )
@@ -380,5 +388,5 @@ def format_report(report: PreflightReport, limit: int = 8) -> list[str]:
     lines = [issue.render() for issue in (report.errors + report.warnings)[:limit]]
     extra = len(report.errors) + len(report.warnings) - limit
     if extra > 0:
-        lines.append(f"… 还有 {extra} 条检查问题")
+        lines.append(_("… 还有 %(n)s 条检查问题") % {"n": extra})
     return lines

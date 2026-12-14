@@ -60,7 +60,7 @@ class SubprocessExecutionMixin:
         command: list,
         out_files: list[str],
         aux_files: list[str],
-        program_name: str = "执行命令",
+        program_name: str | None = None,
         stdout_path: str | None = None,
         cwd: Path | None = None,
         log_hint: bool = True,
@@ -73,6 +73,7 @@ class SubprocessExecutionMixin:
         """
         start_time = time.time()
         run_cwd = cwd or Path.cwd()
+        program_name = program_name or _("执行命令")
         self.last_output_truncated = False
         # 外部程序（TeX 引擎等）必须拿到净化后的环境，否则打包目录里的同名库
         # 会被优先加载（见 pytexmk.runtime_env 的说明）。

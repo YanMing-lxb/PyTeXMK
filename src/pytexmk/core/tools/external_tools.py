@@ -234,10 +234,12 @@ class ExternalToolRunner:
                 if not is_dir_writable(workdir):
                     continue
                 self.logger.warning(
-                    "xindy 启动失败（%s），改用 %s 在 %s 重试（文件参数已转为绝对路径）",
-                    "启动器日志不可写" if launcher_failure else "Win32 267",
-                    label,
-                    workdir,
+                    _("xindy 启动失败（%(reason)s），改用 %(label)s 在 %(dir)s 重试（文件参数已转为绝对路径）")
+                    % {
+                        "reason": _("启动器日志不可写") if launcher_failure else "Win32 267",
+                        "label": label,
+                        "dir": workdir,
+                    },
                 )
                 try:
                     self._msp().run_command(

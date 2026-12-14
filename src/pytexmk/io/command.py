@@ -5,11 +5,14 @@
 
 from pathlib import Path
 
+from pytexmk.base.i18n import set_language
 from pytexmk.base.output import NULL_OUTPUT, OutputPort
 from pytexmk.base.terminal_layout import get_text_len, total_len
 
+_ = set_language("subprocess_runner")
+
 #: “运行命令: ” 前缀。宽度按显示宽度算（中文按 2 格），见 pytexmk.timing.get_text_len。
-_COMMAND_PREFIX = "运行命令: "
+_COMMAND_PREFIX = _("运行命令: ")
 
 #: 需要加引号的字符：空白与双引号。加引号只是为了让“带空格的路径”在打印时一眼可辨，
 #: 不承担任何 shell 转义职责（折行块仅供参考，不保证可粘贴执行）。

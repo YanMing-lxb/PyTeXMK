@@ -171,7 +171,7 @@ class FileMoveRemoveManager:
                 try:
                     tmp.unlink(missing_ok=True)
                 except OSError:
-                    self.logger.warning("临时文件未能清理: %s", tmp)
+                    self.logger.warning(_("临时文件未能清理: %(p)s") % {"p": tmp})
             self.logger.error(_("移动失败: ") + f"{src} ==> {dest_label} --> {e}")
             return False
 
@@ -223,7 +223,7 @@ class FileMoveRemoveManager:
         dest_folder_path = Path(dest_folder)
         dest_folder_path.mkdir(parents=True, exist_ok=True)
         if not src_folder_path.is_dir():
-            self.logger.debug("源目录不存在，跳过搬移: %s", src_folder_path)
+            self.logger.debug(_("源目录不存在，跳过搬移: %(p)s") % {"p": src_folder_path})
             return 0
 
         compiled_patterns = [re.compile(pattern) for pattern in patterns]

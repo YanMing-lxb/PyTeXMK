@@ -14,8 +14,11 @@ import traceback
 from pathlib import Path
 
 from ..base.exit import EXIT_COMPILE_FAILED, EXIT_ERROR
+from ..base.i18n import set_language
 from .batch_command import BatchResult, build_child_command, interpreter_command
 from .batch_io import capture_tail, last_error_line, tail_file
+
+_ = set_language("cli_workflow")
 
 
 def _worker_execute(task: dict) -> dict:
@@ -203,7 +206,7 @@ class BatchWorkerPool:
             data = worker.run(task)
         except Exception as exc:  # worker 崩溃/协议损坏：本任务回退
             if self._logger is not None:
-                self._logger.warning("批处理 worker 失败，回退子进程: %s", exc)
+                self._logger.warning(_("批处理 worker 失败，回退子进程: %(e)s") % {"e": exc})
             data = None
         try:
             if data is None:

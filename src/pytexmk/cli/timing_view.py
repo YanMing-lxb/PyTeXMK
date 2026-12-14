@@ -16,23 +16,25 @@ from ..base.timing import ordinal
 
 _ = set_language("timing")
 
-#: 固定步骤的 slug → msgid（msgid 在运行时才翻译）
+#: 固定步骤的 slug → msgid（msgid 在运行时才翻译）。
+#: 字典值同时是运行时 ``_()`` 的键；提取器看不到字典字面量，这里用静态
+#: 显式 ``_()`` 调用把这些 msgid 登记进 timing 域的 .pot/.po。新增条目时同步。
 _FIXED_LABELS: dict[str, str] = {
-    "detect_aux": "检测辅助文件",
-    "detect_state": "编译状态检测",
-    "dvipdfmx": "DVIPDFMX 编译",
+    "detect_aux": _("检测辅助文件"),
+    "detect_state": _("编译状态检测"),
+    "dvipdfmx": _("DVIPDFMX 编译"),
     "pythontex": "pythontex",
-    "bib2gls": "bib2gls 编译",
-    "clear_all_aux_auxdir": "清除所有的辅助文件",
-    "clear_aux_auxdir": "清除文件夹内辅助文件",
-    "clear_aux_root": "清除根目录内辅助文件",
-    "clear_out_outdir": "清除文件夹内输出文件",
-    "clear_any_out_outdir": "清除文件夹内输出文件",
-    "repair_pdf": "修复 PDF 文件",
-    "move_aux_root": "辅助文件->根目录",
-    "move_aux_auxdir": "辅助文件->辅助目录",
-    "move_out_outdir": "结果文件->输出目录",
-    "move_all_root": "全辅助文件->根目录",
+    "bib2gls": _("bib2gls 编译"),
+    "clear_all_aux_auxdir": _("清除所有的辅助文件"),
+    "clear_aux_auxdir": _("清除文件夹内辅助文件"),
+    "clear_aux_root": _("清除根目录内辅助文件"),
+    "clear_out_outdir": _("清除文件夹内输出文件"),
+    "clear_any_out_outdir": _("清除文件夹内输出文件"),
+    "repair_pdf": _("修复 PDF 文件"),
+    "move_aux_root": _("辅助文件->根目录"),
+    "move_aux_auxdir": _("辅助文件->辅助目录"),
+    "move_out_outdir": _("结果文件->输出目录"),
+    "move_all_root": _("全辅助文件->根目录"),
 }
 
 #: 前缀类 slug：``bib_<engine>`` / ``index_<tool>`` 走 "%(args)s 编译"
@@ -152,8 +154,8 @@ def pair_stats_table(
     title: str,
     entries: list[tuple[str, str]],
     *,
-    item_label: str = "运行项目",
-    value_label: str = "运行时长",
+    item_label: str | None = None,
+    value_label: str | None = None,
     right_entries: list[tuple[str, str]] | None = None,
     right_item_label: str | None = None,
     right_value_label: str | None = None,
@@ -172,6 +174,8 @@ def pair_stats_table(
     else:
         left = entries
         right = right_entries + [None] * (max(0, len(left) - len(right_entries)))
+    item_label = item_label or _("运行项目")
+    value_label = value_label or _("运行时长")
     right_item_label = right_item_label or item_label
     right_value_label = right_value_label or value_label
 

@@ -79,7 +79,7 @@ def _drain_worker_pool(pool, tasks: list[dict], record, logger) -> None:
         for index, result in pool.iter_results(tasks):
             record(index, result)
     except Exception as exc:
-        logger.warning("批处理 worker 执行异常，未完成任务回退: %s", exc)
+        logger.warning(_("批处理 worker 执行异常，未完成任务回退: %(e)s") % {"e": exc})
     finally:
         pool.close()
 
@@ -118,7 +118,7 @@ def _fallback_missing(
                 result = future.result()
             except Exception as exc:
                 name = targets[index][0]
-                logger.exception("子项目 %s 回退执行异常", name)
+                logger.exception(_("子项目 %(name)s 回退执行异常") % {"name": name})
                 result = BatchResult(
                     name=name,
                     ok=False,
@@ -172,7 +172,7 @@ def _run_parallel_subprojects(args, targets, document, original_cwd: Path, logge
     try:
         pool = BatchWorkerPool(jobs, logger)
     except Exception as exc:  # worker 启动失败：整批回退到原有一次性子进程
-        logger.warning("批处理 worker 不可用，回退一次性子进程: %s", exc)
+        logger.warning(_("批处理 worker 不可用，回退一次性子进程: %(e)s") % {"e": exc})
 
     if pool is not None:
         _drain_worker_pool(pool, tasks, _record, logger)
@@ -218,7 +218,7 @@ def _serial_subproject(
                 if not ok:
                     failure_code = code
             except Exception as exc:  # 子流程异常也继续编其余项目
-                logger.exception("子项目 %s 编译异常", name)
+                logger.exception(_("子项目 %(name)s 编译异常") % {"name": name})
                 ok = False
                 error = str(exc)
                 failure_code = EXIT_COMPILE_FAILED

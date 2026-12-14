@@ -11,8 +11,10 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pytexmk.base.i18n import hint_language
+from pytexmk.base.i18n import hint_language, set_language
 from pytexmk.io.file_ops import atomic_write_text
+
+_ = set_language("report_md")
 
 
 @dataclass(slots=True)
@@ -82,8 +84,8 @@ def _md_list(values, *, limit: int = 6) -> str:
     if not items:
         return "-"
     shown = items[:limit]
-    suffix = f" … 等 {len(items)} 项" if len(items) > limit else ""
-    return _md_cell("；".join(shown) + suffix)
+    suffix = f" {_('… 等 %(n)s 项') % {'n': len(items)}}" if len(items) > limit else ""
+    return _md_cell(_("；").join(shown) + suffix)
 
 
 def _pipeline_lines(report) -> list[str]:
@@ -92,9 +94,9 @@ def _pipeline_lines(report) -> list[str]:
     if pipeline is None:
         return []
     complete = getattr(pipeline, "diagnostics_complete", None)
-    complete_text = "未知" if complete is None else ("是" if complete else "否")
+    complete_text = _("未知") if complete is None else (_("是") if complete else _("否"))
     tracked = getattr(pipeline, "references_tracked", None)
-    tracked_text = "未知" if tracked is None else ("是" if tracked else "否")
+    tracked_text = _("未知") if tracked is None else (_("是") if tracked else _("否"))
     outcome = str(getattr(pipeline, "outcome", "unknown") or "unknown")
     detail = str(getattr(pipeline, "outcome_detail", "") or "")
     failed_steps = _md_list(getattr(pipeline, "failed_steps", ()))
@@ -103,19 +105,19 @@ def _pipeline_lines(report) -> list[str]:
     missing_outputs = _md_list(getattr(pipeline, "fls_missing_outputs", ()))
     log_file = str(getattr(pipeline, "log_file", "") or "")
     return [
-        "## 构建诊断",
+        _("## 构建诊断"),
         "",
-        "| 项目 | 内容 |",
+        "| " + _("项目") + " | " + _("内容") + " |",
         "| --- | --- |",
-        f"| 构建结局 | {_md_code(outcome)} |",
-        f"| 结局依据 | {_md_cell(detail)} |",
-        f"| 失败步骤 | {failed_steps} |",
-        f"| 诊断完整 | {_md_cell(complete_text)} |",
-        f"| 解析失败 | {_md_cell(parsed)} |",
-        f"| FLS 缺失输入 | {missing_inputs} |",
-        f"| FLS 缺失输出 | {missing_outputs} |",
-        f"| 引用跟踪 | {_md_cell(tracked_text)} |",
-        f"| 主日志 | {_md_code(log_file or '-')} |",
+        f"| {_('构建结局')} | {_md_code(outcome)} |",
+        f"| {_('结局依据')} | {_md_cell(detail)} |",
+        f"| {_('失败步骤')} | {failed_steps} |",
+        f"| {_('诊断完整')} | {_md_cell(complete_text)} |",
+        f"| {_('解析失败')} | {_md_cell(parsed)} |",
+        f"| {_('FLS 缺失输入')} | {missing_inputs} |",
+        f"| {_('FLS 缺失输出')} | {missing_outputs} |",
+        f"| {_('引用跟踪')} | {_md_cell(tracked_text)} |",
+        f"| {_('主日志')} | {_md_code(log_file or '-')} |",
         "",
     ]
 
@@ -151,7 +153,7 @@ def _entry_block(
 
     hint = _hint_for(entry, tool_name=tool_name, jobname=jobname, root_file=root_file)
     if hint is not None and getattr(hint, "text", None):
-        lines.append(f"> **建议**：{_md_text(hint.text)}")
+        lines.append(f"> **{_('建议')}**：{_md_text(hint.text)}")
         commands = list(getattr(hint, "commands", ()) or ())
         if commands:
             lines.extend([">", "> ```bash"])
@@ -191,37 +193,36 @@ def write_markdown_report_from_json(json_path: str | Path, md_path: str | Path) 
 
     total = len(entries)
     lines = [
-        f"# PyTeXMK 诊断报告：{_md_cell(jobname)}",
+        f"# {_('PyTeXMK 诊断报告')}：{_md_cell(jobname)}",
         "",
-        "> 由 `pytexmk -r` 读取最近一次编译日志生成；原始数据保留在 "
-        f"[同名 `.json` 文件](<{json_file.name}>)。",
+        f"> {_('由 `pytexmk -r` 读取最近一次编译日志生成；原始数据保留在 [同名 `.json` 文件](<%(file)s>)。') % {'file': json_file.name}}",
         "",
-        "| 项目 | 内容 |",
+        "| " + _("项目") + " | " + _("内容") + " |",
         "| --- | --- |",
-        f"| 主文件 | {_md_code(root_file)} |",
+        f"| {_('主文件')} | {_md_code(root_file)} |",
         f"| jobname | {_md_code(jobname)} |",
-        f"| 辅助目录 | {_md_code(auxdir)} |",
-        f"| 生成时间 | {_md_code(generated_at)} |",
-        f"| PyTeXMK 版本 | {_md_code(caller_version)} |",
-        f"| 报告 schema | {_md_code('-' if schema_version is None else schema_version)} |",
-        f"| 条目总数 | {total} |",
+        f"| {_('辅助目录')} | {_md_code(auxdir)} |",
+        f"| {_('生成时间')} | {_md_code(generated_at)} |",
+        f"| PyTeXMK {_('版本')} | {_md_code(caller_version)} |",
+        f"| {_('报告 schema')} | {_md_code('-' if schema_version is None else schema_version)} |",
+        f"| {_('条目总数')} | {total} |",
         "",
         *_pipeline_lines(report),
-        "## 概览",
+        _("## 概览"),
         "",
-        "| 等级 | 条目数 |",
+        "| " + _("等级") + " | " + _("条目数") + " |",
         "| --- | ---: |",
     ]
     for level in sorted(grouped, key=_level_key):
         lines.append(f"| {_label(level)} | {len(grouped[level])} |")
-    lines.extend([f"| **合计** | **{total}** |", ""])
+    lines.extend([f"| **{_('合计')}** | **{total}** |", ""])
 
     if not grouped:
-        lines.append("日志里没有解析出任何条目。")
+        lines.append(_("日志里没有解析出任何条目。"))
         lines.append("")
     for level in sorted(grouped, key=_level_key):
         label = _label(level)
-        lines.extend([f"## {label}（{len(grouped[level])}）", ""])
+        lines.extend([_("## %(label)s（%(n)s）") % {"label": label, "n": len(grouped[level])}, ""])
         for tool_name, entry in sorted(
             grouped[level],
             key=lambda item: (
@@ -250,7 +251,7 @@ def export_report(json_path: str | Path, md_path: str | Path) -> ReportExportRes
 
     if not json_file.is_file():
         result.missing.append(str(json_file))
-        result.error = f"缺少 JSON 报告: {json_file}"
+        result.error = f"{_('缺少 JSON 报告')}: {json_file}"
         return result
 
     try:

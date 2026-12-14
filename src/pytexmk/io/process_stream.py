@@ -141,7 +141,7 @@ class SubprocessStreamMixin:
         """收尾：未到 EOF 时告警，并补一次有界 wait 取得 returncode。"""
         if not eof:
             self.last_output_truncated = True
-            self.logger.debug("%s: 子进程已退出但输出管道未关闭，停止等待", program_name)
+            self.logger.debug(_("%(prog)s: 子进程已退出但输出管道未关闭，停止等待") % {"prog": program_name})
             self.output.line(
                 _(
                     "%(prog)s 已结束，但输出管道仍未关闭（可能派生了后台进程），"

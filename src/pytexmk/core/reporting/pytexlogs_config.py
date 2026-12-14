@@ -16,6 +16,10 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from pytexmk.base.i18n import set_language
+
+_ = set_language("diagnostics")
+
 logger = logging.getLogger(__name__)
 
 #: 每个项目根已经提示过的消息种类：``unsupported`` / ``lib:<文案>``。
@@ -101,9 +105,9 @@ def _warn_unsupported_fields(config, root: Path) -> None:
     if not _warn_once(root, "unsupported"):
         return
     logger.warning(
-        "pytexlogs 配置字段 %s 不参与 PyTeXMK 构建摘要；ignore 与摘要版式字段经库 "
-        "pipeline_kwargs() 归一，severity/fail_on/baseline/预算阈值归独立 CLI 门禁解读",
-        ", ".join(configured),
+        _("pytexlogs 配置字段 %(fields)s 不参与 PyTeXMK 构建摘要；ignore 与摘要版式字段经库 "
+          "pipeline_kwargs() 归一，severity/fail_on/baseline/预算阈值归独立 CLI 门禁解读")
+        % {"fields": ", ".join(configured)},
     )
 
 
@@ -151,14 +155,14 @@ def project_config_kwargs(root: str | Path | None = None) -> dict[str, Any]:
         config = load_config(cwd=resolved)
     except ConfigError as exc:
         if _warn_once(resolved, "invalid"):
-            logger.warning("pytexlogs 项目配置非法，按默认行为诊断: %s", exc)
+            logger.warning(_("pytexlogs 项目配置非法，按默认行为诊断: %(e)s") % {"e": exc})
         # 配置内容非法是确定性的：按当前指纹缓存空结果，避免同一构建里的
         # 多次诊断反复解析同一份坏 TOML；文件一改，指纹变化自然失效。
         _cache_put(cache_key, {})
         return {}
     except (OSError, ParseError) as exc:
         if _warn_once(resolved, "load-error"):
-            logger.exception("pytexlogs 项目配置加载异常，按默认行为诊断: %s", exc)
+            logger.exception(_("pytexlogs 项目配置加载异常，按默认行为诊断: %(e)s") % {"e": exc})
         return {}
     for warning in config.warnings:
         if _warn_once(resolved, f"lib:{warning}"):

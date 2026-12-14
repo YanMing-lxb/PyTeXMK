@@ -230,13 +230,13 @@ class PdfFileOperation:
                 writer = PdfWriter()
                 writer.append(str(pdf_file), import_outline=True)
                 if not writer.pages:
-                    raise OSError("修复后没有页面")
+                    raise OSError(_("修复后没有页面"))
                 with tmp.open("wb") as fh:
                     writer.write(fh)
                     fh.flush()
                     os.fsync(fh.fileno())
             if not tmp.exists() or tmp.stat().st_size == 0:
-                raise OSError("修复产物为空")
+                raise OSError(_("修复产物为空"))
             tmp.replace(pdf_file)  # 原子替换，原文件要么完整要么不变
             self.logger.info(_("修复成功: ") + str(pdf_file))
             return True

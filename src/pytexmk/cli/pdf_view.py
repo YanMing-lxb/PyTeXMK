@@ -60,5 +60,5 @@ def repair(
         out.line(_("当前路径下没有被引用的 PDF 文件"), "warning")
     elif result.ok:
         out.message(_("PDF 修复完成"), "success")
-        out.panel_kv(_("修复文件"), f"{len(result.candidates)} 个")
+        out.panel_kv(_("修复文件"), _("%(n)s 个") % {"n": len(result.candidates)})
     return result
