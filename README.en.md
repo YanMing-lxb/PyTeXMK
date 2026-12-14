@@ -47,7 +47,7 @@
 
 **PyTeXMK** (Python TeX Make) is an automated LaTeX build tool written in Python, inspired by `latexmk`. It intelligently determines the number of compilation passes based on auxiliary file changes, with Rich-colored terminal output and automatic bibliography/index toolchain orchestration — making the LaTeX build workflow a one-shot command.
 
-> 🆕 **1.2.18**: preflight blockers now exit non-zero; `-r` is now an on-demand report entry (reads the latest log and writes JSON + Markdown); a batch of long options (`--json`, `--doctor`, `--completion`, …) were removed and build/submission switches moved to config; `-ls` writes the subproject list; `-i/-iu` overwrite by default.
+> 🆕 **1.2.19**: PyTeXLogs 0.6.6/0.6.7 fully integrated; `-r` report filenames and JSON keys aligned with the library (`caller_version`, `report_write`); `cli → core → config → io → base` five-layer dependencies consolidated, soft targets cleared to zero.
 
 ---
 
@@ -146,7 +146,7 @@ It installs into `~/.local/opt/pytexmk` and links the launcher to `~/.local/bin/
 curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -d ~/opt/pytexmk -b ~/.local/bin
 
 # Pin a specific version
-curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -v 1.2.18
+curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -v 1.2.19
 
 # Use the uv channel instead (installs from PyPI, needs uv; for Intel Macs or old glibc)
 curl -fsSL https://raw.githubusercontent.com/YanMing-lxb/PyTeXMK/main/tools/install.sh | bash -s -- -m uv
