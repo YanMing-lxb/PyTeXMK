@@ -16,6 +16,9 @@ def _write_babel_cfg_mapping():
     with open(BABEL_CFG_PATH, "w", encoding="utf-8") as f:
         f.write("[python: **.py]\n")
         f.write("encoding = utf-8\n")
+        # 除默认 ``_`` 外，各模块第二翻译入口别名（``_compile``/``_subproject`` 等）
+        # 也登记为关键字；否则别名调用内的中文字面量不会被抽取进对应域的 .pot。
+        # 注意：babel.cfg 的 keywords 表不支持逗号多值，别名须走命令行 --keywords。
         f.write("keywords = _\n")
         f.write("add_location = False\n")
         f.write("width = 120\n")
@@ -23,7 +26,8 @@ def _write_babel_cfg_mapping():
 
 
 def _get_modules():
-    pattern = re.compile(r"_\s*=\s*set_language\(\s*['\"]([^'\"]+)['\"]\s*\)")
+    pattern = re.compile(r'_\s*(?:compile)?\s*=\s*set_language\(\s*[\'"]([^\'"]+)[\'"]\s*\)')
+    alias_pattern = re.compile(r'(_\w+)\s*=\s*set_language\(\s*[\'"]([^\'"]+)[\'"]\s*\)')
     domain_map = {}
     for p in SRC_DIR.rglob("*.py"):
         if "__pycache__" in str(p) or p.suffix.lower() != ".py":
@@ -33,10 +37,27 @@ def _get_modules():
         if len(matches) == 0:
             continue
         # 一个文件可以承载多个翻译域（base/messages.py 同时提供 ui_messages 与
-        # compile_report）：文件要登记进每一个域，否则该域的 .pot 会漏掉这些条目。
+        # compile_report；cli/panel.py 同时提供 cli_workflow 与 subproject）：文件要
+        # 登记进每一个域，否则该域的 .pot 会漏掉这些条目。
         for domain in dict.fromkeys(matches):
             domain_map.setdefault(domain, []).append(p.resolve())
+        # 别名入口（``_compile``/``_subproject`` 等）：把对应域与本文件关联，同时
+        # 记录 别名→域 映射，供抽取时追加 --keywords <alias>。
+        for alias, domain in alias_pattern.findall(content):
+            if alias == "_":
+                continue
+            domain_map.setdefault(domain, []).append(p.resolve())
+    # 去重文件列表
+    for domain in domain_map:
+        domain_map[domain] = sorted(set(domain_map[domain]))
     return sorted(domain_map.items(), key=lambda x: x[0])
+
+
+def _alias_keywords(content: str) -> list[str]:
+    """返回文件内除 ``_`` 外的第二翻译入口别名（如 ``_compile``、``_subproject``）。"""
+    alias_pattern = re.compile(r'(_\w+)\s*=\s*set_language\(')
+    aliases = [a for a in dict.fromkeys(alias_pattern.findall(content)) if a != "_"]
+    return aliases
 
 
 def _generate_pot_files(locale_dir, modules):
@@ -44,6 +65,12 @@ def _generate_pot_files(locale_dir, modules):
     version_str = __version__
     for domain, files in modules:
         locale_dir.mkdir(parents=True, exist_ok=True)
+        # 汇总本域所有文件里出现过的别名入口，作为抽取关键字；否则别名调用内的
+        # 字面量不进入该域 .pot（babel.cfg 的 keywords 表不支持逗号多值）。
+        extra_keywords: list[str] = []
+        for f in files:
+            extra_keywords.extend(_alias_keywords(f.read_text(encoding="utf-8")))
+        extra_keywords = sorted(set(extra_keywords))
         command = [
             "uv",
             "run",
@@ -61,6 +88,7 @@ def _generate_pot_files(locale_dir, modules):
             "dev@example.com",
             "--no-location",
             "--width=120",
+            *[kw for name in extra_keywords for kw in ("--keywords", name)],
             *[str(f) for f in files],
         ]
         run_command(
