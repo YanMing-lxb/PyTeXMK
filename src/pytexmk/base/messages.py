@@ -275,7 +275,7 @@ def print_compile_report(
 
     console.print(
         "[bold magenta][" + _compile("检测报告") + "][/bold magenta] "
-        "[yellow](" + _compile("第") + " " + str(round_index) + " " + _compile("轮") + ")[/yellow] "
+        "[yellow](" + (_compile("第 %(n)s 轮") % {"n": round_index}) + ")[/yellow] "
     )
 
     for name, tag, (stable_msg, unstable_msg) in ORDER:
