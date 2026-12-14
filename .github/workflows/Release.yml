@@ -12,8 +12,9 @@
 #   [publish-to-github-release] → 把「sdist+wheel + 三平台 zip」一并发到 GitHub Release
 #   [publish-to-winget]   → 引用 GitHub Release 上的 windows zip URL；
 #                          wingetcreate 只导出清单并算 SHA，仓库模板经
-#                          tools/winget/overlay.py 叠加、本地校验后推 fork 分支，
-#                          再手动开 PR 到 microsoft/winget-pkgs（路径 B，不重复打包）
+#                          tools/winget/overlay.py 叠加、本地校验后，由
+#                          wingetcreate submit 同步 fork、从上游 master 切分支并
+#                          自动开 PR 到 microsoft/winget-pkgs（路径 B，不重复打包）
 #   [publish-to-pypi]     → 最后才把 sdist+wheel 发布到 PyPI（版本不可覆盖）
 #
 # 二进制资产的架构取舍（与 tools/install.sh 的映射严格一致）：
@@ -41,6 +42,10 @@ on:
     inputs:
       dry_run:
         description: 'Dry run mode (build only, NO publishing to PyPI/GitHub Release)'
+        type: boolean
+        default: true
+      winget_auto_submit:
+        description: 'Auto-open the winget-pkgs PR via wingetcreate submit (disable keeps the manual fork-branch fallback)'
         type: boolean
         default: true
 
@@ -558,18 +563,19 @@ jobs:
           prerelease: false
 
   # ---------------------------------------------------------------------------
-  # JOB: publish-to-winget —— 路径 B：导出清单 → 叠加仓库模板 → 校验 → 推 fork 分支
-  # 流程：wingetcreate 只从上游导出清单并算 SHA256（不带 --submit）；仓库内
+  # JOB: publish-to-winget —— 路径 B：导出清单 → 叠加仓库模板 → 校验 → wingetcreate submit
+  # 流程：wingetcreate 只从上游导出清单并算 SHA256（update，不带 --submit）；仓库内
   #       tools/winget/templates 维护 locale 描述 / Tags / 文档链接 / 安装器静态
   #       字段，overlay.py 把导出的发布字段（版本/URL/哈希/日期）套进模板；本地
-  #       winget validate 全绿后，克隆 fork、建分支、提交清单并推送，PR 由人工在
-  #       浏览器打开（winget-pkgs PR 里只含四份清单，脚本与模板留在本仓库）。
+  #       winget validate 全绿后，wingetcreate submit 同步 fork、从上游 master
+  #       切分支并自动向上游开 PR（winget-pkgs PR 里只含四份清单，脚本与模板留在本仓库）。
   # 关键取舍：不使用 continue-on-error —— winget 失败会使 PyPI 发布被跳过；
   #           release-gate 已先检查 fork 同步与包存在性，失败后只需修 fork 并
   #           重跑同一 tag，不再消耗新的 PyPI 版本号。
   # 令牌：secrets.WINGET_GITHUB_TOKEN（public_repo）→ wingetcreate 读
-  #       WINGET_CREATE_GITHUB_TOKEN；fork 分支推送用同一 PAT 走 HTTPS，
+  #       WINGET_CREATE_GITHUB_TOKEN；手动兜底分支推送用同一 PAT 走 HTTPS，
   #       token 永不进命令行、不打日志。
+  # 开关：inputs.winget_auto_submit=false 时回退到旧的手动 fork 推送 + compare 链接。
   # 依赖：needs [build-binary, publish-to-github-release] 保证 windows zip 已上传
   #       （--urls 指向的资产必然存在），否则 URL 无有效资产可下载。
   # 版本号：tag 触发时 github.ref_name 即 v<version>，剥离前导 v 即为版本号；
@@ -587,6 +593,7 @@ jobs:
     env:
       WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
       WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+      WINGET_AUTO_SUBMIT: ${{ inputs.winget_auto_submit }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -637,34 +644,44 @@ jobs:
         shell: pwsh
         run: winget validate --manifest ".winget-out\$env:PACKAGE_VERSION" --ignore-warnings
 
-      # 克隆 fork → 建分支 → 提交四份清单 → 推送；PR 人工在 compare 页面打开。
-      - name: Push manifest branch to fork
+      # 校验通过后由 wingetcreate submit 同步 fork、从上游 master 切分支并自动开 PR。
+      # 工具从 WINGET_CREATE_GITHUB_TOKEN 读 PAT；--no-open 避免在无头 CI 拉起浏览器。
+      # WINGET_AUTO_SUBMIT=false 时回退到旧的手动 fork 推送，再打印人工 compare 链接。
+      - name: Submit manifests to winget-pkgs
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $token = $env:WINGET_GITHUB_TOKEN
-          if (-not $token) { throw "WINGET_GITHUB_TOKEN 未配置，无法推送 winget fork 分支" }
-          $owner = (Invoke-RestMethod -Uri https://api.github.com/user -Headers @{ Authorization = "Bearer $token" }).login
-          $branch = "pytexmk-$env:PACKAGE_VERSION"
-          $forkUrl = "https://x-access-token:$token@github.com/$owner/winget-pkgs.git"
-          $clone = Join-Path $env:RUNNER_TEMP "winget-pkgs"
-          $outDir = Join-Path $env:GITHUB_WORKSPACE ".winget-out\$env:PACKAGE_VERSION"
+          if (-not $token) { throw "WINGET_GITHUB_TOKEN 未配置，无法提交 winget" }
+          $ver = $env:PACKAGE_VERSION
+          $outDir = Join-Path $env:GITHUB_WORKSPACE ".winget-out\$ver"
+          $auto = "$env:WINGET_AUTO_SUBMIT"
 
-          git clone --depth 1 --branch master $forkUrl $clone
-          Push-Location $clone
-          try {
-            git checkout -b $branch
-            $manifestDir = "manifests/y/YanMing-lxb/PyTeXMK/$env:PACKAGE_VERSION"
-            New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
-            Copy-Item "$outDir\*" $manifestDir
-            git config user.name "$owner"
-            git config user.email "$owner@users.noreply.github.com"
-            git add $manifestDir
-            git commit -m "Update package: YanMing-lxb.PyTeXMK version $env:PACKAGE_VERSION"
-            git push -u origin $branch
-          }
-          finally {
-            Pop-Location
+          if ($auto -eq 'false' -or $auto -eq '0' -or $auto -eq 'False') {
+            $owner = (Invoke-RestMethod -Uri https://api.github.com/user -Headers @{ Authorization = "Bearer $token" }).login
+            $branch = "pytexmk-$ver"
+            $forkUrl = "https://x-access-token:$token@github.com/$owner/winget-pkgs.git"
+            $clone = Join-Path $env:RUNNER_TEMP "winget-pkgs"
+            git clone --depth 1 --branch master $forkUrl $clone
+            Push-Location $clone
+            try {
+              git checkout -b $branch
+              $manifestDir = "manifests/y/YanMing-lxb/PyTeXMK/$ver"
+              New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
+              Copy-Item "$outDir\*" $manifestDir
+              git config user.name "$owner"
+              git config user.email "$owner@users.noreply.github.com"
+              git add $manifestDir
+              git commit -m "Update package: YanMing-lxb.PyTeXMK version $ver"
+              git push -u origin $branch
+            }
+            finally {
+              Pop-Location
+            }
+            Write-Host "自动提交已关闭；请手动打开 PR: https://github.com/microsoft/winget-pkgs/compare/master...${owner}:${branch}"
+            return
           }
 
-          Write-Host "PR 入口（人工打开）: https://github.com/microsoft/winget-pkgs/compare/master...${owner}:${branch}"
+          $prTitle = "Update package: YanMing-lxb.PyTeXMK v$ver"
+          .\wingetcreate.exe submit --prtitle $prTitle --no-open $outDir
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit 失败, exit=$LASTEXITCODE" }
