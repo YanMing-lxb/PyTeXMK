@@ -168,12 +168,36 @@ def _compile(args, state: WorkflowState, *, output=None) -> bool:
     return True
 
 
+def _mirror_source_subdirs_to_auxdir(state: WorkflowState) -> None:
+    """在 auxdir 下预建源码子目录，供 ``\\include`` 写入 partaux。
+
+    TeX Live（Linux/macOS）的 openout 不会像 MiKTeX 那样自动创建
+    output-directory 下的子目录：``\\include{chapters/ch2}`` 要打开
+    ``<auxdir>/chapters/ch2.aux``，若 ``chapters/`` 不存在就报
+    "I can't write on file"。这里把源码中出现的子目录在 auxdir 下镜像空目录。
+    """
+    root = Path.cwd().resolve()
+    auxdir = (root / state.project.auxdir).resolve()
+    outdir = (root / state.project.outdir).resolve()
+    excluded = (auxdir, outdir)
+    for tex in root.rglob("*.tex"):
+        tex_path = tex.resolve()
+        if any(exc == tex_path or exc in tex_path.parents for exc in excluded):
+            continue
+        try:
+            rel = tex_path.parent.relative_to(root)
+        except ValueError:
+            continue
+        (auxdir / rel).mkdir(parents=True, exist_ok=True)
+
+
 def _prepare_project_state(state: WorkflowState, plan: BuildPlan, *, output=None) -> None:
     """编译前整理辅助文件：原生目录直接写 auxdir，传统模式先搬到根目录。"""
     if state.build.native_build:
         # 原生目录构建：辅助文件直接由 TeX 写进 auxdir，不再往返搬运（3.7）
         Path(state.project.auxdir).mkdir(parents=True, exist_ok=True)
         Path(state.project.outdir).mkdir(parents=True, exist_ok=True)
+        _mirror_source_subdirs_to_auxdir(state)
         console.print(
             "[green]"
             + _("原生目录构建：辅助文件直接写入 %(d)s") % {"d": state.project.auxdir}

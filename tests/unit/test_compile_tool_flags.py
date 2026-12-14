@@ -22,7 +22,7 @@ def _model(tmp_path, non_quiet: bool) -> CompileLaTeX:
 
 def _captured(model: CompileLaTeX, invoke) -> list[str]:
     calls: list[list[str]] = []
-    model.MSP.run_command = lambda command, out_files, aux_files, program: calls.append(command)
+    model.MSP.run_command = lambda command, out_files, aux_files, program, **kwargs: calls.append(command)
     invoke(model)
     assert len(calls) == 1
     return calls[0]

@@ -101,8 +101,20 @@ class ExternalToolRunner:
             else:
                 command.append(self.jobname)
 
+        # TeX Live 的 openout_any=p（paranoid）只允许 bibtex 写到当前目录及
+        # 非隐藏子目录：auxdir 配成 `.aux/` 这类隐藏目录时，.blg/.bbl 会被
+        # 拒写并报 "Not writing to ... (openout_any = p)"。构建工具写自己的
+        # 辅助产物属于预期行为，这里对 bibtex 放开输出目录限制。
+        extra_env = None if bib_engine == BibEngine.BIBER else {"openout_any": "a"}
+
         try:
-            self._msp().run_command(command, self.out_files, self.aux_files, bib_engine)
+            self._msp().run_command(
+                command,
+                self.out_files,
+                self.aux_files,
+                bib_engine,
+                extra_env=extra_env,
+            )
         except SubprocessFailedError as exc:
             step = "biber" if bib_engine == BibEngine.BIBER else "bibtex"
             self.on_subprocess_failure(step, exc)

@@ -64,6 +64,7 @@ class SubprocessExecutionMixin:
         stdout_path: str | None = None,
         cwd: Path | None = None,
         log_hint: bool = True,
+        extra_env: dict[str, str] | None = None,
     ) -> bool:
         """执行外部命令。
 
@@ -78,6 +79,8 @@ class SubprocessExecutionMixin:
         # 外部程序（TeX 引擎等）必须拿到净化后的环境，否则打包目录里的同名库
         # 会被优先加载（见 pytexmk.runtime_env 的说明）。
         env = child_env()
+        if extra_env:
+            env.update(extra_env)
         # 部分受限环境里 Python 与它启动的 TeX 工具都写不了 %TEMP%：xelatex 会在
         # shipout 阶段被杀掉（日志截断在 `[1`、留下 main.synctex(busy)），xindy 也会
         # 因为建不出临时文件报 Win32 267。这里探测一次，不可写就改用项目内目录。

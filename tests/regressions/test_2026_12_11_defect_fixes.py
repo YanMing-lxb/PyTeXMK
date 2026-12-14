@@ -42,6 +42,33 @@ def test_clean_scan_excludes_case_variant_aux_dirs(tmp_path, monkeypatch):
     assert found == {"normal/x.aux"}
 
 
+def test_mirror_source_subdirs_prepares_auxdir_for_include(tmp_path, monkeypatch):
+    """原生构建在 auxdir 下预建源码子目录，供 ``\\include`` 写 partaux。
+
+    TeX Live（Linux/macOS）不会自动创建 output-directory 下的子目录，
+    ``\\include{chapters/ch2}`` 打开 ``.aux/chapters/ch2.aux`` 时目录缺失会报
+    "I can't write on file"。
+    """
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "chapters").mkdir()
+    (tmp_path / "chapters" / "ch2.tex").write_text("Ch2", encoding="utf-8")
+    (tmp_path / "sections").mkdir()
+    (tmp_path / "sections" / "sub.tex").write_text("Sub", encoding="utf-8")
+    # 残留在 auxdir/outdir 内的 .tex 不应被再次镜像。
+    auxdir = tmp_path / ".aux"
+    auxdir.mkdir()
+    (auxdir / "stale.tex").write_text("stale", encoding="utf-8")
+
+    state = SimpleNamespace(
+        project=SimpleNamespace(auxdir="./.aux/", outdir="./.build/"),
+    )
+    build_module._mirror_source_subdirs_to_auxdir(state)
+
+    assert (auxdir / "chapters").is_dir()
+    assert (auxdir / "sections").is_dir()
+    assert not (auxdir / "chapters" / "stale.tex").exists()
+
+
 def test_dependency_scan_skips_third_party_dirs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.tex").write_text("\\documentclass{article}", encoding="utf-8")
