@@ -14,6 +14,8 @@
 - `PATH` 缺 `xelatex` 时先判断是否为测试环境缺 TeX，不要把环境失败写成代码回归。
 - 构建与开发配方由仓库根的 `justfile`（just 驱动，不依赖 make）提供：`just` 列出全部配方，
   `just verify` 是提交前闸门，`just build` / `just whl` / `just mo` 等见 `docs/toolchain.md`。
+- 发布为两段式：`just upload` 只推 tag 并等草稿，`just promote` 才公开 Release 并发布 WinGet/PyPI，
+  `just rollback` 撤销未公开内容；改 `tools/release/` 或 `.github/workflows/` 后跑 `just release-check`。
 - 不修改系统环境变量或 MiKTeX 本体，不联网，不提交，除非用户明确要求。
 
 ## 硬约束
@@ -47,6 +49,7 @@
 - i18n 语言包：`tools/i18n/babel.py`（`just pot/add-lang/update/mo`）。
 - CI action 版本检查：`tools/release/check_actions.py`（`just actions`；加 `--apply` 升级 semver 引用，
   主版本浮动标签保持不动）。
+- 发布链路离线检查：`just release-check`（`tools/quality/check_workflows.py` + 发布单测 + ruff）。
 
 ## 验证
 

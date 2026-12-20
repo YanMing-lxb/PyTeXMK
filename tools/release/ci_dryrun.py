@@ -152,6 +152,7 @@ def main():
     print(f"运行地址: {run['html_url']}")
     if args.no_watch:
         print("已触发，未跟踪结果（去掉 --no-watch 可自动跟踪）")
+        print("下一步：等待运行结束后到 Actions 查看结果；演练通过后可运行 just upload。")
         return 0
 
     print("等待构建结束（Linux 走 manylinux_2_28 容器，通常 5~10 分钟）…")
@@ -163,7 +164,11 @@ def main():
 
     print(f"结论: {run['conclusion']}（{run['html_url']}）")
     jobs_ok = report_jobs(slug, run["id"], token)
-    return 0 if jobs_ok and run["conclusion"] == "success" else 1
+    if not jobs_ok or run["conclusion"] != "success":
+        print("下一步：查看上方失败 job 的日志；修复并推送 main 后重新运行 just dryrun。")
+        return 1
+    print("下一步：演练通过；确认版本号与 CHANGELOG 变更已提交推送后，运行 just upload 创建标签并等待草稿构建。")
+    return 0
 
 
 if __name__ == "__main__":

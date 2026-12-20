@@ -1,0 +1,170 @@
+# =============================================================================
+# PyTeXMK 可复用工作流：在 manylinux_2_28 容器里编译 Linux 二进制并打 zip
+# -----------------------------------------------------------------------------
+# 仅由 Release.yml 通过 workflow_call 调用，不独立触发；同时包含 glibc 2.28 真实
+# 冒烟 job（Rocky Linux 8）。两个 job 同属调用方的同一次运行，工件可直接被
+# stage-release 下载。
+# 基底: AlmaLinux 8 / glibc 2.28，镜像自带 CPython 3.9–3.15 与 binutils。
+# 门禁: check_glibc.py 断言产物（含 _internal 里捆绑的 .so）不超过 2.28。
+# =============================================================================
+
+name: Build Linux binary archive
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: quay.io/pypa/manylinux_2_28_x86_64
+    timeout-minutes: 180
+    steps:
+      # 镜像不保证带 git（checkout 依赖它）；objdump 缺失则 glibc 门禁无法运行，也补上。
+      - name: Ensure git and binutils in the container
+        shell: bash
+        run: |
+          command -v git >/dev/null 2>&1 || dnf install -y git
+          command -v objdump >/dev/null 2>&1 || dnf install -y binutils
+          command -v unzip >/dev/null 2>&1 || dnf install -y unzip
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 用镜像自带的 CPython 3.15 安装 uv；随后改用 uv 管理的 CPython 3.15。
+      # 镜像自带的 cp315 是无共享库的静态构建，PyInstaller 需要 libpython.so，
+      # 会直接报 "Python was built without a shared library"。
+      - name: Set up uv on the image CPython 3.15
+        shell: bash
+        run: |
+          /opt/python/cp315-cp315/bin/python -m pip install --upgrade uv
+          echo "/opt/python/cp315-cp315/bin" >> "$GITHUB_PATH"
+          uv python install 3.15
+
+      - name: Show versions for diagnostics
+        shell: bash
+        run: |
+          echo "--- glibc ---"
+          ldd --version 2>&1 | awk 'NR==1'
+          echo "--- Python ---"
+          python --version
+          echo "--- uv ---"
+          uv --version
+          echo "--- gcc ---"
+          gcc -dumpfullversion -dumpversion 2>&1 || true
+
+      # --dev：编译二进制需要完整的运行/构建/开发依赖树。
+      # UV_PYTHON 指向 uv 管理的 3.15（带共享库），而不是镜像里的静态 cp315。
+      - name: Install dependencies
+        shell: bash
+        env:
+          UV_PYTHON: "3.15"
+        run: uv sync --locked --dev
+
+      # 显式确保 PyInstaller 进入项目环境；不依赖 dev 组在容器内的解析结果。
+      - name: Ensure PyInstaller
+        shell: bash
+        run: uv pip install 'pyinstaller>=6.22.3'
+
+      # 唯一的 Linux 二进制编译入口：PyInstaller onedir 模式 → dist/pytexmk/。
+      - name: Pack binary (onedir, source mode)
+        shell: bash
+        timeout-minutes: 120
+        run: uv run python tools/build/pack_binary.py pack
+
+      # 水位门禁：产物要求高于 glibc 2.28 就直接失败，不把问题留给用户。
+      - name: Assert glibc floor <= 2.28
+        shell: bash
+        run: uv run python tools/build/check_glibc.py 2.28 dist/pytexmk
+
+      # 回归探针：外部程序（TeX 引擎）拿到的 LD_LIBRARY_PATH 不得含打包目录，
+      # 否则 lualatex 会优先加载 _internal 里的 libssl/libcrypto 而报 OPENSSL_3.2.0。
+      # 用假引擎把环境变量回写到文件，不依赖真实 LaTeX 发行版。
+      - name: Regression - external programs get a clean library path
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -u
+          BIN="$PWD/dist/pytexmk/pytexmk"
+          mkdir -p /tmp/probe/bin /tmp/probe/proj
+          for eng in lualatex xelatex pdflatex latex dvipdfmx biber bibtex makeindex latexmk; do
+            printf '#!/bin/sh\necho "LD_LIBRARY_PATH=${LD_LIBRARY_PATH-<unset>}" >> /tmp/probe/env.txt\nexit 0\n' > "/tmp/probe/bin/$eng"
+            chmod +x "/tmp/probe/bin/$eng"
+          done
+          printf '%% !TEX program = LuaLaTeX\n\\documentclass{article}\n\\begin{document}probe\\end{document}\n' > /tmp/probe/proj/main.tex
+          rm -f /tmp/probe/env.txt
+          ( cd /tmp/probe/proj && PATH="/tmp/probe/bin:$PATH" "$BIN" > /tmp/probe/run.log 2>&1 ) || true
+          if [ ! -s /tmp/probe/env.txt ]; then
+            echo "✗ 探针未触发任何外部程序，无法判定环境是否被污染"
+            tail -n 20 /tmp/probe/run.log || true
+            exit 1
+          fi
+          if grep -q '_internal' /tmp/probe/env.txt; then
+            echo "✗ 外部程序继承了打包目录的库路径："
+            sort -u /tmp/probe/env.txt
+            exit 1
+          fi
+          echo "✓ 外部程序的 LD_LIBRARY_PATH 不含打包目录"
+
+      # 把已打包的 dist/pytexmk/ 压成 pytexmk-<ver>-linux-x64.zip（只压缩，不重新编译）。
+      - name: Prepare release zip
+        shell: bash
+        timeout-minutes: 10
+        run: uv run python tools/build/pack_zip.py linux --arch x64
+
+      - name: Test extracted release ZIP
+        shell: bash
+        timeout-minutes: 10
+        run: uv run python tools/release/smoke_zip.py linux x64
+
+      - name: Record verified ZIP
+        shell: bash
+        run: uv run python tools/release/assets.py record pytexmk-*.zip
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytexmk-binary-linux
+          path: |
+            pytexmk-*.zip
+            pytexmk-*.zip.asset.json
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # smoke —— 在真实 glibc 2.28 环境里跑一遍产物
+  # check_glibc.py 只校验符号水位；这里用 Rocky Linux 8（glibc 2.28）真跑一次，
+  # 验证"我们声称能跑的最老环境"确实能启动，而不是只靠符号推断。
+  # ---------------------------------------------------------------------------
+  smoke:
+    name: Smoke test Linux binary on glibc 2.28
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download binary artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: pytexmk-binary-linux
+          path: ${{ runner.temp }}/pytexmk-artifact
+
+      # 在 runner 上解包，Rocky 容器只运行产物，无需访问 dnf 软件源。
+      - name: Run the packaged binary in Rocky Linux 8
+        shell: bash
+        run: |
+          archive_dir="$RUNNER_TEMP/pytexmk-artifact"
+          extracted="$(mktemp -d)"
+          unzip -q "$archive_dir"/pytexmk-*.zip -d "$extracted"
+          docker run --rm --network none \
+            --mount "type=bind,source=$extracted/pytexmk,target=/opt/pytexmk,readonly" \
+            --entrypoint /bin/bash rockylinux:8 -euc '
+              version=$(getconf GNU_LIBC_VERSION)
+              printf "Runtime libc: %s\n" "$version"
+              test "$version" = "glibc 2.28"
+              /opt/pytexmk/pytexmk --version
+              /opt/pytexmk/pytexmk --help >/dev/null
+            '

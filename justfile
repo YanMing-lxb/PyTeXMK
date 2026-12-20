@@ -16,10 +16,28 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 set shell := ["sh", "-euo", "pipefail", "-c"]
 
+# 发布流程引导（dryrun / upload / download / promote 共用，保证步骤与命令一致）
+release_guide := '''
+pytexmk 发布流程（共 5 步，完整说明见 docs/toolchain.md；中途放弃发布用 just rollback）：
+  1) git push origin main    提交并推送 main（工作区干净，HEAD 与 origin/main 一致）
+  2) just dryrun             远端演练构建（只构建，不建草稿、不发布）
+  3) just upload             创建并推送 v<版本> 标签，等构建完成并生成 GitHub 草稿 Release
+  4) just download           下载候选工件与草稿资产并校验 SHA-256（可选，本地核对）
+  5) just promote            复核候选后将草稿 Release 公开，并发布 WinGet 与 PyPI
+  放弃发布：just rollback    撤销本地/远端 v<版本> 标签并删除未公开的草稿 Release
+'''
+
 # 显示可用配方及说明（等价于 just --list）
 [doc('显示可用配方及说明（等价于 just --list）')]
 help:
     @just --list
+
+# 打印发布引导标题与 5 步流程（私有辅助配方，不作为公开命令展示）
+[private]
+_release_banner step title:
+    @echo ""
+    @echo "pytexmk 发布引导（当前：第 {{ step }} 步 / 共 5 步 —— {{ title }}）"
+    @echo "{{ release_guide }}"
 
 # ------------------------------------------------------------------------------
 # 构建相关
@@ -127,27 +145,75 @@ mo:
 # ------------------------------------------------------------------------------
 # 发布相关
 # ------------------------------------------------------------------------------
+# 发布顺序（完整说明见 docs/toolchain.md 的「发布与 CI 辅助」；运行 just dryrun /
+# upload / download / promote 时会自动打印引导）：
+#   1) git push origin main                  本地 HEAD 必须与 origin/main 一致
+#   2) just dryrun                           远端演练构建（不建草稿、不发布）
+#   3) just upload                           确认后创建并推送 v<版本> 标签，等构建并生成草稿
+#   4) just download                         自动等待标签构建并下载候选工件/草稿资产，校验哈希
+#   5) just promote                          复核候选后触发 Release.yml 晋升：公开草稿 + WinGet + PyPI
+#   放弃发布：just rollback                  撤销本地/远端标签并删除未公开的草稿 Release
 
-# 上传分发包到 PyPI
-# - 需先配置 PyPI API token
-# - 上传前请确保已运行 just whl 构建产物
-[group('发布')]
-[doc('上传分发包到 PyPI（需先运行 just whl 并配置 PyPI API token）')]
-upload:
-    @uv run python ./tools/release/upload.py upload
-
-# 触发 GitHub Actions 的 Release 工作流做一次 dry_run：只构建、不发布
-# - 用于在打 tag 前验证打包链路（Linux manylinux_2_28 容器、macOS arm64、glibc 门禁、环境探针）
-# - 需要 GitHub token：设置 GH_TOKEN / GITHUB_TOKEN，或先 gh auth login（需 actions:write）
-# - 跑的是远端代码：本地改动要先 push，否则测的是旧版本
-# - 脚本只用标准库，故走 --no-project，不受 .venv 平台切换影响
+# 发布第 2 步：打印发布引导并触发 Release.yml 的 dry_run：只构建、不建草稿、不发布
 #   just dryrun                触发并跟踪到结束（失败时命令返回非 0）
-#   just dryrun --check        只校验 token 与目标，不真的触发
+#   just dryrun --check        只校验 token 与目标，不触发
 #   just dryrun --no-watch     触发后立即返回，只打印运行地址
 [group('发布')]
-[doc('触发 CI dry_run（只构建不发布；参数直接跟在后面，如 just dryrun --check）')]
-dryrun *args:
+[no-exit-message]
+[doc('触发 CI dry_run（只构建、不建草稿、不发布；参数透传，如 just dryrun --check）')]
+dryrun *args: (_release_banner "2" "演练构建 dryrun")
+    @echo "本命令只触发远端只构建不发布的演练，不会创建标签、草稿或公开发布。"
+    @echo "前置条件：工作区干净、HEAD 与 origin/main 一致、GH_TOKEN 或已登录 gh（需 actions:write）。"
+    @echo ""
     @uv run --no-project python ./tools/release/ci_dryrun.py {{args}}
+
+# 发布第 3 步：先打印引导并交互确认（y/yes 确认，n 或回车取消），确认后创建并推送版本标签，
+# 并等待标签构建完成、草稿 Release 生成（附加 --no-wait 立即返回，--interval <秒> 调整轮询间隔）
+[group('发布')]
+[no-exit-message]
+[doc('创建并推送版本标签，等标签构建完成并生成草稿 Release（确认后执行）')]
+upload *args: (_release_banner "3" "创建并推送版本标签")
+    @echo "本步骤会创建并推送 v<版本> 标签（版本取自 src/pytexmk/base/version.py），并等待构建生成草稿 Release。"
+    @echo "不会直接公开 Release 或上传 PyPI；前置条件：工作区干净、在 main、HEAD 与 origin/main 一致、远端无冲突标签。"
+    @echo ""
+    @uv run --no-project python ./tools/release/upload.py {{args}}
+
+# 发布第 4 步（可选）：自动等待标签构建并下载候选工件与草稿资产到 dist/candidate/，按候选清单校验 SHA-256
+# （附加 --run-id <ID> 指定运行；--no-wait 不等待；--force 覆盖上次下载）
+[group('发布')]
+[no-exit-message]
+[doc('下载标签候选工件与草稿资产到 dist/candidate/ 并校验 SHA-256（可选）')]
+download *args: (_release_banner "4" "下载候选工件并校验")
+    @echo "自动定位标签对应的 Release 构建（进行中会自动等待直到出结果），下载 release-candidate 工件与"
+    @echo "草稿资产到 dist/candidate/，按候选清单校验每个文件的字节数与 SHA-256。"
+    @echo "前置条件：当前 HEAD 位于版本标签上、工作区干净、gh 已登录。"
+    @echo ""
+    @uv run --no-project python ./tools/release/download.py {{args}}
+
+# 发布第 5 步：打印引导并交互确认（y/yes 确认，n 或回车取消），复核候选后触发 Release.yml 晋升：
+# 公开草稿 Release → 提交 WinGet PR → 发布 PyPI（附加 --no-watch 立即返回，--no-winget-submit 手动提 winget）
+[group('发布')]
+[no-exit-message]
+[doc('复核候选后触发 Release.yml 晋升：公开草稿 Release + WinGet + PyPI（确认后执行）')]
+promote *args: (_release_banner "5" "复核并晋升发布")
+    @echo "本步骤会复核本地版本标签与标签构建运行，然后触发远端 Release.yml："
+    @echo "复核候选运行与草稿资产哈希后公开 GitHub Release，再提交 WinGet PR 并发布到 PyPI。"
+    @echo "前置条件：已完成 just upload 且标签构建成功生成草稿，gh 已登录（需 actions:write）。"
+    @echo ""
+    @uv run --no-project python ./tools/release/promote.py {{args}}
+
+# 发布兜底：撤销当前版本尚未公开的发布内容（本地标签、远端标签与 GitHub 草稿 Release；
+# 附加 --check 只检查，--yes 跳过确认；已公开的 Release 拒绝删除）
+[group('发布')]
+[no-exit-message]
+[doc('撤销未公开的发布内容（本地/远端标签与草稿 Release；--check 只检查）')]
+rollback *args:
+    @echo ""
+    @echo "pytexmk 发布清理（仅撤销未公开内容）"
+    @echo "会先列出将删除的本地标签、远端标签与 GitHub 草稿 Release 并二次确认；已公开的 Release 会拒绝删除。"
+    @echo "不会改动 main 分支提交、Actions 运行记录以及本地 dist/。"
+    @echo ""
+    @uv run --no-project python ./tools/release/rollback.py {{args}}
 
 # 检查 .github/workflows 与 .github/actions 引用的 action 版本
 #   just actions              只读检查；有过期引用时退出码 1
@@ -167,6 +233,14 @@ actions *args:
 [doc('软目标债务报告（模块/类/函数尺寸与 C901，不阻塞）')]
 quality:
     @uv run python ./tools/quality/report_soft_targets.py
+
+# 离线发布链路检查：workflow 不变量校验 + 发布脚本单测 + ruff 检查（不联网、不真发版）
+[group('检查')]
+[doc('离线发布链路检查：workflow 校验 + 发布脚本单测 + ruff')]
+release-check:
+    @uv run python ./tools/quality/check_workflows.py
+    @uv run python -m pytest -q tests/unit/test_release_github.py tests/unit/test_release_upload.py tests/unit/test_release_download.py tests/unit/test_release_promote.py tests/unit/test_release_rollback.py
+    @uv run ruff check --config pyproject.toml src tools tests
 
 # 提交前闸门：任何一项失败都立刻返回非 0；文档统计由脚本而不是人眼维护。
 # ruff → compileall → 全量 pytest → 仓库残留扫描 → 文档统计核对

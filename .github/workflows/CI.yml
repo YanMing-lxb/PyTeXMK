@@ -1,5 +1,8 @@
 name: CI Build
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [ main ]
@@ -17,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.0
@@ -59,6 +64,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install TeX Live
         # 现成 action 安装 TeX Live 并把引擎加入 PATH；包名为 tlmgr 名称，
@@ -104,7 +111,7 @@ jobs:
       - name: Set up Python 3.15
         uses: actions/setup-python@v7
         with:
-          python-version: "3.15"
+          python-version-file: .python-version
           allow-prereleases: true
 
       - name: Install dependencies
@@ -172,6 +179,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set Windows runner to UTF-8 codepage
         if: runner.os == 'Windows'
@@ -183,10 +192,10 @@ jobs:
           enable-cache: true
 
       - name: Set up Python 3.15
-        # requires-python = ">=3.15"：显式钉住 3.15，避免解释器解析漂到更新的小版本
+        # requires-python = ">=3.15"：显式钉住 .python-version，避免解释器解析漂到更新的小版本
         uses: actions/setup-python@v7
         with:
-          python-version: "3.15"
+          python-version-file: .python-version
           allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
 
       - name: Install dependencies
@@ -220,3 +229,24 @@ jobs:
           name: pytexmk-binary-${{ matrix.os }}
           path: pytexmk-*.zip
           retention-days: 7
+
+  workflow-lint:
+    name: Lint GitHub workflows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.26"
+          cache: false
+
+      - name: Run actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+
+      - name: Check workflow invariants
+        run: python3 tools/quality/check_workflows.py --no-actionlint

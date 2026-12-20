@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+ROOT_DIR = Path(__file__).resolve().parents[2]
 WORKFLOW_DIR = ROOT_DIR / ".github" / "workflows"
 ACTION_DIR = ROOT_DIR / ".github" / "actions"
 

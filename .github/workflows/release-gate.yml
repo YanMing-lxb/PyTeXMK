@@ -1,0 +1,70 @@
+# =============================================================================
+# PyTeXMK 可复用工作流：晋升发布前的 release gate
+# -----------------------------------------------------------------------------
+# 仅由 Release.yml 在 workflow_dispatch（dry_run=false）时通过 workflow_call 调用。
+# 先于公开草稿执行：winget token、fork 同步与 winget-pkgs 包存在性任一失败，
+# 都不会公开 Release、不会提交 WinGet、不会发布 PyPI。
+# =============================================================================
+
+name: Release gate
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    env:
+      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+    steps:
+      # winget 的前置条件必须在任何渠道发布前检查：
+      # fork 未同步时，publish-to-winget 会基于旧基线；如果等到 GitHub Release/PyPI
+      # 发完才发现，就只能靠再发一个版本来修。
+      - name: Check winget prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          api() {
+            curl -fsS \
+              -H "Authorization: Bearer ${WINGET_GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "$@"
+          }
+          if [ -z "${WINGET_GITHUB_TOKEN:-}" ]; then
+            echo "::error::WINGET_GITHUB_TOKEN 未配置，无法提交 winget"
+            exit 1
+          fi
+
+          fork_owner=$(api https://api.github.com/user | jq -r .login)
+
+          # 先确认 winget-pkgs 中确实存在该包；否则不是 update 导出能解决的场景。
+          api "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/YanMing-lxb/PyTeXMK" >/dev/null \
+            || { echo "::error::YanMing-lxb.PyTeXMK 尚未入库，需先按 docs/winget_publish.md 手动执行 wingetcreate new"; exit 1; }
+
+          # 允许 fork 保留自己的提交，仅在缺少上游提交时尝试同步。
+          winget_behind() {
+            api "https://api.github.com/repos/microsoft/winget-pkgs/compare/master...${fork_owner}:master?per_page=1" |
+              jq -er '.behind_by | numbers'
+          }
+
+          behind=$(winget_behind)
+          for _ in 1 2 3; do
+            [ "$behind" -eq 0 ] && break
+            echo "winget fork 落后上游 $behind 个提交，尝试同步 ${fork_owner}/winget-pkgs:master"
+            api -X POST \
+              -H "Content-Type: application/json" \
+              -d '{"branch":"master"}' \
+              "https://api.github.com/repos/${fork_owner}/winget-pkgs/merge-upstream" >/dev/null \
+              || { echo "::error::winget fork 同步失败；请手动 Sync fork 后重试"; exit 1; }
+            sleep 2
+            behind=$(winget_behind)
+          done
+          if [ "$behind" -ne 0 ]; then
+            echo "::error::winget fork 仍落后上游 $behind 个提交；请手动 Sync fork 后重试"
+            exit 1
+          fi
+          echo "winget fork 已包含 microsoft/winget-pkgs:master 的全部提交"

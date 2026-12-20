@@ -1,0 +1,116 @@
+# =============================================================================
+# PyTeXMK 可复用工作流：构建 Windows(x64) / macOS(arm64) 二进制发布 zip
+# -----------------------------------------------------------------------------
+# 仅由 Release.yml 通过 workflow_call 调用，不独立触发：矩阵构建、zip 打包、
+# 解压冒烟与资产记录保持在同一 run 内完成，产物由 stage-release 汇总。
+# 关键：Windows 的 zip 会被 winget 作为安装源；macOS 只发 arm64（Intel 走 uv）。
+# =============================================================================
+
+name: Build binary archives
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            arch: x64
+          - os: macos-26          # arm64 runner；macOS 二进制只发 arm64
+            platform: macos
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Windows runner 默认代码页非 UTF-8，PyTeXMK 输出含中文，务必切到 UTF-8。
+      # 复用本地 composite action（.github/actions/set-utf8），与 CI.yml 保持一致。
+      - name: Set Windows runner to UTF-8 codepage
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/set-utf8
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
+
+      # --dev：编译二进制需要完整的运行/构建/开发依赖树
+      # （与普通开发环境一致，保证 PyInstaller 能收集到全部动态依赖）。
+      - name: Install dependencies
+        shell: bash
+        run: uv sync --locked --dev
+
+      # 纯诊断输出：确认本机编译器/Python/uv/PyInstaller 版本，便于排查打包问题。
+      - name: Show versions for diagnostics
+        shell: bash
+        run: |
+          echo "--- Compiler ---"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cl.exe 2>&1 | head -n 3 || true
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            clang -v 2>&1 | tail -n 1 || true
+          fi
+          echo "--- Python ---"
+          python --version
+          echo "--- uv ---"
+          uv --version
+          echo "--- PyInstaller ---"
+          pyinstaller --version 2>&1 || true
+
+      # 唯一的二进制编译入口：PyInstaller onedir 模式 → dist/pytexmk/。
+      - name: Pack binary (onedir, source mode)
+        timeout-minutes: 120
+        run: uv run --no-sync python tools/build/pack_binary.py pack
+
+      # macOS 只发 arm64：产物架构必须与资产命名一致，否则 users 会装到"名不副实"的包。
+      - name: Assert macOS binary is arm64
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          file dist/pytexmk/pytexmk | tee /dev/stderr | grep -q 'arm64' || {
+            echo "✗ 产物不是 arm64 架构，检查 runner 与 PyInstaller 目标架构"
+            exit 1
+          }
+
+      # 把已打包的 dist/pytexmk/ 目录压成 <package>-<ver>-<platform>-<arch>.zip。
+      # 只做压缩，不重新编译（pack_zip.py 仅拷贝已生成的 onedir）。
+      # Windows 平台的这个 zip 就是 winget 清单里的安装源 URL。
+      - name: Prepare release zip
+        shell: bash
+        timeout-minutes: 10
+        run: uv run --no-sync python tools/build/pack_zip.py ${{ matrix.platform }} --arch ${{ matrix.arch }}
+
+      - name: Test extracted release ZIP
+        shell: bash
+        timeout-minutes: 10
+        run: uv run --no-sync python tools/release/smoke_zip.py ${{ matrix.platform }} ${{ matrix.arch }}
+
+      - name: Record verified ZIP
+        shell: bash
+        run: uv run --no-sync python tools/release/assets.py record pytexmk-*.zip
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytexmk-binary-${{ matrix.os }}
+          path: |
+            pytexmk-*.zip
+            pytexmk-*.zip.asset.json
+          if-no-files-found: error

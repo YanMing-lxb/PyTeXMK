@@ -1,35 +1,31 @@
 # =============================================================================
-# PyTeXMK Release 工作流
+# PyTeXMK Release 工作流（唯一入口与触发点）
 # -----------------------------------------------------------------------------
-# 产物与发布渠道总览（打包产物只构建一次，无重复打包步骤）：
+# 两段式发布：推 tag 只构建并生成 GitHub Release 草稿，晋升（just promote）才公开：
 #
-#   [build-binary]        → Windows(x64) / macOS(arm64) 的 PyInstaller onedir 可执行 + 打 zip
-#       └─ windows zip    → 作为 winget 的安装源（GitHub Release 资产 URL）
-#   [build-binary-linux]  → Linux(x64) 可执行 + 打 zip，固定 manylinux_2_28 容器构建
-#   [smoke-linux-artifact] → 在 Rocky Linux 8（glibc 2.28）里真跑一次产物，验证水位承诺
-#   [build-package]       → sdist + wheel（pip/PyPI 源码与二进制发行）
-#   [release-gate]        → 构建、smoke、winget fork/包存在性、Release token 全部预检
-#   [publish-to-github-release] → 把「sdist+wheel + 三平台 zip」一并发到 GitHub Release
-#   [publish-to-winget]   → 引用 GitHub Release 上的 windows zip URL；
-#                          wingetcreate 只导出清单并算 SHA，仓库模板经
-#                          tools/winget/overlay.py 叠加、本地校验后，由
-#                          wingetcreate submit 同步 fork、从上游 master 切分支并
-#                          自动开 PR 到 microsoft/winget-pkgs（路径 B，不重复打包）
-#   [publish-to-pypi]     → 最后才把 sdist+wheel 发布到 PyPI（版本不可覆盖）
+#   push tag v*           → build-* 可复用工作流 → stage-release 建草稿 Release 并上传
+#                           release-candidate 工件（不公开、不推 WinGet / PyPI）
+#   workflow_dispatch
+#     dry_run=true        → 只构建三个 build-* 可复用工作流（演练，不建草稿）
+#     dry_run=false       → release-gate（token / winget 前置检查）
+#                           → promote-release 复核候选运行与草稿资产并公开 Release
+#                           → publish-to-winget → publish-to-pypi（最后发布不可覆盖版本）
 #
-# 二进制资产的架构取舍（与 tools/install.sh 的映射严格一致）：
-#   linux-x64    manylinux_2_28 容器构建 → 依赖 glibc ≤ 2.28，
-#                覆盖 Ubuntu 20.04+ / Debian 10+ / RHEL 8+（不受 runner 升级影响）
-#   macos-arm64  macos-26 runner（arm64）→ Apple Silicon；Intel Mac 走 uv 通道
-#   windows-x64  windows-latest runner
-# Linux 走容器的原因：ubuntu-latest 随 GitHub 升级发行版（已迁 26.04 / glibc 2.43），
-# 直接用它编译会把产物 glibc 水位被动抬高；容器把"构建环境"与"最低可运行发行版"
-# 绑定，并由 check_glibc.py 做硬门禁，水位一变就让 CI 红，而不是让用户报错。
+# 构建 job 定义在同目录可复用工作流中（build-package.yml / build-binary.yml /
+# build-binary-linux.yml），经 workflow_call 调用；同一次 run 内传递工件。
+# publish-to-pypi 必须留在本文件：PyPI 可信发布按工作流文件名 Release.yml 与
+# pypi 环境绑定，改名或迁移会使发布鉴权失效。
 #
-# 打包是否冗余：build-binary(-linux) 产二进制 zip，build-package 产可 pip 安装的
-# sdist/wheel，两者是不同形态的发行物（二进制 vs 源码/纯 pip），不是同一件事
-# 的两个副本；GitHub Release 同时附带两者是有意为之。winget job 不再本地打包，
-# 直接按 URL 引用已经传好的 windows zip。
+# 产物一览：
+#   [build-binary-linux]  → Linux(x64) manylinux_2_28 容器构建 + glibc 水位门禁 +
+#                           LD_LIBRARY_PATH 探针 + Rocky Linux 8 真机冒烟
+#   [build-binary]        → Windows(x64) / macOS(arm64) PyInstaller onedir + zip
+#                           （Windows zip 作为 winget 安装源）
+#   [build-package]       → sdist + wheel（pip / PyPI 源码与二进制发行）
+#   [stage-release]       → 校验全部资产哈希，创建/更新草稿 Release 与 release-candidate 工件
+#   [promote-release]     → 复核候选运行 + 草稿资产哈希 → gh release edit --draft=false
+#   [publish-to-winget]   → wingetcreate 导出清单 → overlay 模板 → validate → submit PR
+#   [publish-to-pypi]     → 复核 Python 分发包后以 pypi 环境（OIDC）发布
 # =============================================================================
 
 name: Release PyTeXMK
@@ -41,418 +37,256 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run mode (build only, NO publishing to PyPI/GitHub Release)'
+        description: 'Dry run mode (build only; NO draft Release, NO promotion)'
         type: boolean
         default: true
       winget_auto_submit:
         description: 'Auto-open the winget-pkgs PR via wingetcreate submit (disable keeps the manual fork-branch fallback)'
         type: boolean
         default: true
+      candidate_run_id:
+        description: 'Successful tag build run ID (promotion only; dry_run=false)'
+        type: string
+        default: ''
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
-# 防重复发布：以 ref（tag 或分支）作为并发组键。
-# 同一 tag/分支被多次触发（如重复 push tag、手动连点 Run workflow）时，
-# 新触发会先取消仍在进行的旧触发，避免同一版本并行跑两套全量 Release。
+# 防重复发布：同一 ref 的多次触发串行执行（不取消进行中的晋升，避免公开草稿到一半被打断）。
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # ---------------------------------------------------------------------------
-  # JOB: build-binary-linux —— 在 manylinux_2_28 容器里编译 Linux 二进制并打 zip
-  # 产物: dist/pytexmk/（onedir 目录）+ pytexmk-<version>-linux-x64.zip
-  # 基底: AlmaLinux 8 / glibc 2.28，镜像自带 CPython 3.9–3.15 与 binutils。
-  # 门禁: check_glibc.py 断言产物（含 _internal 里捆绑的 .so）不超过 2.28。
+  # 构建 job：定义在可复用工作流中，保持同一次运行与工件传递。
   # ---------------------------------------------------------------------------
   build-binary-linux:
-    runs-on: ubuntu-latest
-    container:
-      image: quay.io/pypa/manylinux_2_28_x86_64
-    timeout-minutes: 180
-    steps:
-      # 镜像不保证带 git（checkout 依赖它）；objdump 缺失则 glibc 门禁无法运行，也补上。
-      - name: Ensure git and binutils in the container
-        shell: bash
-        run: |
-          command -v git >/dev/null 2>&1 || dnf install -y git
-          command -v objdump >/dev/null 2>&1 || dnf install -y binutils
-          command -v unzip >/dev/null 2>&1 || dnf install -y unzip
+    if: github.event_name == 'push' || inputs.dry_run
+    uses: ./.github/workflows/build-binary-linux.yml
 
+  build-binary:
+    if: github.event_name == 'push' || inputs.dry_run
+    uses: ./.github/workflows/build-binary.yml
+
+  build-package:
+    if: github.event_name == 'push' || inputs.dry_run
+    uses: ./.github/workflows/build-package.yml
+
+  # ---------------------------------------------------------------------------
+  # JOB: stage-release —— tag push 时汇总三平台资产并创建/更新草稿 Release
+  # 只建草稿，不公开、不触发 WinGet / PyPI；草稿的公开由 promote-release 完成。
+  # ---------------------------------------------------------------------------
+  stage-release:
+    name: Stage draft release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build-package, build-binary, build-binary-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      # 用镜像自带的 CPython 3.15 安装 uv；随后改用 uv 管理的 CPython 3.15。
-      # 镜像自带的 cp315 是无共享库的静态构建，PyInstaller 需要 libpython.so，
-      # 会直接报 "Python was built without a shared library"。
-      - name: Set up uv on the image CPython 3.15
-        shell: bash
-        run: |
-          /opt/python/cp315-cp315/bin/python -m pip install --upgrade uv
-          echo "/opt/python/cp315-cp315/bin" >> "$GITHUB_PATH"
-          uv python install 3.15
-
-      - name: Show versions for diagnostics
-        shell: bash
-        run: |
-          echo "--- glibc ---"
-          ldd --version 2>&1 | awk 'NR==1'
-          echo "--- Python ---"
-          python --version
-          echo "--- uv ---"
-          uv --version
-          echo "--- gcc ---"
-          gcc -dumpfullversion -dumpversion 2>&1 || true
-
-      # --dev：编译二进制需要完整的运行/构建/开发依赖树。
-      # UV_PYTHON 指向 uv 管理的 3.15（带共享库），而不是镜像里的静态 cp315。
-      - name: Install dependencies
-        shell: bash
-        env:
-          UV_PYTHON: "3.15"
-        run: uv sync --locked --dev
-
-      # 显式确保 PyInstaller 进入项目环境；不依赖 dev 组在容器内的解析结果。
-      - name: Ensure PyInstaller
-        shell: bash
-        run: uv pip install 'pyinstaller>=6.22.3'
-
-      # 唯一的 Linux 二进制编译入口：PyInstaller onedir 模式 → dist/pytexmk/。
-      - name: Pack binary (onedir, source mode)
-        shell: bash
-        timeout-minutes: 120
-        run: uv run python tools/build/pack_binary.py pack
-
-      # 水位门禁：产物要求高于 glibc 2.28 就直接失败，不把问题留给用户。
-      - name: Assert glibc floor <= 2.28
-        shell: bash
-        run: uv run python tools/build/check_glibc.py 2.28 dist/pytexmk
-
-      # 回归探针：外部程序（TeX 引擎）拿到的 LD_LIBRARY_PATH 不得含打包目录，
-      # 否则 lualatex 会优先加载 _internal 里的 libssl/libcrypto 而报 OPENSSL_3.2.0。
-      # 用假引擎把环境变量回写到文件，不依赖真实 LaTeX 发行版。
-      - name: Regression - external programs get a clean library path
-        shell: bash
-        timeout-minutes: 10
-        run: |
-          set -u
-          BIN="$PWD/dist/pytexmk/pytexmk"
-          mkdir -p /tmp/probe/bin /tmp/probe/proj
-          for eng in lualatex xelatex pdflatex latex dvipdfmx biber bibtex makeindex latexmk; do
-            printf '#!/bin/sh\necho "LD_LIBRARY_PATH=${LD_LIBRARY_PATH-<unset>}" >> /tmp/probe/env.txt\nexit 0\n' > "/tmp/probe/bin/$eng"
-            chmod +x "/tmp/probe/bin/$eng"
-          done
-          printf '%% !TEX program = LuaLaTeX\n\\documentclass{article}\n\\begin{document}probe\\end{document}\n' > /tmp/probe/proj/main.tex
-          rm -f /tmp/probe/env.txt
-          ( cd /tmp/probe/proj && PATH="/tmp/probe/bin:$PATH" "$BIN" > /tmp/probe/run.log 2>&1 ) || true
-          if [ ! -s /tmp/probe/env.txt ]; then
-            echo "✗ 探针未触发任何外部程序，无法判定环境是否被污染"
-            tail -n 20 /tmp/probe/run.log || true
-            exit 1
-          fi
-          if grep -q '_internal' /tmp/probe/env.txt; then
-            echo "✗ 外部程序继承了打包目录的库路径："
-            sort -u /tmp/probe/env.txt
-            exit 1
-          fi
-          echo "✓ 外部程序的 LD_LIBRARY_PATH 不含打包目录"
-
-      # 把已打包的 dist/pytexmk/ 压成 pytexmk-<ver>-linux-x64.zip（只压缩，不重新编译）。
-      - name: Prepare release zip
-        shell: bash
-        timeout-minutes: 10
-        run: uv run python tools/build/pack_zip.py linux --arch x64
-
-      - name: Test extracted release ZIP
-        shell: bash
-        timeout-minutes: 10
-        run: uv run python tools/release/smoke_zip.py linux x64
-
-      - name: Record verified ZIP
-        shell: bash
-        run: uv run python tools/release/assets.py record pytexmk-*.zip
-
-      - name: Upload binary artifact
-        uses: actions/upload-artifact@v7
         with:
-          name: pytexmk-binary-linux
-          path: |
-            pytexmk-*.zip
-            pytexmk-*.zip.asset.json
-          if-no-files-found: error
+          persist-credentials: false
 
-  # ---------------------------------------------------------------------------
-  # JOB: smoke-linux-artifact —— 在真实 glibc 2.28 环境里跑一遍产物
-  # check_glibc.py 只校验符号水位；这里用 Rocky Linux 8（glibc 2.28）真跑一次，
-  # 验证"我们声称能跑的最老环境"确实能启动，而不是只靠符号推断。
-  # ---------------------------------------------------------------------------
-  smoke-linux-artifact:
-    name: Smoke test Linux binary on glibc 2.28
-    needs: build-binary-linux
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Download binary artifact
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          allow-prereleases: true
+
+      # 拉取 pip 发行包（sdist+wheel）与三平台二进制 zip，合并进同一个 dist/。
+      - name: Download package distributions
         uses: actions/download-artifact@v8
         with:
-          name: pytexmk-binary-linux
-          path: ${{ runner.temp }}/pytexmk-artifact
-
-      # 在 runner 上解包，Rocky 容器只运行产物，无需访问 dnf 软件源。
-      - name: Run the packaged binary in Rocky Linux 8
-        shell: bash
-        run: |
-          archive_dir="$RUNNER_TEMP/pytexmk-artifact"
-          extracted="$(mktemp -d)"
-          unzip -q "$archive_dir"/pytexmk-*.zip -d "$extracted"
-          docker run --rm --network none \
-            --mount "type=bind,source=$extracted/pytexmk,target=/opt/pytexmk,readonly" \
-            --entrypoint /bin/bash rockylinux:8 -euc '
-              version=$(getconf GNU_LIBC_VERSION)
-              printf "Runtime libc: %s\n" "$version"
-              test "$version" = "glibc 2.28"
-              /opt/pytexmk/pytexmk --version
-              /opt/pytexmk/pytexmk --help >/dev/null
-            '
-
-  # ---------------------------------------------------------------------------
-  # JOB: build-binary —— Windows(x64) 与 macOS(arm64) 编译并打发布 zip
-  # 产物: dist/pytexmk/（onedir 目录）+ pytexmk-<version>-<platform>-<arch>.zip
-  # 关键: Windows 的 zip 会被 winget 作为安装源；macOS 只发 arm64（Intel 走 uv）。
-  # ---------------------------------------------------------------------------
-  build-binary:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: windows
-            arch: x64
-          - os: macos-26          # arm64 runner；macOS 二进制只发 arm64
-            platform: macos
-            arch: arm64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      # Windows runner 默认代码页非 UTF-8，PyTeXMK 输出含中文，务必切到 UTF-8。
-      # 复用本地 composite action（.github/actions/set-utf8），与 winget job 保持一致。
-      - name: Set Windows runner to UTF-8 codepage
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/set-utf8
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-
-      - name: Set up Python 3.15
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-          allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
-
-      # --dev：编译二进制需要完整的运行/构建/开发依赖树
-      # （与普通开发环境一致，保证 PyInstaller 能收集到全部动态依赖）。
-      - name: Install dependencies
-        shell: bash
-        run: uv sync --locked --dev
-
-      # 纯诊断输出：确认本机编译器/Python/uv/PyInstaller 版本，便于排查打包问题。
-      - name: Show versions for diagnostics
-        shell: bash
-        run: |
-          echo "--- Compiler ---"
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            cl.exe 2>&1 | head -n 3 || true
-          elif [ "${{ runner.os }}" = "macOS" ]; then
-            clang -v 2>&1 | tail -n 1 || true
-          fi
-          echo "--- Python ---"
-          python --version
-          echo "--- uv ---"
-          uv --version
-          echo "--- PyInstaller ---"
-          pyinstaller --version 2>&1 || true
-
-      # 唯一的二进制编译入口：PyInstaller onedir 模式 → dist/pytexmk/。
-      - name: Pack binary (onedir, source mode)
-        timeout-minutes: 120
-        run: uv run --no-sync python tools/build/pack_binary.py pack
-
-      # macOS 只发 arm64：产物架构必须与资产命名一致，否则 users 会装到"名不副实"的包。
-      - name: Assert macOS binary is arm64
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          file dist/pytexmk/pytexmk | tee /dev/stderr | grep -q 'arm64' || {
-            echo "✗ 产物不是 arm64 架构，检查 runner 与 PyInstaller 目标架构"
-            exit 1
-          }
-
-      # 把已打包的 dist/pytexmk/ 目录压成 <package>-<ver>-<platform>-<arch>.zip。
-      # 只做压缩，不重新编译（zip_release.py 仅拷贝已生成的 onedir）。
-      # Windows 平台的这个 zip 就是 winget 清单里的安装源 URL。
-      - name: Prepare release zip
-        shell: bash
-        timeout-minutes: 10
-        run: uv run --no-sync python tools/build/pack_zip.py ${{ matrix.platform }} --arch ${{ matrix.arch }}
-
-      - name: Test extracted release ZIP
-        shell: bash
-        timeout-minutes: 10
-        run: uv run --no-sync python tools/release/smoke_zip.py ${{ matrix.platform }} ${{ matrix.arch }}
-
-      - name: Record verified ZIP
-        shell: bash
-        run: uv run --no-sync python tools/release/assets.py record pytexmk-*.zip
-
-      # 上传 zip 为 artifact，供 publish-to-github-release 汇总发布，
-      # 也便于 winget job 之后的阶段按需取用。
-      - name: Upload binary artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: pytexmk-binary-${{ matrix.os }}
-          path: |
-            pytexmk-*.zip
-            pytexmk-*.zip.asset.json
-          if-no-files-found: error
-
-  # ---------------------------------------------------------------------------
-  # JOB: build-package —— 构建 pip 发行包（sdist + wheel）
-  # 产物: dist/*(whl + tar.gz)。它喂给两个下游：PyPI 发布 + GitHub Release 源码附赠。
-  # ---------------------------------------------------------------------------
-  build-package:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-
-      - name: Set up Python 3.15
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-          allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
-
-      - name: Check lockfile
-        shell: bash
-        run: |
-          if ! uv lock --check; then
-            echo "::error file=uv.lock::Run uv lock locally and commit uv.lock together with pyproject.toml."
-            exit 1
-          fi
-
-      # uv build 使用隔离的构建环境，无需先安装项目运行时和开发依赖。
-      - name: Build package
-        run: uv build --python 3.15
-
-      - name: Record Python distributions
-        shell: bash
-        run: python tools/release/assets.py record dist/*.whl dist/*.tar.gz
-
-      - name: Upload package artifact
-        uses: actions/upload-artifact@v7
-        with:
           name: python-package-distributions
-          path: |
-            dist/*.whl
-            dist/*.tar.gz
-            dist/*.asset.json
-          if-no-files-found: error
+          path: dist/
 
-  # ---------------------------------------------------------------------------
-  # JOB: release-gate —— 所有可失败的构建/冒烟检查通过后，才允许发布
-  # PyPI 与 GitHub Release 都必须依赖它；任何一个二进制或 glibc smoke 失败，
-  # 都不会产生新的 PyPI 版本，避免“CI 修一次、PyPI 多一个版本”。
-  # ---------------------------------------------------------------------------
-  release-gate:
-    name: Release gate
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: [build-package, build-binary, build-binary-linux, smoke-linux-artifact]
-    runs-on: ubuntu-latest
-    env:
-      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
-      PUBLISH_PYTEXMK: ${{ secrets.PUBLISH_PYTEXMK }}
-    steps:
-      - name: Confirm all release artifacts passed
-        run: |
-          echo "package / windows / macos / linux / glibc-2.28 smoke all passed"
+      - name: Download all binary artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: pytexmk-binary-*
+          path: dist/
+          merge-multiple: true
 
-      # winget 的前置条件必须在任何渠道发布前检查：
-      # fork 未同步时，publish-to-winget 克隆 fork 建分支会基于旧基线；如果等到
-      # GitHub Release/PyPI 发完才发现，就只能靠再发一个版本来修。
-      - name: Check winget / GitHub release prerequisites
-        shell: bash
+      # 逐文件复核构建记录里的 SHA-256，并写出 release-assets.json 候选清单。
+      - name: Verify release assets
+        run: python tools/release/assets.py verify dist "$GITHUB_REF_NAME"
+
+      - name: Generate release notes from CHANGELOG
         run: |
           set -euo pipefail
-          api() {
-            curl -fsS \
-              -H "Authorization: Bearer ${WINGET_GITHUB_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "$@"
-          }
-          if [ -z "${WINGET_GITHUB_TOKEN:-}" ]; then
-            echo "::error::WINGET_GITHUB_TOKEN 未配置，无法提交 winget"
+          python tools/release/changelog_notes.py "$GITHUB_REF_NAME" > release-notes.md
+
+      # 新建草稿或更新已有草稿（重跑幂等）；Release 已公开则拒绝改写。
+      - name: Create or update draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          view_code=0
+          view_out=$(gh release view "$tag" --json isDraft 2>view.err) || view_code=$?
+          assets=(dist/*.whl dist/*.tar.gz dist/*.zip dist/release-assets.json)
+          if [[ "$view_code" == "0" ]]; then
+            echo "$view_out" | jq -e '.isDraft == true' >/dev/null || {
+              echo "::error::Release $tag 已公开发布，拒绝改写；请提升版本号后再发布"
+              exit 1
+            }
+            gh release upload "$tag" "${assets[@]}" --clobber
+          elif grep -qi "not found" view.err; then
+            gh release create "$tag" "${assets[@]}" --verify-tag --draft \
+              --title "PyTeXMK $tag" --notes-file release-notes.md
+          else
+            cat view.err >&2
             exit 1
           fi
-          if [ -z "${PUBLISH_PYTEXMK:-}" ]; then
-            echo "::error::PUBLISH_PYTEXMK 未配置，无法创建 GitHub Release"
-            exit 1
-          fi
 
-          fork_owner=$(api https://api.github.com/user | jq -r .login)
-          curl -fsS \
-            -H "Authorization: Bearer ${PUBLISH_PYTEXMK}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}" >/dev/null \
-            || { echo "::error::PUBLISH_PYTEXMK 无权访问 ${GITHUB_REPOSITORY}"; exit 1; }
+      # 记录本次候选运行与候选清单，供 promote-release 下载并复核。
+      - name: Record release candidate
+        run: |
+          set -euo pipefail
+          mkdir -p candidate
+          cp dist/release-assets.json candidate/release-assets.json
+          python - <<'PY' > candidate/candidate.json
+          import json, os
+          run_id = os.environ["GITHUB_RUN_ID"]
+          print(json.dumps({
+              "schema": 1,
+              "tag": os.environ["GITHUB_REF_NAME"],
+              "commit": os.environ["GITHUB_SHA"],
+              "run_id": int(run_id),
+              "run_url": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}",
+          }, ensure_ascii=False, indent=2))
+          PY
+          echo "Draft $GITHUB_REF_NAME staged. Candidate run ID: $GITHUB_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
 
-          # 先确认 winget-pkgs 中确实存在该包；否则不是 update 导出能解决的场景。
-          api "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/YanMing-lxb/PyTeXMK" >/dev/null \
-            || { echo "::error::YanMing-lxb.PyTeXMK 尚未入库，需先按 docs/winget_publish.md 手动执行 wingetcreate new"; exit 1; }
-
-          # 允许 fork 保留自己的提交，仅在缺少上游提交时尝试同步。
-          winget_behind() {
-            api "https://api.github.com/repos/microsoft/winget-pkgs/compare/master...${fork_owner}:master?per_page=1" |
-              jq -er '.behind_by | numbers'
-          }
-
-          behind=$(winget_behind)
-          for _ in 1 2 3; do
-            [ "$behind" -eq 0 ] && break
-            echo "winget fork 落后上游 $behind 个提交，尝试同步 ${fork_owner}/winget-pkgs:master"
-            api -X POST \
-              -H "Content-Type: application/json" \
-              -d '{"branch":"master"}' \
-              "https://api.github.com/repos/${fork_owner}/winget-pkgs/merge-upstream" >/dev/null \
-              || { echo "::error::winget fork 同步失败；请手动 Sync fork 后重试"; exit 1; }
-            sleep 2
-            behind=$(winget_behind)
-          done
-          if [ "$behind" -ne 0 ]; then
-            echo "::error::winget fork 仍落后上游 $behind 个提交；请手动 Sync fork 后重试"
-            exit 1
-          fi
-          echo "winget fork 已包含 microsoft/winget-pkgs:master 的全部提交"
+      - name: Upload release candidate artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate
+          path: |
+            candidate/release-assets.json
+            candidate/candidate.json
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # JOB: publish-to-pypi —— 发布到 PyPI
-  # 在 release-gate、GitHub Release、WinGet 都成功后再运行；先确保三平台二进制、
-  # Release 资产和 winget 提交都已成功，最后才把不可覆盖的 PyPI 版本号发出去。
+  # JOB: release-gate —— 晋升发布前预检（winget token、fork 同步、包存在性）
+  # 单独的可复用工作流，先于公开草稿执行，失败则不公开、不提交 WinGet、不发 PyPI。
+  # ---------------------------------------------------------------------------
+  release-gate:
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+    uses: ./.github/workflows/release-gate.yml
+    secrets: inherit
+
+  # ---------------------------------------------------------------------------
+  # JOB: promote-release —— 复核候选运行与草稿资产，公开 GitHub Release
+  # 仅 workflow_dispatch（dry_run=false）触发，由 just promote 传入 candidate_run_id。
+  # ---------------------------------------------------------------------------
+  promote-release:
+    name: Promote draft release
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+    needs: release-gate
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          allow-prereleases: true
+
+      # 复核候选运行确实是本仓库、同标签提交、同工作流 Release.yml 的成功 tag 构建。
+      - name: Verify candidate workflow, commit and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$CANDIDATE_RUN_ID" =~ ^[0-9]+$ ]] || {
+            echo "::error::缺少 candidate_run_id（由 just promote 自动传入）"
+            exit 1
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --arg tag "$GITHUB_REF_NAME" '
+              .path == ".github/workflows/Release.yml" and .event == "push" and
+              .head_repository.full_name == $repo and .head_sha == $sha and
+              .head_branch == $tag and .conclusion == "success"
+            ' >/dev/null
+
+      - name: Download release candidate artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-candidate
+          path: candidate/
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run_id }}
+
+      - name: Download draft release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$GITHUB_REF_NAME" --dir dist
+
+      # 草稿资产必须与候选清单逐文件一致（字节数 + SHA-256），否则拒绝公开。
+      - name: Verify draft assets against candidate manifest
+        run: python tools/release/assets.py verify-manifest dist candidate/release-assets.json
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
+          if [[ "$draft" == "true" ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          else
+            echo "Release $GITHUB_REF_NAME 已公开发布，跳过公开步骤（继续复核并补齐 WinGet / PyPI）"
+          fi
+          gh release view "$GITHUB_REF_NAME" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-release
+          path: |
+            dist/
+            candidate/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # JOB: publish-to-winget —— 晋升后的 WinGet 提交（路径 B）
+  # 定义在可复用工作流 publish-winget.yml；needs promote-release 保证公开 Release
+  # 的 windows zip 资产已存在。任何失败都会跳过 publish-to-pypi，不消耗 PyPI 版本号。
+  # ---------------------------------------------------------------------------
+  publish-to-winget:
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+    needs: promote-release
+    uses: ./.github/workflows/publish-winget.yml
+    with:
+      winget_auto_submit: ${{ inputs.winget_auto_submit }}
+    secrets: inherit
+
+  # ---------------------------------------------------------------------------
+  # JOB: publish-to-pypi —— 最后发布到 PyPI（版本不可覆盖）
+  # 必须留在 Release.yml：pypi 环境与 OIDC 可信发布按工作流文件名绑定。
+  # 依赖 promote-release（公开 Release）与 publish-to-winget 全部成功。
   # ---------------------------------------------------------------------------
   publish-to-pypi:
     name: Publish to PyPI
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: [release-gate, publish-to-github-release, publish-to-winget]
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+    needs: [promote-release, publish-to-winget]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -463,225 +297,28 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Set up Python 3.15
+      - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.15"
+          python-version-file: .python-version
           allow-prereleases: true
 
-      - name: Download package distributions
+      - name: Download verified release
         uses: actions/download-artifact@v8
         with:
-          name: python-package-distributions
-          path: dist/
+          name: verified-release
 
-      - name: Verify Python distributions
+      - name: Verify Python distributions and stage for upload
         run: |
-          python tools/release/assets.py verify dist "$GITHUB_REF_NAME" --python-only
-          rm -- dist/*.asset.json
+          set -euo pipefail
+          python tools/release/assets.py verify-manifest dist candidate/release-assets.json --python-only
+          mkdir -p pypi-upload
+          cp dist/*.whl dist/*.tar.gz pypi-upload/
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
-          packages-dir: dist/
-
-  # ---------------------------------------------------------------------------
-  # JOB: publish-to-github-release —— 汇总并发布 GitHub Release
-  # 拉取「sdist+wheel」与「三平台二进制 zip」，一起挂到 v<version> 的 Release 上。
-  # 这是 winget 安装源的发布者（windows zip 在这里被传上去）。
-  # ---------------------------------------------------------------------------
-  publish-to-github-release:
-    name: Publish to GitHub Release
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: release-gate
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Python 3.15
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-          allow-prereleases: true
-
-      # 拉取 pip 发行包（sdist+wheel），用于附在 Release 上。
-      - name: Download package distributions
-        uses: actions/download-artifact@v8
-        with:
-          name: python-package-distributions
-          path: dist/
-
-      # 拉取三平台二进制 zip，合并进同一个 dist/ 目录。
-      - name: Download all binary artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: pytexmk-binary-*
-          path: dist/
-          merge-multiple: true
-
-      - name: Verify release assets
-        run: python tools/release/assets.py verify dist "$GITHUB_REF_NAME"
-
-      # 从 git ref 的 "refs/tags/v1.2.2" 解析出纯版本 tag "v1.2.2"。
-      - name: Extract tag name
-        run: echo "TAG_NAME=${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
-
-      # 从 CHANGELOG.md 里按 "## v1.2.2" 标题抽取对应版本的发布说明。
-      - name: Generate Changelog
-        run: |
-          changelog=$(cat CHANGELOG.md)
-          tag_name=${{ env.TAG_NAME }}
-          version_header="## $tag_name"
-          version_content=""
-          if [[ $changelog == *"$version_header"* ]]; then
-            version_content=$(echo "$changelog" | awk -v version_header="$version_header" '
-              /^## / { if (p) exit; p=0 }
-              $0 ~ version_header { p=1; next }
-              p')
-            echo "$version_content"
-          else
-            echo "Version $tag_name not found in CHANGELOG.md"
-          fi
-          echo "$version_content" > CHANGELOG.txt
-
-      # 创建 GitHub Release：上传 sdist+wheel+三平台 zip，附上文/更新说明。
-      - name: Publish to GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          body_path: CHANGELOG.txt
-          token: ${{ secrets.PUBLISH_PYTEXMK }}
-          name: PyTeXMK ${{ github.ref_name }}
-          fail_on_unmatched_files: true
-          files: |
-            dist/*.whl
-            dist/*.tar.gz
-            dist/*.zip
-            dist/release-assets.json
-          draft: false
-          prerelease: false
-
-  # ---------------------------------------------------------------------------
-  # JOB: publish-to-winget —— 路径 B：导出清单 → 叠加仓库模板 → 校验 → wingetcreate submit
-  # 流程：wingetcreate 只从上游导出清单并算 SHA256（update，不带 --submit）；仓库内
-  #       tools/winget/templates 维护 locale 描述 / Tags / 文档链接 / 安装器静态
-  #       字段，overlay.py 把导出的发布字段（版本/URL/哈希/日期）套进模板；本地
-  #       winget validate 全绿后，wingetcreate submit 同步 fork、从上游 master
-  #       切分支并自动向上游开 PR（winget-pkgs PR 里只含四份清单，脚本与模板留在本仓库）。
-  # 关键取舍：不使用 continue-on-error —— winget 失败会使 PyPI 发布被跳过；
-  #           release-gate 已先检查 fork 同步与包存在性，失败后只需修 fork 并
-  #           重跑同一 tag，不再消耗新的 PyPI 版本号。
-  # 令牌：secrets.WINGET_GITHUB_TOKEN（public_repo）→ wingetcreate 读
-  #       WINGET_CREATE_GITHUB_TOKEN；手动兜底分支推送用同一 PAT 走 HTTPS，
-  #       token 永不进命令行、不打日志。
-  # 开关：inputs.winget_auto_submit=false 时回退到旧的手动 fork 推送 + compare 链接。
-  # 依赖：needs [build-binary, publish-to-github-release] 保证 windows zip 已上传
-  #       （--urls 指向的资产必然存在），否则 URL 无有效资产可下载。
-  # 版本号：tag 触发时 github.ref_name 即 v<version>，剥离前导 v 即为版本号；
-  #       与 src/pytexmk/version.py（config.__version__）保持一致的前提是
-  #       just upload 以 v<version> 打 tag（既有约定），无需重复配置。
-  # ---------------------------------------------------------------------------
-  publish-to-winget:
-    name: Publish to WinGet
-    runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: [build-binary, publish-to-github-release]
-    permissions:
-      contents: read
-    timeout-minutes: 15
-    env:
-      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
-      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
-      WINGET_AUTO_SUBMIT: ${{ inputs.winget_auto_submit }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python 3.15
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-          allow-prereleases: true
-
-      # 由 tag 推导版本与安装源 URL。
-      - name: Derive version and installer URL
-        shell: pwsh
-        run: |
-          $tag = $env:GITHUB_REF_NAME          # 例如 v1.2.3
-          $ver = $tag.Substring(1)             # 剥离前导 v -> 1.2.3
-          "PACKAGE_ID=YanMing-lxb.PyTeXMK" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          "PACKAGE_VERSION=$ver" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          "INSTALLER_URL=https://github.com/YanMing-lxb/PyTeXMK/releases/download/$tag/pytexmk-$ver-windows-x64.zip" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          Write-Host "Release tag: $tag"
-          Write-Host "Installer URL: $env:INSTALLER_URL"
-
-      # 下载官方 wingetcreate（微软 aka.ms 地址，附带 wingetcreate.exe）。
-      - name: Download wingetcreate
-        shell: pwsh
-        run: curl.exe -JLO https://aka.ms/wingetcreate/latest
-
-      # 只导出清单到本地目录，不 --submit；SHA256 由 wingetcreate 下载安装包计算。
-      - name: Export manifests from upstream
-        shell: pwsh
-        run: |
-          .\wingetcreate.exe update $env:PACKAGE_ID --version $env:PACKAGE_VERSION --urls $env:INSTALLER_URL -o "$env:RUNNER_TEMP\winget-generated"
-          if ($LASTEXITCODE -ne 0) { throw "wingetcreate update 导出失败, exit=$LASTEXITCODE" }
-
-      # 套用仓库模板生成最终清单（描述/Tags/文档链接/安装器静态字段以模板为准）。
-      - name: Overlay repo templates and generate final manifests
-        shell: pwsh
-        run: |
-          python tools/winget/overlay.py `
-            --generated "$env:RUNNER_TEMP\winget-generated" `
-            --templates tools/winget/templates `
-            --out ".winget-out\$env:PACKAGE_VERSION"
-
-      # --ignore-warnings：schema header 仅为警告级提示；runner 内置 winget 的内嵌
-      # schema 版本与模板声明版本可能存在版本差，会触发 SchemaHeaderUrlPatternMismatch
-      # 警告。忽略警告不影响对真实 schema 错误的拦截（错误仍会以非零退出）。
-      - name: Validate manifests
-        shell: pwsh
-        run: winget validate --manifest ".winget-out\$env:PACKAGE_VERSION" --ignore-warnings
-
-      # 校验通过后由 wingetcreate submit 同步 fork、从上游 master 切分支并自动开 PR。
-      # 工具从 WINGET_CREATE_GITHUB_TOKEN 读 PAT；--no-open 避免在无头 CI 拉起浏览器。
-      # WINGET_AUTO_SUBMIT=false 时回退到旧的手动 fork 推送，再打印人工 compare 链接。
-      - name: Submit manifests to winget-pkgs
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $token = $env:WINGET_GITHUB_TOKEN
-          if (-not $token) { throw "WINGET_GITHUB_TOKEN 未配置，无法提交 winget" }
-          $ver = $env:PACKAGE_VERSION
-          $outDir = Join-Path $env:GITHUB_WORKSPACE ".winget-out\$ver"
-          $auto = "$env:WINGET_AUTO_SUBMIT"
-
-          if ($auto -eq 'false' -or $auto -eq '0' -or $auto -eq 'False') {
-            $owner = (Invoke-RestMethod -Uri https://api.github.com/user -Headers @{ Authorization = "Bearer $token" }).login
-            $branch = "pytexmk-$ver"
-            $forkUrl = "https://x-access-token:$token@github.com/$owner/winget-pkgs.git"
-            $clone = Join-Path $env:RUNNER_TEMP "winget-pkgs"
-            git clone --depth 1 --branch master $forkUrl $clone
-            Push-Location $clone
-            try {
-              git checkout -b $branch
-              $manifestDir = "manifests/y/YanMing-lxb/PyTeXMK/$ver"
-              New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
-              Copy-Item "$outDir\*" $manifestDir
-              git config user.name "$owner"
-              git config user.email "$owner@users.noreply.github.com"
-              git add $manifestDir
-              git commit -m "Update package: YanMing-lxb.PyTeXMK version $ver"
-              git push -u origin $branch
-            }
-            finally {
-              Pop-Location
-            }
-            Write-Host "自动提交已关闭；请手动打开 PR: https://github.com/microsoft/winget-pkgs/compare/master...${owner}:${branch}"
-            return
-          }
-
-          $prTitle = "Update package: YanMing-lxb.PyTeXMK v$ver"
-          .\wingetcreate.exe submit --prtitle $prTitle --no-open $outDir
-          if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit 失败, exit=$LASTEXITCODE" }
+          packages-dir: pypi-upload/

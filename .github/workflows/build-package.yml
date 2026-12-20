@@ -1,0 +1,65 @@
+# =============================================================================
+# PyTeXMK 可复用工作流：构建 Python 分发包（wheel + sdist）
+# -----------------------------------------------------------------------------
+# 仅由 Release.yml 通过 workflow_call 调用，不独立触发：构建与草稿、晋升仍在
+# 同一次运行内完成，工件名称与 PyPI 可信发布绑定均保持不变。
+# =============================================================================
+
+name: Build Python package
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.python-version.outputs.version }}
+          allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
+
+      - name: Check lockfile
+        shell: bash
+        run: |
+          if ! uv lock --check; then
+            echo "::error file=uv.lock::Run uv lock locally and commit uv.lock together with pyproject.toml."
+            exit 1
+          fi
+
+      # uv build 使用隔离的构建环境，无需先安装项目运行时和开发依赖。
+      - name: Build package
+        run: uv build --python ${{ steps.python-version.outputs.version }}
+
+      - name: Record Python distributions
+        shell: bash
+        run: python tools/release/assets.py record dist/*.whl dist/*.tar.gz
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-package-distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.asset.json
+          if-no-files-found: error

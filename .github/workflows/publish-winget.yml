@@ -1,0 +1,127 @@
+# =============================================================================
+# PyTeXMK 可复用工作流：通过 wingetcreate 向 microsoft/winget-pkgs 提交更新 PR
+# -----------------------------------------------------------------------------
+# 仅由 Release.yml 在晋升发布（workflow_dispatch，dry_run=false）时通过
+# workflow_call 调用，且 needs promote-release：此时公开 Release 的 windows zip
+# 资产已存在，wingetcreate 能按 URL 下载并计算 SHA256。
+# 路径 B 不变：导出清单 → overlay.py 套仓库模板 → winget validate → submit。
+# =============================================================================
+
+name: Publish to WinGet
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+    inputs:
+      winget_auto_submit:
+        description: 'Auto-open the winget-pkgs PR via wingetcreate submit (false keeps the manual fork-branch fallback)'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  publish:
+    name: Publish to WinGet
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    env:
+      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+      WINGET_AUTO_SUBMIT: ${{ inputs.winget_auto_submit }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          allow-prereleases: true
+
+      # 由 tag 推导版本与安装源 URL。
+      - name: Derive version and installer URL
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME          # 例如 v1.2.3
+          $ver = $tag.Substring(1)             # 剥离前导 v -> 1.2.3
+          "PACKAGE_ID=YanMing-lxb.PyTeXMK" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
+          "PACKAGE_VERSION=$ver" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
+          "INSTALLER_URL=https://github.com/YanMing-lxb/PyTeXMK/releases/download/$tag/pytexmk-$ver-windows-x64.zip" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
+          Write-Host "Release tag: $tag"
+          Write-Host "Installer URL: $env:INSTALLER_URL"
+
+      # 下载官方 wingetcreate（微软 aka.ms 地址，附带 wingetcreate.exe）。
+      - name: Download wingetcreate
+        shell: pwsh
+        run: curl.exe -JLO https://aka.ms/wingetcreate/latest
+
+      # 只导出清单到本地目录，不 --submit；SHA256 由 wingetcreate 下载安装包计算。
+      - name: Export manifests from upstream
+        shell: pwsh
+        run: |
+          .\wingetcreate.exe update $env:PACKAGE_ID --version $env:PACKAGE_VERSION --urls $env:INSTALLER_URL -o "$env:RUNNER_TEMP\winget-generated"
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate update 导出失败, exit=$LASTEXITCODE" }
+
+      # 套用仓库模板生成最终清单（描述/Tags/文档链接/安装器静态字段以模板为准）。
+      - name: Overlay repo templates and generate final manifests
+        shell: pwsh
+        run: |
+          python tools/winget/overlay.py `
+            --generated "$env:RUNNER_TEMP\winget-generated" `
+            --templates tools/winget/templates `
+            --out ".winget-out\$env:PACKAGE_VERSION"
+
+      # --ignore-warnings：schema header 仅为警告级提示；runner 内置 winget 的内嵌
+      # schema 版本与模板声明版本可能存在版本差，会触发 SchemaHeaderUrlPatternMismatch
+      # 警告。忽略警告不影响对真实 schema 错误的拦截（错误仍会以非零退出）。
+      - name: Validate manifests
+        shell: pwsh
+        run: winget validate --manifest ".winget-out\$env:PACKAGE_VERSION" --ignore-warnings
+
+      # 校验通过后由 wingetcreate submit 同步 fork、从上游 master 切分支并自动开 PR。
+      # 工具从 WINGET_CREATE_GITHUB_TOKEN 读 PAT；--no-open 避免在无头 CI 拉起浏览器。
+      # WINGET_AUTO_SUBMIT=false 时回退到旧的手动 fork 推送，再打印人工 compare 链接。
+      - name: Submit manifests to winget-pkgs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $token = $env:WINGET_GITHUB_TOKEN
+          if (-not $token) { throw "WINGET_GITHUB_TOKEN 未配置，无法提交 winget" }
+          $ver = $env:PACKAGE_VERSION
+          $outDir = Join-Path $env:GITHUB_WORKSPACE ".winget-out\$ver"
+          $auto = "$env:WINGET_AUTO_SUBMIT"
+
+          if ($auto -eq 'false' -or $auto -eq '0' -or $auto -eq 'False') {
+            $owner = (Invoke-RestMethod -Uri https://api.github.com/user -Headers @{ Authorization = "Bearer $token" }).login
+            $branch = "pytexmk-$ver"
+            $forkUrl = "https://x-access-token:$token@github.com/$owner/winget-pkgs.git"
+            $clone = Join-Path $env:RUNNER_TEMP "winget-pkgs"
+            git clone --depth 1 --branch master $forkUrl $clone
+            Push-Location $clone
+            try {
+              git checkout -b $branch
+              $manifestDir = "manifests/y/YanMing-lxb/PyTeXMK/$ver"
+              New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
+              Copy-Item "$outDir\*" $manifestDir
+              git config user.name "$owner"
+              git config user.email "$owner@users.noreply.github.com"
+              git add $manifestDir
+              git commit -m "Update package: YanMing-lxb.PyTeXMK version $ver"
+              git push -u origin $branch
+            }
+            finally {
+              Pop-Location
+            }
+            Write-Host "自动提交已关闭；请手动打开 PR: https://github.com/microsoft/winget-pkgs/compare/master...${owner}:${branch}"
+            return
+          }
+
+          $prTitle = "Update package: YanMing-lxb.PyTeXMK v$ver"
+          .\wingetcreate.exe submit --prtitle $prTitle --no-open $outDir
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit 失败, exit=$LASTEXITCODE" }

@@ -30,6 +30,15 @@
 
 ## 未发布
 
+### 🚀 发布链路改造（两段式发布：先草稿，后晋升）
+
+- **两段式发布**：推送 `v*` 标签只构建并创建 GitHub **草稿** Release（附带 `release-candidate` 工件与 `release-assets.json`/`candidate.json` 清单）；手动运行 `just promote` 触发 `Release.yml` 的 `workflow_dispatch`（`dry_run=false`，传入 `candidate_run_id`），`promote-release` 校验候选运行与资产 SHA-256 后才 `gh release edit --draft=false --latest`，随后才执行 `publish-to-winget` 与 `publish-to-pypi`（保留 `environment: pypi` + `id-token: write` 可信发布）。不引入 egasp 的 records 人工验收体系。
+- **新增 just 发布配方**：`just upload`（前置检查干净工作区/main/HEAD==origin/main/远端无冲突 tag/CHANGELOG 无 `未发布` 章节，交互确认后推标签并等草稿）、`just download`（下载候选工件与草稿资产到 `dist/candidate/` 并校验字节数与 SHA-256）、`just promote`（复核候选后派发晋升并跟踪 job）、`just rollback`（按草稿 Release → 远端标签 → 本地标签撤销，已公开 Release 拒绝删除，`--check` 只列计划）；`just dryrun` 保留。`dryrun/upload/download/promote` 均打印统一的 5 步发布引导（`_release_banner` 私有配方）；`tools/release/` 下的 `github_release.py`、`upload.py`、`download.py`、`promote.py`、`rollback.py`、`changelog_notes.py` 均为纯标准库实现，经 `uv run --no-project` 调用。
+- **发布脚本纯标准库且可离线单测**：`tools/release/github_release.py` 抽出可替换的 `GIT_COMMAND`/`GH_COMMAND` 封装；`assets.py` 新增 `verify-manifest`（按 tag/commit/字节/SHA-256 校验，`--python-only` 仅核对 wheel/sdist），供云端正交复核。新增 5 个离线单测文件（41 条用例）覆盖前置检查、状态分支、确认取消、篡改拦截与删除顺序。
+- **GitHub Actions 瘦身与复用**：`Release.yml` 从 688 行缩短为 324 行编排文件，拆出可复用工作流 `build-package.yml`、`build-binary.yml`、`build-binary-linux.yml`、`publish-winget.yml` 以及 `release-gate.yml`；`concurrency` 设 `cancel-in-progress: false` 防止晋升被并发取消；全部 checkout 设 `persist-credentials: false`，顶层权限收紧为 `contents: read`。
+- **CI.yml 加固**：新增 `workflow-lint` job（安装指定版本 Go + `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11`，再跑 `tools/quality/check_workflows.py --no-actionlint`）；`setup-python` 统一读取 `.python-version`；所有 checkout 关闭凭据持久化。
+- **离线检查入口**：新增 `tools/quality/check_workflows.py`（无 PyYAML 依赖，校验 workflow 语法、本地 `uses:` 路径、action 固定 ref、两段式发布不变量：只有 `Release.yml` 可 push tags、`stage-release` 必须 `--draft`、`promote-release` 必须 `--draft=false` 且 `verify-manifest`、`publish-to-pypi` 仅在晋升运行且保留可信发布）与 `just release-check`（workflow 校验 + 5 个发布单测 + ruff 一条命令离线跑完）。
+
 ### 🛠️ 构建脚本迁移（make → just）
 
 - **justfile 替代 Makefile**：仓库根的构建/开发配方改由 [just](https://github.com/casey/just) 驱动，删除 `Makefile`。配方与原先一一对应：`build`（依赖 `mo`）、`icon`、`whl`（依赖 `clean mo`）、`inswhl`、`clean`、`pot / add-lang / update / mo`、`upload`、`dryrun`、`actions`、`quality`、`verify`；不带参数运行 `just` 等价于 `just help`（`just --list`，按「构建 / 国际化 / 发布 / 检查 / 维护」分组显示）。

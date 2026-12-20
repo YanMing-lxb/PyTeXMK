@@ -16,7 +16,7 @@
 | 二进制打包 | PyInstaller onedir | `tools/build/pack_binary.py` | `just build` |
 | 分发包 | uv build（setuptools 后端） | `pyproject.toml` build-system | `uv build` |
 | 平台 zip / 水位门禁 | `tools/build/pack_zip.py`、`tools/build/check_glibc.py` | 打包后处理 | 见打包一节 |
-| 发布 / CI 辅助 | `tools/release/upload.py`、`tools/release/ci_dryrun.py`、`tools/release/check_actions.py` | 标准库脚本 | 见发布一节 |
+| 发布 / CI 辅助 | `tools/release/`（`upload.py`、`download.py`、`promote.py`、`rollback.py`、`ci_dryrun.py`、`github_release.py`、`changelog_notes.py`、`assets.py`、`check_actions.py`）、`tools/quality/check_workflows.py` | 标准库脚本（不联网可离线演练） | 见发布一节 |
 
 ## tools 目录分组
 
@@ -25,7 +25,8 @@
 | 共享（非 CLI 入口） | `tools/shared/` | `config.py`（路径/版本常量）、`utils.py`（跨脚本复用辅助） |
 | 构建产物 | `tools/build/` | `pack_binary.py`（onedir 打包/清理）、`pack_zip.py`（平台 zip）、`check_glibc.py`（glibc 门禁）、`generate_icon.py`（图标生成）、`bench_startup.py`（启动耗时基准）、`bench_batch.py`（`-ap` 批量耗时/worker 决策基准） |
 | 国际化 | `tools/i18n/` | `babel.py`（pybabel 四命令封装） |
-| 发布与 CI 辅助 | `tools/release/` | `upload.py`（打 tag 推送）、`ci_dryrun.py`（触发 dry_run）、`check_actions.py`（action 版本检查） |
+| 发布与 CI 辅助 | `tools/release/` | `github_release.py`（git/gh 公共封装）、`upload.py`（打 tag 推送并等草稿）、`download.py`（下载候选并校验清单）、`promote.py`（复核并触发晋升）、`rollback.py`（撤销未公开内容）、`changelog_notes.py`（由 CHANGELOG 生成 Release notes）、`assets.py`（`record`/`verify`/`verify-manifest` 清单校验）、`ci_dryrun.py`（触发 dry_run）、`check_actions.py`（action 版本检查） |
+| 工作流离线校验 | `tools/quality/` | `check_workflows.py`（workflow 语法与两段式发布不变量；本机有 actionlint 时自动调用） |
 
 命名规则：入口脚本 `动词_名词.py`；检查/门禁脚本 `check_<对象>.py`；`shared/` 内模块不做
 CLI 入口。各脚本先把 tools 根目录加入 `sys.path`，再 `from shared.config import …` /
@@ -108,15 +109,44 @@ PyTeXMK 会读取项目根或父目录的 `pytexlogs.toml` / `pyproject.toml` �
 
 ## 发布与 CI 辅助
 
-- `tools/release/upload.py upload`：打 tag 并推送到远端（`just upload`）。
-- `tools/release/ci_dryrun.py`：触发 Release 工作流 dry_run，只构建不发布；纯标准库，
-  经 `uv run --no-project` 调用（`just dryrun`，参数直接跟在后面，如 `just dryrun --check`）。
-- `tools/release/check_actions.py`：扫描 workflow / composite 里的 `uses:`，对比上游最新
-  release；`--apply` 只升级 semver 引用，主版本浮动标签不动（`just actions --apply`）。
-- winget 发布没有本地 / just 入口：在 `Release.yml` 的 `publish-to-winget` job
-  内完成。路径 B：`wingetcreate update -o` 只导出清单并算 SHA256，`tools/winget/overlay.py`
-  把仓库模板（`tools/winget/templates`）与导出的发布字段叠加，本地 `winget validate`
-  后克隆 fork 建分支推送，PR 人工打开；不在本地脚本里重复打包。
+采用**两段式发布**：推送版本标签只构建并创建 GitHub **草稿** Release；只有手动晋升
+（`just promote` → `Release.yml` 的 `workflow_dispatch`，`dry_run=false`）才会公开 Release、
+提交 WinGet PR 并发布 PyPI。`publish-to-pypi` 仍只在 `Release.yml` 中通过 PyPI 可信发布
+（`id-token: write` + `environment: pypi`）上传。所有发布脚本只用标准库，经
+`uv run --no-project` 调用，可在离线单测中演练。
+
+发布五步（`just dryrun/upload/download/promote` 会打印同一份引导；中途放弃用 `just rollback`）：
+
+1. `git push origin main`：工作区干净，本地 HEAD 与 `origin/main` 一致。
+2. `just dryrun`（可选）：触发 `Release.yml` 的 `dry_run`，只构建、不建草稿、不发布。
+3. `just upload`：前置检查（main、HEAD==origin/main、远端无同名 tag、CHANGELOG 无 `## 未发布`
+   且有当前版本章节、工作区干净）→ 交互确认 → 创建并推送 `v<版本>` 标签 → 等待标签构建
+   生成草稿 Release 与 `release-candidate` 工件。
+4. `just download`（可选）：下载候选工件与草稿资产到 `dist/candidate/`，按
+   `release-assets.json` 校验字节数与 SHA-256，并核对 `candidate.json` 的 schema/tag/commit/run_id。
+5. `just promote`：复核本地标签、候选运行与草稿存在性 → 触发 `Release.yml` 的
+   `workflow_dispatch`（`dry_run=false`、`winget_auto_submit`、`candidate_run_id`）→ 远端
+   `promote-release` 再次校验候选清单后公开草稿，随后 `publish-to-winget`、`publish-to-pypi`。
+
+- `tools/release/github_release.py`：公共 git/gh 封装（命令可替换注入，供离线单测）。
+- `tools/release/upload.py`（`just upload`）：打 tag 推送并默认等待构建；`--no-wait` / `--interval` / `--yes`。
+- `tools/release/download.py`（`just download`）：下载候选并校验；`--run-id` / `--no-wait` / `--force`。
+- `tools/release/promote.py`（`just promote`）：复核并派发晋升；`--no-watch` / `--no-winget-submit` / `--yes`。
+- `tools/release/rollback.py`（`just rollback`）：按「草稿 Release → 远端标签 → 本地标签」顺序撤销，
+  已公开的 Release 拒绝删除；`--check` 只列计划，`--yes` 跳过确认。
+- `tools/release/ci_dryrun.py`（`just dryrun`）：触发 Release 工作流 dry_run，只构建不发布。
+- `tools/release/check_actions.py`（`just actions`）：扫描 workflow / composite 里的 `uses:`，对比上游最新
+  release；`--apply` 只升级 semver 引用，主版本浮动标签不动。
+- `tools/quality/check_workflows.py`：离线校验 `.github/workflows/` 与 `.github/actions/`（不依赖
+  PyYAML；本机装有 actionlint 时自动调用）。`just release-check` 一条命令串起 workflow 校验 +
+  5 个发布单测 + ruff。
+- 工作流结构：`Release.yml` 只做编排，调用可复用工作流 `build-package.yml`、`build-binary.yml`、
+  `build-binary-linux.yml`、`publish-winget.yml` 以及 `release-gate.yml`（由 CI.yml 的
+  `workflow-lint` job 安装 actionlint 做语义校验）。
+- winget 发布没有本地 / just 入口：在 `publish-winget.yml`（由 `Release.yml` 的
+  `publish-to-winget` job 调用）内完成。路径 B：`wingetcreate update -o` 只导出清单并算 SHA256，
+  `tools/winget/overlay.py` 把仓库模板（`tools/winget/templates`）与导出的发布字段叠加，本地
+  `winget validate` 后克隆 fork 建分支推送，PR 人工打开；不在本地脚本里重复打包。
 
 ## just 配方
 
@@ -129,8 +159,14 @@ PyTeXMK 会读取项目根或父目录的 `pytexlogs.toml` / `pyproject.toml` �
 | `just clean` | 清理 build/dist/staging 与 `.spec` |
 | `just pot / add-lang / update / mo` | i18n 四步流程 |
 | `just dryrun` | 触发 CI dry_run（后面的参数透传给 `release/ci_dryrun.py`，如 `just dryrun --check`） |
+| `just upload` | 创建并推送版本标签，等待标签构建生成草稿 Release（确认后执行） |
+| `just download` | 下载候选工件与草稿资产到 `dist/candidate/` 并校验 SHA-256 |
+| `just promote` | 复核候选并触发 Release.yml 晋升：公开草稿 + WinGet + PyPI |
+| `just rollback` | 撤销未公开的发布内容（草稿 Release、远端/本地标签） |
 | `just actions` | 检查 action 版本（`just actions --apply` 升级 semver 引用） |
-| `just upload` | 上传 PyPI |
+| `just release-check` | 离线发布链路检查：workflow 校验 + 发布单测 + ruff |
+| `just quality` | 软目标债务报告（不阻塞） |
+| `just verify` | 提交前闸门（ruff + compileall + 全量 pytest + 残留扫描 + 文档统计） |
 
 ## 易错项（不要用错工具）
 

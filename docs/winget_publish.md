@@ -106,7 +106,7 @@ tools/winget/
 
 ## 主题 3：CI 发布流程
 
-`publish-to-winget` job 由 tag 推送触发（`v*`，且非 `dry_run`），依赖 `build-binary` 与 `publish-to-github-release` 完成（保证 `--urls` 指向的 windows zip 资产已上传）。
+`publish-to-winget` job 在手动晋升时触发：推送 `v*` 标签只构建并生成草稿 Release；运行 `just promote`（`Release.yml` 的 `workflow_dispatch`，`dry_run=false`）后，先由 `promote-release` 复核并公开草稿，`publish-to-winget` 再消费公开的 Release 资产（`--urls` 指向的 windows zip 已上传）。
 
 ### 执行步骤
 
@@ -313,7 +313,7 @@ The forked repository could not be synced with the upstream commits. Sync your f
 3. 确认 fork 的 `master` 与上游一致后，重新运行失败的 `Publish to WinGet` job；
 4. **不要**执行 `wingetcreate new`。包已入库时只需重跑 `update -o` 导出流程。
 
-`Release.yml` 的 `release-gate` 会在发布前检查并尝试 fast-forward 同步该 fork；如果 fork 有本地提交导致无法快进，会直接阻断发布，避免 GitHub Release / PyPI 已经发布后才发现 winget 失败。
+`Release.yml` 的 `release-gate` 会在晋升前检查并尝试 fast-forward 同步该 fork；如果 fork 有本地提交导致无法快进，会直接阻断晋升（`promote-release` 依赖 `release-gate`），避免 GitHub Release / PyPI 已经发布后才发现 winget 失败。
 
 ---
 
