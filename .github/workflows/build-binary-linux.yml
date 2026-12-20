@@ -93,6 +93,7 @@ jobs:
           BIN="$PWD/dist/pytexmk/pytexmk"
           mkdir -p /tmp/probe/bin /tmp/probe/proj
           for eng in lualatex xelatex pdflatex latex dvipdfmx biber bibtex makeindex latexmk; do
+            # shellcheck disable=SC2016  # 占位符保持字面量写入假引擎脚本，运行时才展开
             printf '#!/bin/sh\necho "LD_LIBRARY_PATH=${LD_LIBRARY_PATH-<unset>}" >> /tmp/probe/env.txt\nexit 0\n' > "/tmp/probe/bin/$eng"
             chmod +x "/tmp/probe/bin/$eng"
           done
