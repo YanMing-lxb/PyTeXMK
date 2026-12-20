@@ -37,8 +37,8 @@ CLI 入口。各脚本先把 tools 根目录加入 `sys.path`，再 `from shared
 - **开发环境与依赖一律用 uv 管理**：锁文件是 `uv.lock`，虚拟环境是 `.venv`；不要用
   pip、conda、poetry 建环境或往环境里装依赖。
 - 首次拉取后：`uv sync --all-extras --dev`；日常跑命令走 `uv run …`。
-- 镜像源：默认清华 PyPI 镜像；直接依赖 `pytexlogs` 显式走官方 pypi.org
-  （见 `[tool.uv.index]` 与 `[tool.uv.sources]`），不要整体切换默认源。
+- 包源一律使用官方 PyPI（`https://pypi.org/simple/`，见 `[[tool.uv.index]]`），
+  不再使用第三方镜像，避免镜像同步延迟或不可达导致 `uv sync --locked` 失败。
 - **dev 依赖必须写两处且逐条一致**（`tests/unit/test_packaging.py` 会校验）：
   - `[project.optional-dependencies].dev`：给 `pip install pytexmk[dev]` 的下游；
   - `[dependency-groups].dev`：给 `uv sync`（PEP 735，不进 wheel METADATA）。

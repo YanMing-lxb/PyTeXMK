@@ -30,6 +30,10 @@
 
 ## 未发布
 
+### 📦 依赖源统一为官方 PyPI
+
+- `pyproject.toml` 移除清华镜像与 `pytexlogs` 的独立官方源配置，`[[tool.uv.index]]` 仅保留官方 PyPI（`https://pypi.org/simple/`，`publish-url` 不变）；`uv.lock` 全部包源同步更新为 `pypi.org`，避免镜像同步延迟或不可达导致 `uv sync --locked` 失败。
+
 ### 🚀 发布链路改造（两段式发布：先草稿，后晋升）
 
 - **两段式发布**：推送 `v*` 标签只构建并创建 GitHub **草稿** Release（附带 `release-candidate` 工件与 `release-assets.json`/`candidate.json` 清单）；手动运行 `just promote` 触发 `Release.yml` 的 `workflow_dispatch`（`dry_run=false`，传入 `candidate_run_id`），`promote-release` 校验候选运行与资产 SHA-256 后才 `gh release edit --draft=false --latest`，随后才执行 `publish-to-winget` 与 `publish-to-pypi`（保留 `environment: pypi` + `id-token: write` 可信发布）。不引入 egasp 的 records 人工验收体系。

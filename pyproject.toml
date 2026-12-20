@@ -66,19 +66,9 @@ dev = [
 
 [[tool.uv.index]]
 name = "pypi"
-url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+url = "https://pypi.org/simple/"
 publish-url = "https://upload.pypi.org/legacy/"
 default = true
-
-# 新发布的版本常常还没同步到镜像；只让直接依赖 pytexlogs 走官方 PyPI，
-# 不整体切换默认源。
-[[tool.uv.index]]
-name = "pypi-org"
-url = "https://pypi.org/simple/"
-explicit = true
-
-[tool.uv.sources]
-pytexlogs = { index = "pypi-org" }
 
 [dependency-groups]
 dev = [
