@@ -272,7 +272,7 @@ core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨�
 文件、定义、原因、清理阶段与负责人，并在对应阶段删除。`test_module_size.py`、
 `test_definition_size.py`、`test_public_api.py` 与 ruff C901 共同承担硬闸。
 
-软目标债务用 `make quality`（`tools/quality/report_soft_targets.py`，标准库 + ruff JSON）
+软目标债务用 `just quality`（`tools/quality/report_soft_targets.py`，标准库 + ruff JSON）
 查看：只打印模块 >500 行、类 >300 行/20 方法、函数 >80 行与 C901 >12 的清单，退出码
 恒为 0。S22g 记录的 5 项债务已在 S23 清零：`DetectorCacheAuxMixin` 拆为
 `DetectorCacheMixin` 与 `DetectorAuxSnapshotMixin`；`_run_workflow`、
@@ -280,7 +280,7 @@ core 根目录只保留 `__init__.py`；每个域子包的 `__init__.py` 是跨�
 四个 80–92 行函数均拆到不超过 43 行的阶段函数或 helper。S24 又把
 `compilation_loop` 的收敛策略抽到 `core/engine/convergence.py`，并把投稿包面板拆到
 `cli/pack_view.py` / `cli/pack_issues.py`，为后续功能留出模块余量。当前四段均为 0；
-`make quality` 此后作为回归哨兵，新增或改动一旦超过软目标，应在同一批内处理，不进入
+`just quality` 此后作为回归哨兵，新增或改动一旦超过软目标，应在同一批内处理，不进入
 硬闸 allowlist。
 
 ---

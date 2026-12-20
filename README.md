@@ -510,16 +510,17 @@ uv build
 
 ```bash
 # 生成平台图标
-make icon
+just icon
 
 # 构建源码模式的可执行程序（onedir 目录）
-make build
+just build
 
 # 清理构建产物
-make clean
+just clean
 ```
 
-> **Windows 中的 make 命令**需要单独配置；Makefile 各目标与等价工具入口见 [工具链分工](docs/toolchain.md)。
+> **Windows 中的构建配方**由 [just](https://github.com/casey/just) 驱动，不依赖 make；执行 `just` 查看全部配方与产物说明，等价工具入口见 [工具链分工](docs/toolchain.md)。
+> 安装 just：`winget install Casey.Just`、`scoop install just` 或 `uv tool install rust-just`。
 
 ### 代码检查
 
@@ -534,16 +535,16 @@ uv run ruff format src tools tests
 
 ```bash
 # 新增语言
-make add-lang
+just add-lang
 
 # 更新所有 pot/po
-make update
+just update
 
 # 编译 po → mo
-make mo
+just mo
 
 # 重新抽取所有 pot 模板
-make pot
+just pot
 ```
 
 > 工作流基于 Babel（`pybabel extract/init/update/compile`，封装在 `tools/i18n/babel.py`）；`.mo` 在运行时由标准库 gettext 加载。

@@ -81,7 +81,7 @@ import mismatch）。
    `tests/` 只读。真实编译的夹具用 `project_factory` 复制到 `tmp_path` 再跑；
    会话级 `repo_residue_guard` 会在整轮测试结束时比对仓库文件树，新增文件即判失败。
    手工样例放 `tests/manual/`（各自 `.pytexmkrc` 把产物关在本地），由
-   `tools/quality/check_repo_residue.py` 与 `make verify` 兜底扫描。
+   `tools/quality/check_repo_residue.py` 与 `just verify` 兜底扫描。
 
 ## 盲区与守护
 

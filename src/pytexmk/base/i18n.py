@@ -163,7 +163,7 @@ def set_language(lang_file):
 
     fallback = gettext.NullTranslations()
     # 目录缺失时 gettext 会静默回退到中文原文（英文界面里冒出中文）。这里留一条
-    # debug 级信号，便于用 `make pot/mo` 补齐缺失的 domain（如 diagnostics /
+    # debug 级信号，便于用 `just pot/mo` 补齐缺失的 domain（如 diagnostics /
     # preflight / submission 目前还没有 .po）。
     mo_missing = not any(
         (locale_path / lang / "LC_MESSAGES" / f"{lang_file}.mo").exists() for lang in languages

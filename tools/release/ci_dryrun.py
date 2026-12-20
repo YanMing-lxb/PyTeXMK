@@ -5,7 +5,7 @@ macOS 产 arm64、glibc 水位门禁、子进程环境探针、Windows zip 与 w
 dry_run 模式下工作流只构建和上传 artifact，不会往 PyPI / GitHub Release 推任何东西。
 
 为什么是独立脚本且只用标准库：
-    make 里其它 python 目标走 `uv run`（项目虚拟环境），但同一个仓库被 Windows
+    justfile 里其它 python 配方走 `uv run`（项目虚拟环境），但同一个仓库被 Windows
     与 WSL 交替使用时会互相重建 `.venv`，Windows 侧常因 `.venv/lib64` 报警失败。
     这个命令本质上只是一次 HTTP 调用 + 轮询，没有任何三方依赖，因此
     写成纯标准库脚本 + `uv run --no-project`，两边都稳定可跑。

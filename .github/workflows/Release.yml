@@ -580,7 +580,7 @@ jobs:
   #       （--urls 指向的资产必然存在），否则 URL 无有效资产可下载。
   # 版本号：tag 触发时 github.ref_name 即 v<version>，剥离前导 v 即为版本号；
   #       与 src/pytexmk/version.py（config.__version__）保持一致的前提是
-  #       make upload 以 v<version> 打 tag（既有约定），无需重复配置。
+  #       just upload 以 v<version> 打 tag（既有约定），无需重复配置。
   # ---------------------------------------------------------------------------
   publish-to-winget:
     name: Publish to WinGet

@@ -12,6 +12,8 @@
 - 编译/测试必须用 `.venv` 解释器（Python 3.15.2）；系统 Python 3.13 无法解析 PEP 758
   逗号 `except A, B:`。
 - `PATH` 缺 `xelatex` 时先判断是否为测试环境缺 TeX，不要把环境失败写成代码回归。
+- 构建与开发配方由仓库根的 `justfile`（just 驱动，不依赖 make）提供：`just` 列出全部配方，
+  `just verify` 是提交前闸门，`just build` / `just whl` / `just mo` 等见 `docs/toolchain.md`。
 - 不修改系统环境变量或 MiKTeX 本体，不联网，不提交，除非用户明确要求。
 
 ## 硬约束
@@ -42,8 +44,8 @@
 
 ## 常用工具入口
 
-- i18n 语言包：`tools/i18n/babel.py`（`make pot/add-lang/update/mo`）。
-- CI action 版本检查：`tools/release/check_actions.py`（`make actions`；`ARGS=--apply` 升级 semver 引用，
+- i18n 语言包：`tools/i18n/babel.py`（`just pot/add-lang/update/mo`）。
+- CI action 版本检查：`tools/release/check_actions.py`（`just actions`；加 `--apply` 升级 semver 引用，
   主版本浮动标签保持不动）。
 
 ## 验证

@@ -28,6 +28,15 @@
 
 # CHANGELOG
 
+## 未发布
+
+### 🛠️ 构建脚本迁移（make → just）
+
+- **justfile 替代 Makefile**：仓库根的构建/开发配方改由 [just](https://github.com/casey/just) 驱动，删除 `Makefile`。配方与原先一一对应：`build`（依赖 `mo`）、`icon`、`whl`（依赖 `clean mo`）、`inswhl`、`clean`、`pot / add-lang / update / mo`、`upload`、`dryrun`、`actions`、`quality`、`verify`；不带参数运行 `just` 等价于 `just help`（`just --list`，按「构建 / 国际化 / 发布 / 检查 / 维护」分组显示）。
+- **参数传递方式变化**：`make dryrun ARGS=--check` → `just dryrun --check`，`make actions ARGS=--apply` → `just actions --apply`（配方用 `*args` 接收剩余参数并原样透传给脚本）。
+- **跨平台 shell**：Windows 配方用 `powershell.exe` 执行，macOS/Linux 用 `sh -euo pipefail` 执行；`inswhl` 按 `os_family()` 分平台取 `dist/` 下第一个 `.whl`，仍在外层直接调用 `uv tool`，不嵌套 `uv run`。
+- **文档与提示同步**：README / README.en / `docs/toolchain.md` / `docs/architecture.md` / `docs/测试索引与修改指南.md` / `tests/README.md` / `AGENTS.md`、`tools/i18n/babel.py` 提示语、`tools/release/ci_dryrun.py` 注释与 `Release.yml` 注释统一改为 `just` 用法；README 补充 Windows 下 just 的安装方式。
+
 ## v1.2.19 - 2026-12-14
 
 > 合并 2026-12-04 至 12-14 的改动。重点：PyTeXLogs 0.6.6/0.6.7 全量接入、`cli → core → config → io → base` 五层重构与软目标清零、一轮缺陷审查（A/B/P0–P2）与提交前收口，以及 12-14 的测试夹具与残留门禁。CLI 参数、配置格式、编译产物与退出码保持不变；`-r` 报告文件名与 JSON 键随 PyTeXLogs 0.6.7 对齐。

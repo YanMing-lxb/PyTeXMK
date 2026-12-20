@@ -510,16 +510,17 @@ uv build
 
 ```bash
 # Generate platform icons
-make icon
+just icon
 
 # Build source-mode executable (onedir layout)
-make build
+just build
 
 # Clean build artifacts
-make clean
+just clean
 ```
 
-> **make on Windows** requires separate setup; see the target list and equivalent tool entrypoints in [toolchain.md](docs/toolchain.md).
+> **Build recipes** are driven by [just](https://github.com/casey/just), with no make dependency. Run `just` to list all recipes; see [toolchain.md](docs/toolchain.md) for equivalent tool entrypoints.
+> Install just with `winget install Casey.Just`, `scoop install just`, or `uv tool install rust-just`.
 
 ### Code Linting
 
@@ -534,16 +535,16 @@ uv run ruff format src tools tests
 
 ```bash
 # Add a new language
-make add-lang
+just add-lang
 
 # Update all pot/po files
-make update
+just update
 
 # Compile po → mo
-make mo
+just mo
 
 # Re-extract all pot templates
-make pot
+just pot
 ```
 
 > The workflow is Babel-based (`pybabel extract/init/update/compile`, wrapped in `tools/i18n/babel.py`); `.mo` files are loaded at runtime by the stdlib gettext loader.

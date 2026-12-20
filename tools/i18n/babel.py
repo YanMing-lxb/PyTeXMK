@@ -192,7 +192,7 @@ def add_lang(locale_code_override: str | None = None) -> None:
     po_dir = SRC_LOCALE_DIR / locale_code / "LC_MESSAGES"
     if po_dir.exists() and any(po_dir.glob("*.po")):
         console.print(
-            f"✗ 语言 {locale_code} 已存在（{po_dir} 下已有 .po 文件），跳过；如需更新现有翻译请用 `make update`。",
+            f"✗ 语言 {locale_code} 已存在（{po_dir} 下已有 .po 文件），跳过；如需更新现有翻译请用 `just update`。",
             style="error",
         )
         return
@@ -228,7 +228,7 @@ def add_lang(locale_code_override: str | None = None) -> None:
         init_ok += 1
     console.log(
         f"新增语言 {locale_code} 成功：共生成 {init_ok}/{len(modules)} 份 .po。"
-        f"请编辑以下文件内的 msgstr，完成后运行 `make update` 合并新 msgid + `make mo` 编译："
+        f"请编辑以下文件内的 msgstr，完成后运行 `just update` 合并新 msgid + `just mo` 编译："
     )
     console.log(f"  {po_dir}/<domain>.po")
 
@@ -250,7 +250,7 @@ def update() -> None:
     locales = _discover_locales()
     if not locales:
         console.print(
-            "⚠ 当前未发现任何已存在的 locale。请先使用 `make add-lang` 新增语言（例如 en_US / ja_JP），再执行 update。",
+            "⚠ 当前未发现任何已存在的 locale。请先使用 `just add-lang` 新增语言（例如 en_US / ja_JP），再执行 update。",
             style="warning",
         )
         return
@@ -315,7 +315,7 @@ def update() -> None:
     console.log(
         f"update() 完成：已重新抽取 POT 模板，并对 {len(locales)} 套语言（{', '.join(locales)}）"
         f" × {len(modules)} 个 domain，共处理 {processed_locale_domain} 份 .po。"
-        f"\n请人工补充新增空 msgstr，然后运行 `make mo` 编译。"
+        f"\n请人工补充新增空 msgstr，然后运行 `just mo` 编译。"
     )
 
 
@@ -328,7 +328,7 @@ def mo() -> None:
     locales = _discover_locales()
     if not locales:
         console.print(
-            "⚠ 当前未发现任何已存在的 locale。请先 `make add-lang`，再执行 mo 编译。",
+            "⚠ 当前未发现任何已存在的 locale。请先 `just add-lang`，再执行 mo 编译。",
             style="warning",
         )
         return
