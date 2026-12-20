@@ -241,7 +241,7 @@ jobs:
 
       # 草稿资产必须与候选清单逐文件一致（字节数 + SHA-256），否则拒绝公开。
       - name: Verify draft assets against candidate manifest
-        run: python tools/release/assets.py verify-manifest dist candidate/release-assets.json
+        run: python tools/release/assets.py verify-manifest dist candidate/release-assets.json --expect-tag "$GITHUB_REF_NAME" --expect-commit "$GITHUB_SHA"
 
       - name: Publish GitHub Release
         env:
@@ -314,7 +314,7 @@ jobs:
       - name: Verify Python distributions and stage for upload
         run: |
           set -euo pipefail
-          python tools/release/assets.py verify-manifest dist candidate/release-assets.json --python-only
+          python tools/release/assets.py verify-manifest dist candidate/release-assets.json --python-only --expect-tag "$GITHUB_REF_NAME" --expect-commit "$GITHUB_SHA"
           mkdir -p pypi-upload
           cp dist/*.whl dist/*.tar.gz pypi-upload/
 

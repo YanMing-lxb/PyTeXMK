@@ -120,8 +120,6 @@ def test_find_release_raises_when_missing(fake_gh, release_repo: Path):
 
 
 def test_verify_manifest_full_and_python_only(asset_bundle, tmp_path: Path, monkeypatch):
-    monkeypatch.delenv("GITHUB_REF_NAME", raising=False)
-    monkeypatch.delenv("GITHUB_SHA", raising=False)
     bundle = asset_bundle("abc123", "v1.2.19")
     dist = tmp_path / "dist"
     dist.mkdir()
@@ -129,6 +127,18 @@ def test_verify_manifest_full_and_python_only(asset_bundle, tmp_path: Path, monk
         (dist / name).write_bytes(content.encode("utf-8"))
     manifest_path = tmp_path / "release-assets.json"
     manifest_path.write_bytes(bundle["manifest_text"].encode("utf-8"))
+    verify_manifest(dist, manifest_path)
+
+    # 显式期望的 tag / commit 与清单一致时通过；不一致时拒绝
+    verify_manifest(dist, manifest_path, expect_tag="v1.2.19", expect_commit="abc123")
+    with pytest.raises(SystemExit, match="tag v1.2.19 differs from v9.9.9"):
+        verify_manifest(dist, manifest_path, expect_tag="v9.9.9")
+    with pytest.raises(SystemExit, match="commit abc123 differs from deadbeef"):
+        verify_manifest(dist, manifest_path, expect_commit="deadbeef")
+
+    # 环境变量里的 CI 上下文不得暗中影响校验（单测运行在 CI 上时 GITHUB_REF_NAME 是分支名）
+    monkeypatch.setenv("GITHUB_REF_NAME", "main")
+    monkeypatch.setenv("GITHUB_SHA", "0" * 40)
     verify_manifest(dist, manifest_path)
 
     # --python-only：允许目录里存在 zip 等非 Python 资产，仍校验 wheel / sdist
@@ -141,11 +151,6 @@ def test_verify_manifest_full_and_python_only(asset_bundle, tmp_path: Path, monk
     whl = next(dist.glob("*.whl"))
     whl.write_bytes(b"tampered")
     with pytest.raises(SystemExit, match="differs from candidate manifest"):
-        verify_manifest(dist, manifest_path, python_only=True)
-
-    # tag / commit 与当前 CI 环境不一致时拒绝
-    monkeypatch.setenv("GITHUB_REF_NAME", "v9.9.9")
-    with pytest.raises(SystemExit, match="differs from"):
         verify_manifest(dist, manifest_path, python_only=True)
 
 

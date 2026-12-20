@@ -30,6 +30,9 @@ def test_download_success_verifies_and_writes_dist_candidate(
     git_helper(release_repo, "tag", "v1.2.19")
     bundle = asset_bundle(sha)
     _prime(fake_gh, run_factory, sha, bundle)
+    # 模拟 GitHub Actions runner 注入的分支上下文：下载校验不得被这些环境变量污染
+    monkeypatch.setenv("GITHUB_REF_NAME", "main")
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
     monkeypatch.setattr(download, "ROOT_DIR", release_repo)
 
     code = download.main([])

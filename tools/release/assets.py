@@ -52,11 +52,20 @@ def verify(directory: Path, tag: str, commit: str, python_only: bool) -> None:
         (directory / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def verify_manifest(directory: Path, manifest_path: Path, *, python_only: bool = False) -> None:
+def verify_manifest(
+    directory: Path,
+    manifest_path: Path,
+    *,
+    python_only: bool = False,
+    expect_tag: str | None = None,
+    expect_commit: str | None = None,
+) -> None:
     """按候选清单复核目录里的发布资产（字节数与 SHA-256）。
 
     ``--python-only`` 只核对 wheel / sdist（PyPI 发布前的子集复核），不检查多余文件；
     完整模式要求目录内文件恰好等于清单列出的资产（清单文件本身除外）。
+    期望的 tag/commit 必须由调用方显式传入：不读取环境变量，避免在 CI 上误用
+    当前工作流的 ``GITHUB_REF_NAME`` / ``GITHUB_SHA``（如 tag 构建或单测运行时）。
     """
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -66,12 +75,10 @@ def verify_manifest(directory: Path, manifest_path: Path, *, python_only: bool =
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise SystemExit(f"无法读取候选清单 {manifest_path}: {exc}") from exc
 
-    expected_tag = os.environ.get("GITHUB_REF_NAME", "").strip()
-    if expected_tag and expected_tag != tag:
-        raise SystemExit(f"Candidate manifest tag {tag} differs from {expected_tag}")
-    expected_sha = os.environ.get("GITHUB_SHA", "").strip()
-    if expected_sha and expected_sha != commit:
-        raise SystemExit(f"Candidate manifest commit {commit} differs from {expected_sha}")
+    if expect_tag and expect_tag != tag:
+        raise SystemExit(f"Candidate manifest tag {tag} differs from {expect_tag}")
+    if expect_commit and expect_commit != commit:
+        raise SystemExit(f"Candidate manifest commit {commit} differs from {expect_commit}")
 
     entries = [entry for entry in assets if not python_only or str(entry.get("name", "")).endswith(PYTHON_SUFFIXES)]
     if not entries:
@@ -114,10 +121,18 @@ def main() -> None:
     manifest.add_argument("directory", type=Path)
     manifest.add_argument("manifest", type=Path)
     manifest.add_argument("--python-only", action="store_true")
+    manifest.add_argument("--expect-tag", default=None, help="要求清单 tag 与该值一致")
+    manifest.add_argument("--expect-commit", default=None, help="要求清单 commit 与该值一致")
     args = parser.parse_args()
 
     if args.command == "verify-manifest":
-        verify_manifest(args.directory, args.manifest, python_only=args.python_only)
+        verify_manifest(
+            args.directory,
+            args.manifest,
+            python_only=args.python_only,
+            expect_tag=args.expect_tag,
+            expect_commit=args.expect_commit,
+        )
         return
 
     commit = os.environ["GITHUB_SHA"]
